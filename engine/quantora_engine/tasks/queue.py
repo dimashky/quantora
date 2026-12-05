@@ -328,6 +328,27 @@ class TaskQueue:
                 (*_FINISHED_STATES, cutoff),
             ).rowcount
 
+    def forget_finished(self, type_: str, params: dict[str, Any]) -> int:
+        """Delete finished or interrupted tasks of `type_` whose params include every item of
+        `params` (follow syncs keep one row per dataset). Live runs are never touched.
+        Call on the event loop thread."""
+        states = (*_FINISHED_STATES, "interrupted")
+        marks = ",".join("?" * len(states))
+        rows = self._db.execute(
+            f"SELECT id, params FROM tasks WHERE type = ? AND state IN ({marks})",
+            (type_, *states),
+        )
+        doomed = [
+            row["id"]
+            for row in rows
+            if row["id"] not in self._runs and params.items() <= json.loads(row["params"]).items()
+        ]
+        if not doomed:
+            return 0
+        with self._db.tx() as conn:
+            ids = [(i,) for i in doomed]
+            return conn.executemany("DELETE FROM tasks WHERE id = ?", ids).rowcount
+
     def pause(self, task_id: str) -> TaskRecord:
         run = self._live(task_id, _PAUSABLE, "paused")
         if not run.token.paused:

@@ -499,6 +499,34 @@ async def test_active_sync_is_reused(eng: EngineContext) -> None:
     await finished(eng, sync.submit_syncs(eng, [(iid, "1m")])[0])
 
 
+async def test_follow_sync_keeps_one_finished_row_per_dataset(eng: EngineContext) -> None:
+    crypto_fake(eng)
+    iid = add(eng, "binance", "BTCUSDT")
+    manual = await run_sync(eng, iid, "1m")
+    other = await run_sync(eng, iid, "5m", follow=True)
+    first = await run_sync(eng, iid, "1m", follow=True)
+    assert first.params["follow"] is True
+    second = await run_sync(eng, iid, "1m", follow=True)
+    assert second.state == "completed", second.error
+    ids = {r.id for r in eng.queue.list() if r.type == sync.SYNC_TASK}
+    # The earlier follow row of 1m is gone; the manual sync and the 5m follow row stay.
+    assert ids == {manual.id, other.id, second.id}
+
+
+def test_sync_route_passes_follow(
+    client: TestClient, ctx: EngineContext, auth: dict[str, str]
+) -> None:
+    assert client.put("/settings/network-mode", json={"mode": "sync"}, headers=auth).is_success
+    crypto_fake(ctx)
+    iid = add(ctx, "binance", "BTCUSDT")
+    body = {"instrument_ids": [iid], "timeframes": ["1m"], "follow": True}
+    r = client.post("/sync", json=body, headers=auth)
+    assert r.status_code == 200, r.text
+    (task_id,) = r.json()["task_ids"]
+    rec = wait_done(client, ctx, task_id)
+    assert rec.params["follow"] is True
+
+
 async def test_unknown_provider_fails_task(eng: EngineContext) -> None:
     iid = add(eng, "kraken", "XBTUSD")
     tid = eng.queue.submit(sync.SYNC_TASK, {"instrument_id": iid, "tf": "1m"}, "background",

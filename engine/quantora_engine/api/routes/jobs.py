@@ -66,6 +66,8 @@ class SyncRequest(BaseModel):
     instrument_ids: list[int] = Field(min_length=1)
     timeframes: list[str] = Field(min_length=1)
     start_ms: int | None = None  # first sync only: where to start (epoch ms)
+    # A catch-up for the chart on screen: keeps one finished task row per dataset.
+    follow: bool | None = None
 
 
 class WatchlistSyncRequest(BaseModel):
@@ -88,7 +90,9 @@ async def start_sync(body: SyncRequest, ctx: Ctx) -> SyncSubmitted:
     require_online(ctx)
     pairs = await asyncio.to_thread(plan_pairs, ctx, body.instrument_ids, body.timeframes)
     require_online(ctx)  # the mode may have changed while the pairs were checked
-    return SyncSubmitted(task_ids=submit_syncs(ctx, pairs, start_ms=body.start_ms))
+    return SyncSubmitted(
+        task_ids=submit_syncs(ctx, pairs, start_ms=body.start_ms, follow=body.follow is True)
+    )
 
 
 @router.post("/sync/watchlist/{watchlist_id}")

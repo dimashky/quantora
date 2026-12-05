@@ -22,3 +22,4 @@
 - **Dashboard prices cover watchlisted ETFs only.** "Markets you follow" shows the last close and % change only for ETFs that are in a watchlist; the others show "—".
 - **"Open sync jobs" searches the newest 100 tasks.** After an import, "Open sync jobs" highlights that task in the task list, but it only looks among the 100 most recent tasks.
 - **16 GB and 24 GB tiers are unverified.** See [HARDWARE.md](HARDWARE.md).
+- **Charts update per closed candle, not tick by tick.** In Sync mode the open chart is synced again shortly after each candle closes (every 1–5 minutes for intraday timeframes, every 15 minutes for daily and longer). The forming candle is never shown, and US stocks stay 15 minutes behind on Alpaca's free plan. Tick-by-tick streaming needs its own design.

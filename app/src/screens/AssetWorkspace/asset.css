@@ -104,6 +104,25 @@
   background: var(--q-hover);
 }
 
+/* Auto-sync: the chart on screen is kept current. Mist words, a mint dot. */
+.q-follow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: var(--q-space-3);
+  border-radius: var(--q-radius-control);
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-follow-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--q-primary);
+}
+
 .q-toggle-wrap {
   display: inline-flex;
   border-radius: var(--q-radius-control);

@@ -1866,6 +1866,17 @@
       },
       "SyncRequest": {
         "properties": {
+          "follow": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follow"
+          },
           "instrument_ids": {
             "items": {
               "type": "integer"

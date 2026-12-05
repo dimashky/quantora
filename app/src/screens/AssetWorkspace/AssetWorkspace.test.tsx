@@ -1411,6 +1411,37 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
     ).toBeTruthy();
   });
 
+  it("in Sync mode the open chart is followed and says so", async () => {
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance")] },
+      settings: { network_mode: "sync" },
+    });
+    fetchBars.mockResolvedValue(page(100));
+    renderWorkspace();
+    await screen.findByTestId("chart");
+    expect(await screen.findByText("Auto-sync")).toBeTruthy();
+    await waitFor(() => {
+      expect(apiCall).toHaveBeenCalledWith("post", "/sync", {
+        body: { instrument_ids: [2], timeframes: ["1h"], follow: true },
+      });
+    });
+  });
+
+  it("offline, the open chart is not followed", async () => {
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance")] },
+    });
+    fetchBars.mockResolvedValue(page(100));
+    renderWorkspace();
+    await screen.findByTestId("chart");
+    expect(screen.queryByText("Auto-sync")).toBeNull();
+    expect(
+      apiCall.mock.calls.some(([m, p]) => m === "post" && p === "/sync"),
+    ).toBe(false);
+  });
+
   it("selection survives leaving and returning to Asset", async () => {
     const user = userEvent.setup();
     engineAnswers({

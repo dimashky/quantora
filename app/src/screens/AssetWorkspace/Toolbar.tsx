@@ -1,6 +1,6 @@
 /**
  * The workspace toolbar: which instrument, which timeframe, regular or extended hours,
- * the ⌘K hint, and the Evidence drawer's toggle.
+ * whether the chart is kept current, the ⌘K hint, and the Evidence drawer's toggle.
  *
  * The hours toggle is disabled where it cannot change the bars, and says why: in the
  * engine's own words when the engine refused extended hours (`bars.rth_only`).
@@ -41,6 +41,8 @@ export interface ToolbarProps {
   onDrawer: (open: boolean) => void;
   drawerId: string;
   issueCount: number | undefined;
+  /** The chart is kept current by catch-up syncs as candles close. */
+  following: boolean;
 }
 
 export function Toolbar(props: ToolbarProps) {
@@ -53,6 +55,7 @@ export function Toolbar(props: ToolbarProps) {
     sessionsLockedReason,
     drawerOpen,
     issueCount,
+    following,
   } = props;
   const reasonId = useId();
   const locked = sessionsLockedReason !== null;
@@ -182,6 +185,15 @@ export function Toolbar(props: ToolbarProps) {
       )}
 
       <span className="q-toolbar-fill" />
+
+      {following && (
+        <Tooltip content="New candles appear shortly after they close.">
+          <span className="q-follow" tabIndex={0}>
+            <span className="q-follow-dot" aria-hidden="true" />
+            Auto-sync
+          </span>
+        </Tooltip>
+      )}
 
       <button
         type="button"

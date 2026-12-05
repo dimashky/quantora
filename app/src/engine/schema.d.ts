@@ -1231,6 +1231,8 @@ export interface components {
         };
         /** SyncRequest */
         SyncRequest: {
+            /** Follow */
+            follow?: boolean | null;
             /** Instrument Ids */
             instrument_ids: number[];
             /** Start Ms */

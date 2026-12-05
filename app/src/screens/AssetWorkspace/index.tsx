@@ -49,6 +49,7 @@ import {
   useSetPrimary,
   useSyncDataset,
 } from "./data";
+import { useFollowChart } from "./follow";
 import { useInstruments } from "../../shared/instruments";
 import { isOfflineBlocked } from "../../shared/offline";
 import { useSettings } from "../../shared/settings";
@@ -126,6 +127,8 @@ export function AssetWorkspace() {
     instrument && source !== undefined
       ? { instrumentId: instrument.id, tf, source }
       : null;
+
+  const following = useFollowChart(dataset, settings.data?.network_mode);
 
   const equity = isEquity(instrument);
   const fixedReason = !equity
@@ -371,6 +374,7 @@ export function AssetWorkspace() {
         onDrawer={openDrawer}
         drawerId={drawerId}
         issueCount={dataset ? issues.data?.total : undefined}
+        following={following}
       />
       <div
         className="q-asset-body"

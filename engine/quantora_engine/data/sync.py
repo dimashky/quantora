@@ -570,10 +570,14 @@ def submit_syncs(
     *,
     start_ms: int | None = None,
     priority: Priority = "background",
+    follow: bool = False,
 ) -> list[str]:
     """One sync task per (instrument_id, tf); an active sync for a pair is reused.
 
-    Returns the task ids in the order of `pairs`. Call on the event loop thread.
+    `follow` marks the catch-up syncs the app runs for the chart on screen: each one first
+    deletes the pair's earlier finished follow tasks, so the task list keeps one row per
+    followed dataset. Returns the task ids in the order of `pairs`. Call on the event loop
+    thread.
     """
     active = {
         (r.params.get("instrument_id"), r.params.get("tf")): r.id
@@ -586,6 +590,9 @@ def submit_syncs(
             params: dict[str, Any] = {"instrument_id": iid, "tf": tf}
             if start_ms is not None:
                 params["start_ms"] = start_ms
+            if follow:
+                params["follow"] = True
+                ectx.queue.forget_finished(SYNC_TASK, params)
             active[(iid, tf)] = ectx.queue.submit(SYNC_TASK, params, priority, estimate)
         ids.append(active[(iid, tf)])
     return ids

@@ -4,6 +4,8 @@ Values are stored as Arrow IPC bytes and the carried kernel state as JSON text. 
 is precious: a chunk that is missing or evicted is recomputed."""
 
 import io
+import logging
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -13,10 +15,12 @@ import pyarrow as pa
 import pyarrow.ipc as ipc
 
 from quantora_engine.analysis.kernels.state import State, decode_state, encode_state
+from quantora_engine.core.errors import ShuttingDown
 from quantora_engine.store.duckdb import CACHE_SCHEMA_VERSION, MarketDB
 
 __all__ = ["CACHE_SCHEMA_VERSION", "AnalysisCache", "ChunkKey", "StoredChunk"]
 
+log = logging.getLogger(__name__)
 _MB = 1_048_576
 _EVICT_TO = 0.9  # an eviction pass frees down to this share of the cap
 
@@ -65,6 +69,8 @@ class AnalysisCache:
         self._db = db
         self._cap_mb = cap_mb
         self._last = 0
+        self._touch_lock = threading.Lock()
+        self._touched: dict[ChunkKey, int] = {}
 
     def _tick(self) -> int:
         """A strictly increasing recency stamp (ns clock; never repeats within the process)."""
@@ -84,21 +90,44 @@ class AnalysisCache:
         return {int(r[0]): int(r[1]) for r in rows}
 
     def get(self, key: ChunkKey) -> StoredChunk | None:
-        where = f"{_KEY_WHERE} AND chunk_start = ?"
-        args = [*_base(key), key.chunk_start]
+        """The stored chunk, or None. Never writes: the read is only remembered, and its
+        recency is saved by the next `put` (or `flush_touches`)."""
         with self._db.cursor() as cur:
             row = cur.execute(
-                f"SELECT chain_key, n_rows, payload, state FROM ac.chunks WHERE {where}", args
+                f"SELECT chain_key, n_rows, payload, state FROM ac.chunks "
+                f"WHERE {_KEY_WHERE} AND chunk_start = ?",
+                [*_base(key), key.chunk_start],
             ).fetchone()
         if row is None:
             return None
-        stamp = self._tick()
-        self._db.cache_write(
-            lambda c: c.execute(f"UPDATE ac.chunks SET last_used = ? WHERE {where}", [stamp, *args])
-        )
+        with self._touch_lock:
+            self._touched[key] = self._tick()
         return StoredChunk(int(row[0]), int(row[1]), _from_ipc(bytes(row[2])), decode_state(row[3]))
 
+    def flush_touches(self) -> None:
+        """Save the recency of chunks read since the last flush, in one transaction.
+        Best effort: a failure other than shutdown is logged and the batch dropped, since
+        recency only steers eviction. `ShuttingDown` is raised (and the batch dropped)."""
+        with self._touch_lock:
+            batch, self._touched = self._touched, {}
+        if not batch:
+            return
+        rows = [[stamp, *_base(k), k.chunk_start] for k, stamp in batch.items()]
+
+        def work(cur: duckdb.DuckDBPyConnection) -> None:
+            cur.executemany(
+                f"UPDATE ac.chunks SET last_used = ? WHERE {_KEY_WHERE} AND chunk_start = ?", rows
+            )
+
+        try:
+            self._db.cache_write(work)
+        except ShuttingDown:
+            raise
+        except Exception:
+            log.debug("Saving analysis cache recency failed; dropped.", exc_info=True)
+
     def put(self, key: ChunkKey, chunk: StoredChunk) -> None:
+        self.flush_touches()  # before the insert, so eviction sees what was read since
         payload = _to_ipc(chunk.values)
         state = encode_state(chunk.state)
         size = len(payload) + len(state)

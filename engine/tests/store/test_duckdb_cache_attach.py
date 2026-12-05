@@ -5,7 +5,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from quantora_engine.core.errors import ShuttingDown
+from quantora_engine.core.errors import ShuttingDown, StoreUnavailable
 from quantora_engine.store.duckdb import CACHE_SCHEMA_VERSION, MarketDB
 
 MARKET_MIGRATIONS = Path(str(resources.files("quantora_engine.store") / "migrations" / "market"))
@@ -146,4 +146,35 @@ def test_limits_apply_to_attached_catalog(tmp_path: Path) -> None:
     assert db.apply_limits(512, 2) is True
     assert _limit(db).startswith("488.")
     assert _rows(db) == 1
+    db.close()
+
+
+def test_second_attach_is_a_noop(tmp_path: Path) -> None:
+    db = _open(tmp_path)
+    db.attach_cache(_cache_file(tmp_path), 1)
+    _put_row(db)
+    db.attach_cache(_cache_file(tmp_path), 2)  # would recreate if it were not guarded
+    assert _version(db) == 1
+    assert _rows(db) == 1
+    db.close()
+
+
+def test_detach_failure_keeps_the_file(tmp_path: Path) -> None:
+    db = _open(tmp_path)
+    db.attach_cache(_cache_file(tmp_path), 1)
+    db.close()
+    db = _open(tmp_path)
+    real = db.conn
+
+    class Proxy:
+        def execute(self, sql: str, *a: object) -> object:
+            if sql.startswith("DETACH"):
+                raise duckdb.Error("cannot detach")
+            return real.execute(sql, *a)
+
+    db.conn = Proxy()  # type: ignore[assignment]
+    with pytest.raises(StoreUnavailable):
+        db.attach_cache(_cache_file(tmp_path), 2)  # mismatch -> reset -> detach fails
+    assert _cache_file(tmp_path).exists()
+    db.conn = real
     db.close()

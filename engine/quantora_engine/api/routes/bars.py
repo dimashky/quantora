@@ -16,6 +16,7 @@ from quantora_engine.core.errors import EngineError, _FixedCodeError
 from quantora_engine.data.bars import BadWindow, read_bars
 from quantora_engine.data.coverage import Coverage
 from quantora_engine.data.flags import flag_page
+from quantora_engine.data.flags import ts_expr as _ts
 
 router = APIRouter(tags=["bars"])
 
@@ -58,10 +59,6 @@ class _Unprocessable(EngineError):
 class _NoData(_FixedCodeError):
     status = 404
     default_code = "bars.no_data"
-
-
-def _ts(arg: str = "?") -> str:
-    return f"make_timestamp({arg}::BIGINT * 1000)::TIMESTAMPTZ"
 
 
 def _flagged(

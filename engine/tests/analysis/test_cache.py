@@ -1,6 +1,7 @@
 from importlib import resources
 from pathlib import Path
 
+import duckdb
 import numpy as np
 import pyarrow as pa
 import pytest
@@ -62,15 +63,48 @@ def test_eviction_lru_under_cap(db: MarketDB) -> None:
     present = set(cache.get_keys(key(0), list(range(6))))
     assert 0 not in present and 5 in present  # oldest gone, newest kept
     assert present == set(range(min(present), 6))  # least recently used go first
-    # A read refreshes recency, so the touched chunk outlives an older untouched one.
+
+
+def test_read_recency_survives_next_put_eviction(db: MarketDB) -> None:
     cache = AnalysisCache(db, lambda: 1)
-    cache.clear()
     cache.put(key(0), chunk(25_000, seed=1))
     cache.put(key(1), chunk(25_000, seed=2))
-    assert cache.get(key(0)) is not None
+    assert cache.get(key(0)) is not None  # remembered, flushed by the next put
     cache.put(key(2), chunk(25_000, seed=3))
     assert set(cache.get_keys(key(0), [0, 1, 2])) == {0, 2}
     assert cache.size_bytes() <= 1_048_576
+
+
+def test_get_hit_performs_no_cache_write(db: MarketDB) -> None:
+    cache = AnalysisCache(db, lambda: 512)
+    cache.put(key(0), chunk())
+    calls: list[int] = []
+    original = db.cache_write
+    db.cache_write = lambda fn: (calls.append(1), original(fn))[1]  # type: ignore[method-assign]
+    assert cache.get(key(0)) is not None
+    assert cache.get(key(0)) is not None
+    assert calls == []
+    cache.flush_touches()
+    assert len(calls) == 1  # one transaction for the whole batch
+
+
+def test_failing_flush_does_not_fail_put_or_get(db: MarketDB) -> None:
+    cache = AnalysisCache(db, lambda: 512)
+    cache.put(key(0), chunk())
+    original = db.cache_write
+    state = {"fail": True}
+
+    def flaky(fn):  # type: ignore[no-untyped-def]
+        if state["fail"]:
+            state["fail"] = False
+            raise duckdb.IOException("disk full")
+        return original(fn)
+
+    db.cache_write = flaky  # type: ignore[method-assign]
+    assert cache.get(key(0)) is not None
+    cache.put(key(1), chunk())  # the flush fails first, then the put goes through
+    assert set(cache.get_keys(key(0), [0, 1])) == {0, 1}
+    cache.flush_touches()  # nothing left: the failed batch was dropped
 
 
 def test_clear_and_drop_instrument(db: MarketDB) -> None:

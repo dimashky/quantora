@@ -111,6 +111,8 @@ class MarketDB:
         """Attach the analysis cache file as catalog `ac`. A file of another schema version,
         or one DuckDB can't read, is deleted and recreated empty: the cache holds only
         values that can be recomputed. Call once, right after `open`."""
+        if self.cache_attached:
+            return  # a second call must never touch (or delete) the file in use
         path.parent.mkdir(parents=True, exist_ok=True)
         if not self._try_attach(path, schema_version):
             for f in (path, path.with_name(path.name + ".wal")):
@@ -158,8 +160,12 @@ class MarketDB:
             log.warning("The analysis cache is unreadable; it will be rebuilt.", exc_info=True)
         try:
             conn.execute(f"DETACH {CACHE_ALIAS}")
-        except duckdb.Error:
-            log.warning("Detaching the analysis cache failed.", exc_info=True)
+        except duckdb.Error as exc:
+            # Still attached: deleting the file under it could corrupt it.
+            raise StoreUnavailable(
+                "Quantora couldn't reset its analysis cache.",
+                hint="Quit and reopen Quantora.",
+            ) from exc
         return False
 
     def cache_write(self, fn: Callable[[duckdb.DuckDBPyConnection], T]) -> T:

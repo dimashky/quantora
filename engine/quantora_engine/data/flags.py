@@ -18,7 +18,7 @@ KIND_BITS = {
 MISSING_VOLUME_BIT = KIND_BITS["missing_volume"]
 
 
-def _ts(arg: str = "?") -> str:
+def ts_expr(arg: str = "?") -> str:
     return f"make_timestamp({arg}::BIGINT * 1000)::TIMESTAMPTZ"
 
 
@@ -33,7 +33,7 @@ WITH page AS (
 ), iss AS (
     SELECT kind, ts_start, ts_end FROM data_issues
     WHERE instrument_id = ? AND timeframe = ? AND source = ?
-      AND ts_end >= {_ts()} AND ts_start <= {_ts()}
+      AND ts_end >= {ts_expr()} AND ts_start <= {ts_expr()}
       AND kind IN ('gap', {", ".join(f"'{k}'" for k in KIND_BITS)})
 ), hits AS (
     SELECT p.ts, CASE i.kind {" ".join(f"WHEN '{k}' THEN {b}" for k, b in KIND_BITS.items())}
@@ -43,7 +43,7 @@ WITH page AS (
     UNION ALL
     SELECT p.ts, {GAP_BIT} AS bit
     FROM page p JOIN iss i
-      ON i.kind = 'gap' AND i.ts_end < p.ts AND i.ts_end >= coalesce(p.prev_ts, {_ts()})
+      ON i.kind = 'gap' AND i.ts_end < p.ts AND i.ts_end >= coalesce(p.prev_ts, {ts_expr()})
 ), flagged AS (
     SELECT ts, bit_or(bit)::UTINYINT AS flags FROM hits GROUP BY ts
 )
@@ -74,7 +74,7 @@ def flag_page(
         where += " AND session IN ('regular', 'na')"
     with db.cursor() as cur:
         prev = cur.execute(
-            f"SELECT epoch_ms(max(ts)) FROM bars WHERE {where} AND ts < {_ts()}",
+            f"SELECT epoch_ms(max(ts)) FROM bars WHERE {where} AND ts < {ts_expr()}",
             [instrument_id, tf, source, first],
         ).fetchall()[0][0]
         lo = first if prev is None else int(prev)

@@ -48,7 +48,7 @@ def test_schema_created(tmp_path: Path) -> None:
     with db.cursor() as cur:
         names = {r[0] for r in cur.execute("SELECT table_name FROM duckdb_tables()").fetchall()}
     assert TABLES <= names
-    assert _version(db) == 2
+    assert _version(db) == 3
     assert not list(tmp_path.glob("*.bak"))
     db.close()
 

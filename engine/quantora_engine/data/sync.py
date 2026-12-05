@@ -6,10 +6,20 @@ the coverage updated, then a checkpoint saves where the next page starts. Only o
 held at a time, and the page size follows the lease's `batch_rows`, so it shrinks under
 memory pressure. A resumed task continues from its checkpoint.
 
-The start is the checkpoint, else the stored dataset's end minus an overlap window (so
-revisions of recent bars are seen and logged as `revised` issues), else the requested
-start, else the provider's earliest date. Equity 1h/4h are never fetched: 30m bars are
-synced and the regular-hours 1h/4h bars derived from them. Equity syncs also store the
+Newest first: a dataset's first sync walks back from now in windows of
+`BACKFILL_WINDOW_BARS` bars (each fetched forward, page by page), down to the requested
+start or the provider's earliest date, so the latest bars arrive first. It stops early
+once a month of empty windows lies below the oldest bar found. Until the walk ends, the
+coverage row keeps a `history_floor_ts`. A later sync first catches up forward from the
+stored end minus an overlap window (so revisions of recent bars are seen and logged as
+`revised` issues), then continues an unfinished walk from the oldest stored bar. The
+follow syncs the app runs for the open chart only catch up. After each window, the first
+bars above it are validated again with the window's tail, so checks that need the older
+bars (an outlier at the edge) still run.
+
+`data.updated` is published while a sync runs, at most every `PUBLISH_EVERY_S`, for the
+changed range since the last one. Equity 1h/4h are never fetched: 30m bars are synced
+and the regular-hours 1h/4h bars derived from them. Equity syncs also store the
 provider's splits for the range.
 
 Stops the user can fix end the task `interrupted` (resumable): offline mode, a dropped
@@ -23,6 +33,7 @@ import asyncio
 import dataclasses
 import logging
 import time
+from collections.abc import Callable
 from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -32,7 +43,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from quantora_engine.core.errors import EngineError, NotFound, ProviderError
-from quantora_engine.data.bars import merge_bars, require_instrument
+from quantora_engine.data.bars import merge_bars, read_bars, require_instrument
 from quantora_engine.data.calendar import NY, SessionCalendar
 from quantora_engine.data.derive import derive_rth
 from quantora_engine.data.providers.base import TF_MS, CorporateAction, Provider
@@ -58,6 +69,9 @@ OFFLINE_NOTE = "Stopped: offline mode"
 SPLITS_UNAVAILABLE = "splits_unavailable"
 TIMEFRAMES = tuple(TF_MS)
 TAIL_ROWS = 128  # closes carried to the next page (the outlier check needs 101)
+BACKFILL_WINDOW_BARS = 1_000  # bars per window of the walk back (a Binance klines page)
+BACKFILL_EMPTY_STOP_MS = 30 * 86_400_000  # empty history below the oldest bar: done
+PUBLISH_EVERY_S = 1.0  # data.updated at most this often while a sync runs
 
 _DAY_MS = 86_400_000
 _INTRADAY = frozenset({"1m", "5m", "15m", "30m", "1h", "4h"})
@@ -186,14 +200,44 @@ def _sessions_back(end_ts: int, n: int) -> int:
     return _ny_midnight_ms(day)
 
 
-def _first_start(ectx: "EngineContext", plan: SyncPlan, start_ms: int | None) -> int:
-    """Stored end minus the overlap, else the requested start, else the earliest date."""
-    for c in ectx.coverage.get(plan.instrument_id):
-        if (c.timeframe, c.source) == (plan.fetch_tf, plan.source) and c.end_ts is not None:
-            return overlap_start(c.end_ts, plan.fetch_tf, plan.asset_class)
-    if start_ms is not None:
-        return int(start_ms)
-    return _utc_midnight_ms(plan.provider.capabilities().earliest)
+def _initial_state(
+    ectx: "EngineContext", plan: SyncPlan, params: dict[str, Any], end_ms: int
+) -> dict[str, Any]:
+    """What a fresh run does. A stored dataset: catch up from its end minus the overlap,
+    then (unless following) walk on back from its oldest bar if older history is pending.
+    A new one: walk back from `end_ms` to the requested start, else the earliest date.
+    Blocking (DuckDB, and the calendar for equity 1D)."""
+    iid, tf, source = plan.instrument_id, plan.fetch_tf, plan.source
+    for c in ectx.coverage.get(iid):
+        if (c.timeframe, c.source) == (tf, source) and c.end_ts is not None:
+            state = _fresh_state(overlap_start(c.end_ts, tf, plan.asset_class))
+            floor = None if params.get("follow") else ectx.coverage.history_floor(iid, tf, source)
+            if floor is not None and c.start_ts is not None:
+                _start_walk(state, c.start_ts, floor, found=True, saved=True)
+            return state
+    start_ms = params.get("start_ms")
+    floor = (
+        int(start_ms)
+        if start_ms is not None
+        else _utc_midnight_ms(plan.provider.capabilities().earliest)
+    )
+    state = _fresh_state(end_ms)
+    state["next_start_ms"] = None  # nothing stored, so nothing to catch up
+    _start_walk(state, end_ms, floor, found=False, saved=False)
+    return state
+
+
+def _start_walk(state: dict[str, Any], to_ms: int, floor: int, *, found: bool, saved: bool) -> None:
+    state.update(
+        back_to_ms=to_ms,  # the walk goes on below this (exclusive)
+        back_from_ms=None,  # the open window's start, None between windows
+        back_next_ms=None,  # where the open window's next page starts
+        back_rows=0,  # rows the open window has stored
+        floor_ms=floor,
+        found_back=found,  # a bar was found (so empty windows below it count)
+        empty_ms=0,  # empty history walked below the oldest bar found
+        floor_saved=saved,  # the coverage row holds the floor
+    )
 
 
 # -- storing pages ----------------------------------------------------------------
@@ -235,9 +279,14 @@ class _Stored:
 
 
 def _store_page(
-    ectx: "EngineContext", plan: SyncPlan, page: pa.Table, tail: pa.Table | None
+    ectx: "EngineContext",
+    plan: SyncPlan,
+    page: pa.Table,
+    tail: pa.Table | None,
+    floor_ms: int | None = None,
 ) -> _Stored:
-    """Validate, merge, record issues (and revisions), update coverage. Blocking."""
+    """Validate, merge, record issues (and revisions), update coverage (and its history
+    floor, when one is given). Blocking."""
     db = ectx.market_db
     iid, tf, source = plan.instrument_id, plan.fetch_tf, plan.source
     issues = validate_bars(
@@ -257,6 +306,8 @@ def _store_page(
         volume_scope=caps.volume_scope,
         turnover_kind="measured" if caps.has_turnover else "none",
     )
+    if floor_ms is not None:
+        ectx.coverage.set_history_floor(iid, tf, source, floor_ms)
     ms = _ms_column(page)
     edge = page.select(["ts", "close"])
     new_tail = _tail_of(pa.concat_tables([tail, _tail_of(edge)]) if tail is not None else edge)
@@ -315,6 +366,31 @@ def _record_error(ectx: "EngineContext", plan: SyncPlan, code: str, message: str
         ectx.coverage.mark_error(plan.instrument_id, plan.fetch_tf, plan.source, code, message)
     except NotFound:
         pass  # nothing stored yet for this dataset
+
+
+def _check_edge(ectx: "EngineContext", plan: SyncPlan, edge_ms: int) -> None:
+    """A window was stored just below `edge_ms`: validate the first bars from `edge_ms` on
+    again, with the window's tail, and record what only the older bars show. Blocking."""
+    iid, tf, source = plan.instrument_id, plan.fetch_tf, plan.source
+    head = read_bars(ectx.market_db, iid, tf, source, after=edge_ms - 1, limit=TAIL_ROWS)
+    tail = _load_tail(ectx, plan, edge_ms)
+    if head.num_rows == 0 or tail is None:
+        return
+    issues = validate_bars(
+        head,
+        tf=tf,
+        asset_class=plan.asset_class,
+        calendar=SessionCalendar.get() if plan.is_equity else None,
+        prev_tail=tail,
+    )
+    record_issues(ectx.market_db, iid, tf, source, issues)  # the known ones are skipped
+
+
+def _clear_floor(ectx: "EngineContext", plan: SyncPlan) -> None:
+    try:
+        ectx.coverage.set_history_floor(plan.instrument_id, plan.fetch_tf, plan.source, None)
+    except NotFound:
+        pass  # the walk found nothing to store
 
 
 @dataclass(frozen=True)
@@ -379,44 +455,112 @@ def _fresh_state(from_ms: int) -> dict[str, Any]:
         "unchanged": 0,
         "revised": 0,
         "issues": 0,
+        "back_to_ms": None,  # no walk back (see _start_walk)
+        "floor_ms": None,
     }
 
 
-async def _fetch_pages(
-    ectx: "EngineContext", tc: TaskContext, plan: SyncPlan, state: dict[str, Any], end_ms: int
+def _add_stored(state: dict[str, Any], stored: _Stored) -> None:
+    for key in ("inserted", "updated", "unchanged", "revised", "issues"):
+        state[key] += getattr(stored, key)
+    first, last = state["first_ts"], state["last_ts"]
+    state["first_ts"] = stored.first_ts if first is None else min(first, stored.first_ts)
+    state["last_ts"] = stored.last_ts if last is None else max(last, stored.last_ts)
+
+
+async def _fetch_range(
+    ectx: "EngineContext",
+    tc: TaskContext,
+    plan: SyncPlan,
+    state: dict[str, Any],
+    run: "_Run",
+    cursor: str,
+    end_ms: int,
+    fraction: Callable[[int], float],
 ) -> None:
-    """Fetch and store pages from `state["next_start_ms"]` until the range is done."""
-    span = max(1, end_ms - state["from_ms"])
-    tail = await asyncio.to_thread(_load_tail, ectx, plan, state["next_start_ms"])
-    while state["next_start_ms"] is not None:
+    """Fetch and store pages from `state[cursor]` up to `end_ms`, until the range is done.
+    In a window of the walk back, the first page stored also saves the history floor."""
+    walking = cursor == "back_next_ms"
+    tail = await asyncio.to_thread(_load_tail, ectx, plan, state[cursor])
+    while state[cursor] is not None:
         _ensure_online(ectx)
         limit = tc.lease.batch_rows
         pages = plan.provider.fetch_bars(
-            plan.ref, plan.fetch_tf, state["next_start_ms"], end_ms, page_limit=limit
+            plan.ref, plan.fetch_tf, state[cursor], end_ms, page_limit=limit
         )
         resized = False
         async with aclosing(pages):  # type: ignore[type-var]
             async for page in pages:
                 if page.table.num_rows:
-                    stored = await asyncio.to_thread(_store_page, ectx, plan, page.table, tail)
+                    floor = state["floor_ms"] if walking and not state["floor_saved"] else None
+                    stored = await asyncio.to_thread(
+                        _store_page, ectx, plan, page.table, tail, floor
+                    )
                     tail = stored.tail
-                    for key in ("inserted", "updated", "unchanged", "revised", "issues"):
-                        state[key] += getattr(stored, key)
-                    if state["first_ts"] is None:
-                        state["first_ts"] = stored.first_ts
-                    state["last_ts"] = max(state["last_ts"] or stored.last_ts, stored.last_ts)
-                state["next_start_ms"] = page.next_start_ms
+                    _add_stored(state, stored)
+                    if walking:
+                        state["back_rows"] += page.table.num_rows
+                        state["floor_saved"] = True
+                    if stored.inserted + stored.updated > 0:
+                        run.announcer.add(stored.first_ts, stored.last_ts)
+                state[cursor] = page.next_start_ms
                 del page  # never hold more than one page
                 await tc.checkpoint(state)
-                covered = end_ms if state["next_start_ms"] is None else state["next_start_ms"]
+                covered = end_ms if state[cursor] is None else state[cursor]
                 done = state["inserted"] + state["updated"] + state["unchanged"]
-                tc.progress((covered - state["from_ms"]) / span, f"{done:,} bars fetched")
+                tc.progress(fraction(covered), f"{done:,} bars fetched")
                 _ensure_online(ectx)  # a switch to offline stops within one page
-                if state["next_start_ms"] is not None and tc.lease.batch_rows != limit:
+                if state[cursor] is not None and tc.lease.batch_rows != limit:
                     resized = True  # memory pressure changed: ask with the new page size
                     break
         if not resized:
-            state["next_start_ms"] = None  # the provider has nothing more in the range
+            state[cursor] = None  # the provider has nothing more in the range
+
+
+def _fixed(value: float) -> Callable[[int], float]:
+    """Progress that stays at `value` whatever the range has covered."""
+    return lambda _covered: value
+
+
+def _window_ms(plan: SyncPlan) -> int:
+    """How far one window of the walk back reaches: BACKFILL_WINDOW_BARS bars of calendar
+    time, doubled for equities (sessions and weekends leave much of it empty)."""
+    return BACKFILL_WINDOW_BARS * (2 if plan.is_equity else 1) * TF_MS[plan.fetch_tf]
+
+
+async def _walk_back(
+    ectx: "EngineContext",
+    tc: TaskContext,
+    plan: SyncPlan,
+    state: dict[str, Any],
+    run: "_Run",
+    end_ms: int,
+) -> None:
+    """Fetch older history window by window, newest first, from `state["back_to_ms"]`
+    down to the floor; then clear the dataset's floor."""
+    floor = state["floor_ms"]
+    span = max(1, end_ms - floor)
+    while state["back_to_ms"] is not None:
+        if state["back_from_ms"] is None:  # open the next window
+            to_ms = state["back_to_ms"]
+            if to_ms <= floor or state["empty_ms"] >= BACKFILL_EMPTY_STOP_MS:
+                state["back_to_ms"] = None
+                break
+            state["back_from_ms"] = max(floor, to_ms - _window_ms(plan))
+            state["back_next_ms"] = state["back_from_ms"]
+            state["back_rows"] = 0
+        lo, hi = state["back_from_ms"], state["back_to_ms"]
+        walked = (end_ms - lo) / span
+        await _fetch_range(ectx, tc, plan, state, run, "back_next_ms", hi, _fixed(walked))
+        if state["back_rows"]:
+            await asyncio.to_thread(_check_edge, ectx, plan, hi)
+            state["found_back"], state["empty_ms"] = True, 0
+        elif state["found_back"]:
+            state["empty_ms"] += hi - lo
+        state["back_to_ms"], state["back_from_ms"] = lo, None
+        await tc.checkpoint(state)
+    await asyncio.to_thread(_clear_floor, ectx, plan)
+    state["floor_ms"] = None
 
 
 async def _sync_splits(ectx: "EngineContext", plan: SyncPlan, from_ms: int, end_ms: int) -> None:
@@ -443,29 +587,36 @@ def _publish_updated(
     )
 
 
-class _Run:
-    """What a sync run has stored so far, so a stop can still announce it."""
+class _Announcer:
+    """`data.updated` for the fetched dataset while a sync runs: the changed range, at most
+    every PUBLISH_EVERY_S. `flush` publishes what is left (at the end, or on a stop)."""
 
-    def __init__(self) -> None:
-        self.state: dict[str, Any] | None = None
-        self.published = False
+    def __init__(self, ectx: "EngineContext", plan: SyncPlan) -> None:
+        self._ectx, self._plan = ectx, plan
+        self._span: tuple[int, int] | None = None
+        self._last = time.monotonic()
 
-
-def _publish_stored(ectx: "EngineContext", plan: SyncPlan, run: _Run) -> None:
-    """`data.updated` for the fetched dataset, once, and only if it really changed."""
-    state = run.state
-    if run.published or state is None or state["first_ts"] is None:
-        return
-    run.published = True
-    if state["inserted"] + state["updated"] > 0:
-        _publish_updated(
-            ectx,
-            plan.instrument_id,
-            plan.fetch_tf,
-            plan.source,
-            state["first_ts"],
-            state["last_ts"],
+    def add(self, start_ts: int, end_ts: int) -> None:
+        span = self._span
+        self._span = (
+            (start_ts, end_ts) if span is None else (min(span[0], start_ts), max(span[1], end_ts))
         )
+        if time.monotonic() - self._last >= PUBLISH_EVERY_S:
+            self.flush()
+
+    def flush(self) -> None:
+        if self._span is None:
+            return
+        plan = self._plan
+        _publish_updated(self._ectx, plan.instrument_id, plan.fetch_tf, plan.source, *self._span)
+        self._span, self._last = None, time.monotonic()
+
+
+class _Run:
+    """One sync run: what it has stored is announced, even when it stops."""
+
+    def __init__(self, ectx: "EngineContext", plan: SyncPlan) -> None:
+        self.announcer = _Announcer(ectx, plan)
 
 
 async def _sync(
@@ -475,16 +626,31 @@ async def _sync(
     end_ms = _now_ms()
     checkpoint = params.get(CHECKPOINT_PARAM)
     if checkpoint:
-        state = dict(checkpoint)
+        state = {"back_to_ms": None, "floor_ms": None, **checkpoint}  # older ones never walk
     else:
-        start = await asyncio.to_thread(_first_start, ectx, plan, params.get("start_ms"))
-        state = _fresh_state(start)
-    run.state = state
+        state = await asyncio.to_thread(_initial_state, ectx, plan, params, end_ms)
     if state["next_start_ms"] is not None:
-        await _fetch_pages(ectx, tc, plan, state, end_ms)
-        await tc.checkpoint(state)  # every page is in: a resume goes straight to the end
+        span = max(1, end_ms - state["from_ms"])
+        await _fetch_range(
+            ectx,
+            tc,
+            plan,
+            state,
+            run,
+            "next_start_ms",
+            end_ms,
+            lambda covered: (covered - state["from_ms"]) / span,
+        )
+        await tc.checkpoint(state)  # every page is in: a resume goes on from here
+    if state["back_to_ms"] is not None:
+        await _walk_back(ectx, tc, plan, state, run, end_ms)
+    elif state["floor_ms"] is not None:  # the walk ended before a stop: tidy up
+        await asyncio.to_thread(_clear_floor, ectx, plan)
+    low = (
+        state["from_ms"] if state["first_ts"] is None else min(state["from_ms"], state["first_ts"])
+    )
     if plan.is_equity:
-        await _sync_splits(ectx, plan, state["from_ms"], end_ms)
+        await _sync_splits(ectx, plan, low, end_ms)
     iid = plan.instrument_id
     await asyncio.to_thread(_mark_synced, ectx, iid, plan.fetch_tf, plan.source)
     result: dict[str, Any] = {
@@ -494,10 +660,10 @@ async def _sync(
         "start_ts": state["first_ts"],
         "end_ts": state["last_ts"],
     }
-    _publish_stored(ectx, plan, run)
+    run.announcer.flush()
     if plan.derives:
         tc.progress(1.0, f"Building {plan.tf} bars")
-        derived = await asyncio.to_thread(_derive, ectx, plan, state["from_ms"])
+        derived = await asyncio.to_thread(_derive, ectx, plan, low)
         result["derived"] = derived.source
         if derived.changed and derived.source is not None:
             assert derived.start_ts is not None and derived.end_ts is not None
@@ -506,14 +672,14 @@ async def _sync(
 
 
 async def run_sync(ectx: "EngineContext", tc: TaskContext, params: dict[str, Any]) -> None:
-    """The `sync_bars` task. params: instrument_id, tf, start_ms?, _checkpoint?"""
+    """The `sync_bars` task. params: instrument_id, tf, start_ms?, follow?, _checkpoint?"""
     plan = await asyncio.to_thread(resolve, ectx, int(params["instrument_id"]), str(params["tf"]))
-    run = _Run()
+    run = _Run(ectx, plan)
     try:
         try:
             await _sync(ectx, tc, plan, params, run)
         except BaseException:
-            _publish_stored(ectx, plan, run)  # whatever stopped it, bars already stored show
+            run.announcer.flush()  # whatever stopped it, bars already stored show
             raise
     except BlockedByNetworkMode as exc:
         raise TaskInterrupted(OFFLINE_NOTE) from exc

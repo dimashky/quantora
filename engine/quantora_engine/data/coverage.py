@@ -161,8 +161,29 @@ class CoverageRepo:
     def set_notes(self, instrument_id: int, tf: str, source: str, notes: str | None) -> None:
         self._update(instrument_id, tf, source, "notes = ?", notes)
 
+    def history_floor(self, instrument_id: int, tf: str, source: str) -> int | None:
+        """How far back older history is still to be fetched (epoch ms); None if nothing is."""
+        with self._db.cursor() as cur:
+            row = cur.execute(
+                "SELECT history_floor_ts FROM coverage "
+                "WHERE instrument_id = ? AND timeframe = ? AND source = ?",
+                [instrument_id, tf, source],
+            ).fetchone()
+        return None if row is None else _ms(row[0])
+
+    def set_history_floor(
+        self, instrument_id: int, tf: str, source: str, floor_ms: int | None
+    ) -> None:
+        self._update(
+            instrument_id,
+            tf,
+            source,
+            "history_floor_ts = make_timestamp(?::BIGINT * 1000)::TIMESTAMPTZ",
+            floor_ms,
+        )
+
     def _update(
-        self, instrument_id: int, tf: str, source: str, assignment: str, *values: str | None
+        self, instrument_id: int, tf: str, source: str, assignment: str, *values: object
     ) -> None:
         def work(conn: duckdb.DuckDBPyConnection) -> None:
             cur = conn.execute(

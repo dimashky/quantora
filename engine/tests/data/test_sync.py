@@ -36,6 +36,20 @@ T0 = 1_704_067_200_000  # 2024-01-01 00:00 UTC
 NETWORK_DOWN = ("provider.network_error", "The connection to binance failed.",
                 "Check your internet connection and try again.")  # fmt: skip
 _DONE = ("completed", "failed", "cancelled", "interrupted")
+NOW = T0 + 25 * MIN  # the sync clock: just after crypto_fake's last 1m bar
+_clock = [NOW]
+
+
+def set_now(ms: int) -> None:
+    """Move the sync clock (a sync fetches up to now)."""
+    _clock[0] = ms
+
+
+@pytest.fixture(autouse=True)
+def _fixed_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clock[0] = NOW
+    monkeypatch.setattr(sync, "_now_ms", lambda: _clock[0])
+
 
 PageHook = Callable[[SymbolRef, int], Awaitable[None]]
 
@@ -289,6 +303,7 @@ def _equity_30m(days: list[date]) -> list[dict[str, Any]]:
 
 async def test_equity_1h_derives(eng: EngineContext) -> None:
     days = [date(2024, 7, 1), date(2024, 7, 2)]
+    set_now(ny_ms(date(2024, 7, 3), 0, 0))
     bars = await asyncio.to_thread(_equity_30m, days)
     fake = FakeProvider("alpaca", ("equity", "etf"), {"30m": bars}, earliest=days[0])
     fake.splits = [CorporateAction(date(2024, 7, 2), "split", 4.0, None)]
@@ -329,6 +344,7 @@ async def test_equity_1h_derives(eng: EngineContext) -> None:
 async def test_derive_covers_30m_synced_before(eng: EngineContext) -> None:
     """1h after a 30m-only sync, and after 30m moved on by several days: no 1h gaps."""
     first, later = [date(2024, 7, 1), date(2024, 7, 2)], [date(2024, 7, 5), date(2024, 7, 8)]
+    set_now(ny_ms(date(2024, 7, 9), 0, 0))
     fake = FakeProvider("alpaca", ("equity", "etf"), {"30m": []}, earliest=first[0])
     fake.bars["30m"] = await asyncio.to_thread(_equity_30m, first)
     eng.providers["alpaca"] = fake  # type: ignore[assignment]
@@ -346,6 +362,7 @@ async def test_derive_covers_30m_synced_before(eng: EngineContext) -> None:
 
 
 async def test_splits_unavailable_is_noted_and_sync_continues(eng: EngineContext) -> None:
+    set_now(ny_ms(date(2024, 7, 2), 0, 0))
     bars = await asyncio.to_thread(_equity_30m, [date(2024, 7, 1)])
     fake = FakeProvider("alpaca", ("equity", "etf"), {"30m": bars}, earliest=date(2024, 7, 1))
     fake.splits_error = ProviderError(
@@ -389,6 +406,7 @@ async def test_publishes_data_updated(eng: EngineContext) -> None:
 
 
 async def test_unchanged_equity_rerun_publishes_nothing(eng: EngineContext) -> None:
+    set_now(ny_ms(date(2024, 7, 2), 0, 0))
     bars = await asyncio.to_thread(_equity_30m, [date(2024, 7, 1)])
     fake = FakeProvider("alpaca", ("equity", "etf"), {"30m": bars}, earliest=date(2024, 7, 1))
     eng.providers["alpaca"] = fake  # type: ignore[assignment]
@@ -425,6 +443,7 @@ async def test_permanent_error_fails_and_records_last_error(eng: EngineContext) 
 
 
 async def test_failure_after_all_pages_still_publishes(eng: EngineContext) -> None:
+    set_now(ny_ms(date(2024, 7, 2), 0, 0))
     bars = await asyncio.to_thread(_equity_30m, [date(2024, 7, 1)])
     fake = FakeProvider("alpaca", ("equity", "etf"), {"30m": bars}, earliest=date(2024, 7, 1))
     fake.splits_error = ProviderError("provider.rejected", "Alpaca rejected the request.")
@@ -525,6 +544,187 @@ def test_sync_route_passes_follow(
     (task_id,) = r.json()["task_ids"]
     rec = wait_done(client, ctx, task_id)
     assert rec.params["follow"] is True
+
+
+# -- newest first ---------------------------------------------------------------------
+
+
+GARBLED = ("provider.bad_response", "Binance sent data Quantora couldn't read.", "Later.")
+
+
+@pytest.fixture
+def small_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sync, "BACKFILL_WINDOW_BARS", 10)
+
+
+def floor_of(ctx: EngineContext, iid: int, tf: str, source: str) -> int | None:
+    """The coverage row's history floor (epoch ms), None when no older history is pending."""
+    with ctx.market_db.cursor() as cur:
+        row = cur.execute(
+            "SELECT epoch_ms(history_floor_ts) FROM coverage "
+            "WHERE instrument_id = ? AND timeframe = ? AND source = ?",
+            [iid, tf, source],
+        ).fetchone()
+    return None if row is None or row[0] is None else int(row[0])
+
+
+def fail_call(fake: FakeProvider, call: int, error: tuple[str, ...]) -> None:
+    """Raise `error` once, before the first page of the provider's `call`-th fetch (1-based)."""
+    failed: list[int] = []
+
+    async def hook(ref: SymbolRef, page: int) -> None:
+        if len(fake.calls) == call and page == 0 and not failed:
+            failed.append(call)
+            raise ProviderError(*error)
+
+    fake.before_page = hook
+
+
+async def test_first_sync_fetches_newest_first(eng: EngineContext, small_windows: None) -> None:
+    fake = crypto_fake(eng)
+    iid = add(eng, "binance", "BTCUSDT")
+    rec = await run_sync(eng, iid, "1m")
+    assert rec.state == "completed", rec.error
+    # Windows of 10 bars, from now back to the provider's earliest date.
+    assert [c[1] for c in fake.calls] == [T0 + 15 * MIN, T0 + 5 * MIN, T0]
+    assert rec.result is not None and rec.result["inserted"] == 25
+    assert (rec.result["start_ts"], rec.result["end_ts"]) == (T0, T0 + 24 * MIN)
+    c = cov(eng, iid, "1m", "binance")
+    assert (c.bar_count, c.start_ts, c.end_ts) == (25, T0, T0 + 24 * MIN)
+    assert floor_of(eng, iid, "1m", "binance") is None  # nothing older is pending
+
+
+async def test_interrupted_backfill_resumes_in_its_window(
+    eng: EngineContext, small_windows: None
+) -> None:
+    fake = crypto_fake(eng)
+    fail_call(fake, 2, NETWORK_DOWN)
+    iid = add(eng, "binance", "BTCUSDT")
+    (task_id,) = sync.submit_syncs(eng, [(iid, "1m")])
+    rec = await finished(eng, task_id)
+    assert rec.state == "interrupted"
+    assert len(bars_of(eng, iid, "1m", "binance")) == 10  # the newest window is in
+    assert floor_of(eng, iid, "1m", "binance") == T0  # older history is still to come
+    eng.queue.resume(task_id)
+    rec = await finished(eng, task_id)
+    assert rec.state == "completed", rec.error
+    assert [c[1] for c in fake.calls[2:]] == [T0 + 5 * MIN, T0]
+    assert len(bars_of(eng, iid, "1m", "binance")) == 25
+    assert floor_of(eng, iid, "1m", "binance") is None
+
+
+async def test_next_sync_catches_up_then_continues_the_backfill(
+    eng: EngineContext, small_windows: None
+) -> None:
+    fake = crypto_fake(eng)
+    fail_call(fake, 2, GARBLED)
+    iid = add(eng, "binance", "BTCUSDT")
+    assert (await run_sync(eng, iid, "1m")).state == "failed"
+    assert floor_of(eng, iid, "1m", "binance") == T0
+
+    fake.before_page = None
+    fake.bars["1m"] = rows(T0, 30, MIN)  # five new bars since
+    set_now(T0 + 30 * MIN)
+    rec = await run_sync(eng, iid, "1m")
+    assert rec.state == "completed", rec.error
+    # Forward from the stored end (minus the overlap) first, then on down from the oldest bar.
+    assert [c[1] for c in fake.calls[2:]] == [T0 + 22 * MIN, T0 + 5 * MIN, T0]
+    assert len(bars_of(eng, iid, "1m", "binance")) == 30
+    assert floor_of(eng, iid, "1m", "binance") is None
+
+
+async def test_follow_sync_never_backfills(eng: EngineContext, small_windows: None) -> None:
+    fake = crypto_fake(eng)
+    fail_call(fake, 2, GARBLED)
+    iid = add(eng, "binance", "BTCUSDT")
+    assert (await run_sync(eng, iid, "1m")).state == "failed"
+    fake.before_page = None
+    rec = await run_sync(eng, iid, "1m", follow=True)
+    assert rec.state == "completed", rec.error
+    assert [c[1] for c in fake.calls[2:]] == [T0 + 22 * MIN]  # the catch-up only
+    assert floor_of(eng, iid, "1m", "binance") == T0  # still pending for a full sync
+
+
+async def test_history_walk_stops_after_a_month_without_bars(
+    eng: EngineContext, small_windows: None
+) -> None:
+    daily = rows(T0 + 100 * DAY, 5, DAY)
+    fake = FakeProvider("binance", ("crypto",), {"1D": daily}, earliest=date(2023, 1, 1))
+    eng.providers["binance"] = fake  # type: ignore[assignment]
+    set_now(T0 + 105 * DAY)
+    iid = add(eng, "binance", "BTCUSDT")
+    rec = await run_sync(eng, iid, "1D")
+    assert rec.state == "completed", rec.error
+    # 10-day windows: the bars, then three empty windows (30 days) and it stops.
+    assert [c[1] for c in fake.calls] == [T0 + d * DAY for d in (95, 85, 75, 65)]
+    assert len(bars_of(eng, iid, "1D", "binance")) == 5
+    assert floor_of(eng, iid, "1D", "binance") is None
+
+
+async def test_a_dataset_with_no_recent_bars_still_finds_its_history(
+    eng: EngineContext, small_windows: None
+) -> None:
+    fake = FakeProvider(
+        "binance", ("crypto",), {"1D": rows(T0, 5, DAY)}, earliest=date(2023, 10, 1)
+    )
+    eng.providers["binance"] = fake  # type: ignore[assignment]
+    set_now(T0 + 100 * DAY)  # 95 days with nothing before the newest bar
+    iid = add(eng, "binance", "BTCUSDT")
+    rec = await run_sync(eng, iid, "1D")
+    assert rec.state == "completed", rec.error
+    assert len(bars_of(eng, iid, "1D", "binance")) == 5
+    assert fake.calls[-1][1] >= _ms(date(2023, 10, 1))  # stopped short of the earliest date
+
+
+def _ms(day: date) -> int:
+    return int(datetime(day.year, day.month, day.day, tzinfo=UTC).timestamp() * 1000)
+
+
+def _steady_then_jump(n: int, jump_at: int) -> list[dict[str, Any]]:
+    """1m bars rising 0.1% a bar, with a lasting 30% jump at `jump_at`."""
+    out = []
+    for i in range(n):
+        close = 100 * 1.001**i * (1.3 if i >= jump_at else 1.0)
+        out.append({"ts": T0 + i * MIN, "open": close, "high": close * 1.0005,
+                    "low": close * 0.9995, "close": close, "volume": 10.0,
+                    "turnover": 1000.0, "session": "na"})  # fmt: skip
+    return out
+
+
+async def test_bars_either_side_of_a_window_edge_are_checked_together(
+    eng: EngineContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sync, "BACKFILL_WINDOW_BARS", 100)
+    fake = FakeProvider("binance", ("crypto",), {"1m": _steady_then_jump(300, 200)})
+    fake.max_page = 100
+    eng.providers["binance"] = fake  # type: ignore[assignment]
+    set_now(T0 + 300 * MIN)
+    iid = add(eng, "binance", "BTCUSDT")
+    rec = await run_sync(eng, iid, "1m")
+    assert rec.state == "completed", rec.error
+    assert [c[1] for c in fake.calls] == [T0 + 200 * MIN, T0 + 100 * MIN, T0]
+    with eng.market_db.cursor() as cur:
+        outliers = cur.execute(
+            "SELECT epoch_ms(ts_start) FROM data_issues WHERE kind = 'outlier'"
+        ).fetchall()
+    # The jump opens the newest window: only the older bars show it is one.
+    assert outliers == [(T0 + 200 * MIN,)]
+
+
+async def test_newest_page_is_announced_first(
+    eng: EngineContext, small_windows: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sync, "PUBLISH_EVERY_S", 0.0)
+    crypto_fake(eng)
+    iid = add(eng, "binance", "BTCUSDT")
+    events = eng.bus.subscribe()
+    assert (await run_sync(eng, iid, "1m")).state == "completed"
+    spans = [(e["start_ts"], e["end_ts"]) for e in drain(events, "data.updated")]
+    assert spans == [
+        (T0 + 15 * MIN, T0 + 24 * MIN),
+        (T0 + 5 * MIN, T0 + 14 * MIN),
+        (T0, T0 + 4 * MIN),
+    ]
 
 
 async def test_unknown_provider_fails_task(eng: EngineContext) -> None:
@@ -685,6 +885,7 @@ def test_refresh_on_launch(ctx: EngineContext, mode: str) -> None:
     ctx.update_settings(SettingsPatch(refresh_on_launch=True, network_mode=mode))  # type: ignore[arg-type]
     fake = crypto_fake(ctx)
     fake.bars["1D"] = rows(T0, 3, DAY)
+    set_now(T0 + 3 * DAY)
     btc = add(ctx, "binance", "BTCUSDT")
     ctx.app_db.execute("INSERT INTO watchlists (id, name, sort) VALUES (1, 'Main', 0)")
     ctx.app_db.execute(

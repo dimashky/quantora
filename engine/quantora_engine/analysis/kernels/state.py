@@ -66,6 +66,8 @@ def anchor_keys(ts_ms: NDArray[np.int64], asset_class: str) -> NDArray[np.int64]
     Equities and ETFs use the New York date (so post-market bars stay with their
     session and a DST change cannot move a bar); crypto uses the UTC date.
     """
+    if asset_class not in ("equity", "etf", "crypto"):
+        raise ValueError(f"unknown asset class '{asset_class}'")
     ms = np.asarray(ts_ms, dtype=np.int64)
     if asset_class in ("equity", "etf"):
         # UTC offsets only change on whole hours, so resolve one offset per distinct hour.

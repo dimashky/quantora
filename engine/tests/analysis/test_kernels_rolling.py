@@ -65,12 +65,20 @@ def test_relvol_excludes_current_bar() -> None:
     assert np.isnan(out["value"][:3]).all()
 
 
-def test_relvol_missing_volume_bar_null_and_excluded() -> None:
-    x = kin([1] * 6, [10, 10, 10, 30, 10, 10], [False, False, False, True, False, False])
-    out, _ = run_kernel(spec("relvol", n=3), x, None)
-    v = out["value"]
-    assert np.isnan(v[3])  # its own volume is missing
-    assert np.isnan(v[4]) and np.isnan(v[5])  # window holds a missing bar: fewer than n valid
+def test_relvol_missing_bar_is_null_and_excluded_from_later_means() -> None:
+    # bar 3 is missing (its 99 must never be used); n=3
+    x = kin(
+        [1] * 8,
+        [10, 20, 30, 99, 40, 50, 60, 70],
+        [False, False, False, True, False, False, False, False],
+    )
+    v = run_kernel(spec("relvol", n=3), x, None)[0]["value"]
+    assert np.isnan(v[:3]).all()
+    assert np.isnan(v[3])  # own volume missing
+    assert v[4] == 40 / 20.0  # previous 3 valid: 10, 20, 30
+    assert v[5] == 50 / 30.0  # 20, 30, 40
+    assert v[6] == 60 / 40.0  # 30, 40, 50
+    assert v[7] == 70 / 50.0  # 40, 50, 60
 
 
 def test_relvol_zero_mean_is_null() -> None:
@@ -84,13 +92,15 @@ def test_unknown_kernel_not_implemented() -> None:
 
 
 def test_state_roundtrip_exact() -> None:
-    s = {"tail_close": [(0.1 + 0.2).hex(), (1 / 3).hex()], "n": 3, "flag": [True]}
-    raw = encode_state({"tail_close": [0.1 + 0.2, 1 / 3], "n": 3, "flag": [True]})
+    vals = [0.1 + 0.2, 1 / 3, -0.0, float("inf"), float("-inf")]
+    raw = encode_state({"tail_close": vals, "n": 3, "flag": [True]})
     back = decode_state(raw)
-    assert back["tail_close"] == [0.1 + 0.2, 1 / 3]
+    assert [v.hex() for v in back["tail_close"]] == [v.hex() for v in vals]
+    assert str(back["tail_close"][2]) == "-0.0"
+    assert back["tail_close"][3] == float("inf") and back["tail_close"][4] == float("-inf")
     assert back["n"] == 3 and back["flag"] == [True]
     assert encode_state(back) == raw
-    assert s["tail_close"][0] in raw
+    assert (0.1 + 0.2).hex() in raw
 
 
 def _chunked(rs: ResolvedSpec, x: KernelInput, cuts: list[int]) -> dict[str, NDArray[np.float64]]:
@@ -155,3 +165,8 @@ def test_anchor_keys_equity_across_dst_change() -> None:
     t10 = int(np.datetime64("2024-03-10T13:30", "ms").astype(np.int64))
     t10_late = int(np.datetime64("2024-03-11T00:30", "ms").astype(np.int64))  # 20:30 EDT, the 10th
     assert _days([t8, t8_late, t10, t10_late], "equity") == [d8, d8, d8 + 2, d8 + 2]
+
+
+def test_anchor_keys_unknown_asset_class() -> None:
+    with pytest.raises(ValueError):
+        anchor_keys(np.array([0], dtype=np.int64), "fx")

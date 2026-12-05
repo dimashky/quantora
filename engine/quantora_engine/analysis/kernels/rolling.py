@@ -49,28 +49,20 @@ def bbands(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[
 
 
 def relvol(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """Volume over the mean of the n most recent non-missing volumes before the bar."""
     n = int(rs.params["n"])
-    tvol = _tail(state, "tail_volume")
-    tmiss = np.array(state.get("tail_missing", []) if state else [], dtype=np.bool_)
-    vol = np.concatenate([tvol, x.volume])
-    miss = np.concatenate([tmiss, x.volume_missing])
-    m = len(x.volume)
-    base = len(tvol)
-    out = np.full(m, np.nan, dtype=np.float64)
-    if len(vol) > n:
-        # window for full[j] is full[j-n:j]; w[k] covers full[k:k+n], so k = j-n
-        vw = sliding_window_view(vol, n)[: len(vol) - n]
-        mw = sliding_window_view(miss, n)[: len(vol) - n]
-        ok = ~mw.any(axis=-1)  # fewer than n valid volumes -> null
+    tail = _tail(state, "tail_volume")  # the last n non-missing volumes seen so far
+    valid_new = ~x.volume_missing
+    pool = np.concatenate([tail, x.volume[valid_new]])
+    # valid volumes strictly before each new bar
+    before = len(tail) + np.cumsum(valid_new) - valid_new
+    out = np.full(len(x.volume), np.nan, dtype=np.float64)
+    if len(pool) >= n:
+        windows = sliding_window_view(pool, n)  # windows[k] covers pool[k:k+n]
+        ok = (before >= n) & valid_new
+        idx = np.nonzero(ok)[0]
+        mean = windows[before[idx] - n].mean(axis=-1)
         with np.errstate(invalid="ignore", divide="ignore"):
-            mean = vw.mean(axis=-1)
-            val = vol[n:] / mean
-        val = np.where(ok & (mean != 0) & ~miss[n:], val, np.nan)
-        full_out = np.full(len(vol), np.nan, dtype=np.float64)
-        full_out[n:] = val
-        out = full_out[base:]
-    keep = max(0, len(vol) - n)
-    return {"value": out}, {
-        "tail_volume": [float(v) for v in vol[keep:]],
-        "tail_missing": [bool(v) for v in miss[keep:]],
-    }
+            val = x.volume[idx] / mean
+        out[idx] = np.where(mean != 0, val, np.nan)
+    return {"value": out}, {"tail_volume": [float(v) for v in pool[max(0, len(pool) - n) :]]}

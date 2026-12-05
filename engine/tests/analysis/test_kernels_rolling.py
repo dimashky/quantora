@@ -4,7 +4,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from numpy.typing import NDArray
 
-from quantora_engine.analysis.kernels import KernelInput, run_kernel
+from quantora_engine.analysis.kernels import KERNELS, KernelInput, run_kernel
 from quantora_engine.analysis.kernels.state import anchor_keys, decode_state, encode_state
 from quantora_engine.analysis.registry import ResolvedSpec, Spec, validate_specs
 
@@ -86,7 +86,8 @@ def test_relvol_zero_mean_is_null() -> None:
     assert np.isnan(out["value"][2])
 
 
-def test_unknown_kernel_not_implemented() -> None:
+def test_unregistered_kernel_not_implemented(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delitem(KERNELS, "ema")
     with pytest.raises(NotImplementedError):
         run_kernel(spec("ema"), kin([1, 2, 3]), None)
 

@@ -139,7 +139,46 @@ def spike_kernels() -> int:
         + f" best={best} est_nine_indicators={est:.2f}s budget={BUDGET_KERNELS_S:.0f}s"
         + (" OK" if est <= BUDGET_KERNELS_S else " FAIL")
     )
-    return 0 if est <= BUDGET_KERNELS_S and ok else 1
+    real = real_kernels()
+    return 0 if est <= BUDGET_KERNELS_S and ok and real == 0 else 1
+
+
+def real_kernels() -> int:
+    """Time the shipped recursive kernels over N bars, in CHUNK-row pieces with carried state."""
+    from quantora_engine.analysis.kernels import KernelInput, run_kernel
+    from quantora_engine.analysis.registry import Spec, validate_specs
+
+    rng = np.random.default_rng(7)
+    close = 100.0 + np.cumsum(rng.normal(0.0, 0.5, N))
+    x = KernelInput(
+        ts=np.arange(N, dtype=np.int64) * 60_000,
+        high=close + 0.3,
+        low=close - 0.3,
+        close=close,
+        volume=rng.uniform(1.0, 1000.0, N),
+        volume_missing=np.zeros(N, dtype=np.bool_),
+        anchor=np.arange(N, dtype=np.int64) // 390,
+    )
+    specs = validate_specs(
+        [Spec(id=i) for i in ("ema", "rsi", "macd", "atr", "obv", "vwap")], tf="1m"
+    )
+    t = time.perf_counter()
+    for rs in specs:
+        state = None
+        for i in range(0, N, CHUNK):
+            sub = KernelInput(
+                *(
+                    a[i : i + CHUNK]
+                    for a in (x.ts, x.high, x.low, x.close, x.volume, x.volume_missing, x.anchor)
+                )
+            )
+            _, state = run_kernel(rs, sub, state)
+    total = time.perf_counter() - t
+    print(
+        f"real_kernels n={N} chunk={CHUNK} ema+rsi+macd+atr+obv+vwap={total:.2f}s "
+        f"budget={BUDGET_KERNELS_S:.0f}s " + ("OK" if total <= BUDGET_KERNELS_S else "FAIL")
+    )
+    return 0 if total <= BUDGET_KERNELS_S else 1
 
 
 def _open(path: Path) -> duckdb.DuckDBPyConnection:

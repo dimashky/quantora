@@ -5,7 +5,7 @@ from collections.abc import Callable
 import numpy as np
 from numpy.typing import NDArray
 
-from quantora_engine.analysis.kernels import rolling
+from quantora_engine.analysis.kernels import recursive, rolling
 from quantora_engine.analysis.kernels.state import (
     KernelInput,
     State,
@@ -20,8 +20,14 @@ Kernel = Callable[
     tuple[dict[str, NDArray[np.float64]], State],
 ]
 
-# Keyed by indicator id; later tasks add the recursive and anchored kernels here.
+# Keyed by indicator id.
 KERNELS: dict[str, Kernel] = {
+    "ema": recursive.ema,
+    "rsi": recursive.rsi,
+    "macd": recursive.macd,
+    "atr": recursive.atr,
+    "obv": recursive.obv,
+    "vwap": recursive.vwap,
     "sma": rolling.sma,
     "bbands": rolling.bbands,
     "relvol": rolling.relvol,

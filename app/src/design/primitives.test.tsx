@@ -70,7 +70,7 @@ function expectFocusRing(element: Element | null): void {
   expect(style.outlineStyle, "outline style").toBe("solid");
   expect(style.outlineWidth, "outline width").toBe("2px");
   expect(style.outlineColor, "outline colour").toMatch(
-    /var\(--q-amber\)|rgb\(242, 184, 75\)/,
+    /var\(--q-accent\)|rgb\(49, 212, 149\)/,
   );
 }
 

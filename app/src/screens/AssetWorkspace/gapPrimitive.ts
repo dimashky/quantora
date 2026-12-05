@@ -135,7 +135,7 @@ class MarksView implements IPrimitivePaneView {
 
 export class ProvenanceMarks implements ISeriesPrimitive {
   private data: MarksData = EMPTY;
-  private amber = "#F2B84B";
+  private amber = "#ff9f0a";
   private chart: IChartApi | null = null;
   private series: ISeriesApi<SeriesType> | null = null;
   private requestUpdate: (() => void) | null = null;

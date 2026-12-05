@@ -4,63 +4,79 @@
  * data-updown="cb" on <html>; dark is the default.
  */
 
-/* ---- Colour: dark ("Instrument panel at night"), the default ---- */
+/* ---- Colour: dark, Steady graphite (the default) ---- */
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
-  --q-night: #101826;
-  --q-deep-slate: #172133;
-  --q-raised: #1d2940;
-  --q-hover: #243150;
-  --q-hairline: #243049;
-  --q-mist: #c9d2e0;
-  --q-snow: #eef2f7;
-  --q-rise: #2bb3a3;
-  --q-fall: #e8586b;
-  --q-rise-text: #2bb3a3;
-  --q-fall-text: #ec7585;
-  --q-amber: #f2b84b;
-  --q-amber-text: #f2b84b;
-  --q-selection: #2e3b57;
-  --q-scrim: rgb(6 10 18 / 0.6);
-  --q-shadow-overlay: 0 12px 32px -8px rgb(0 0 0 / 0.55);
+  --q-night: #101011;
+  --q-deep-slate: #151516;
+  --q-raised: #1d1d1f;
+  --q-hover: #242427;
+  --q-hairline: #2a2a2d;
+  --q-mist: #a3a3a3;
+  --q-snow: #fafafa;
+  --q-rise: #4ade80;
+  --q-fall: #ff6b6b;
+  --q-rise-text: #4ade80;
+  --q-fall-text: #ff6b6b;
+  --q-amber: #ff9f0a;
+  --q-amber-text: #ff9f0a;
+  --q-primary: #0ddd8d;
+  --q-on-primary: #06281b;
+  --q-accent: #31d495;
+  --q-accent-soft: #0f2a22;
+  --q-selection: #14352a;
+  --q-glow: rgb(13 221 141 / 0.075);
+  --q-highlight: rgb(255 255 255 / 0.06);
+  --q-shadow: rgb(0 0 0 / 0.8);
+  --q-scrim: rgb(0 0 0 / 0.65);
+  --q-shadow-overlay:
+    inset 0 1px 0 var(--q-highlight), 0 16px 40px -20px var(--q-shadow);
 }
 
-/* ---- Colour: Daylight (same roles, cool paper) ---- */
+/* ---- Colour: Daylight, Steady's light palette (same roles) ---- */
 [data-theme="daylight"] {
   color-scheme: light;
-  --q-night: #eef1f6;
-  --q-deep-slate: #f8f9fc;
-  --q-raised: #ffffff;
-  --q-hover: #ecf0f5;
-  --q-hairline: #d3d9e3;
-  --q-mist: #475467;
-  --q-snow: #121a29;
-  --q-rise: #0b7a6e;
-  --q-fall: #c42f48;
-  --q-rise-text: #0b7a6e;
-  --q-fall-text: #c42f48;
-  --q-amber: #9a6a00;
-  --q-amber-text: #8f6300;
-  --q-selection: #ccd7ea;
-  --q-scrim: rgb(18 26 41 / 0.24);
-  --q-shadow-overlay: 0 12px 32px -12px rgb(18 26 41 / 0.24);
+  --q-night: #f6f6f7;
+  --q-deep-slate: #ffffff;
+  --q-raised: #efeff1;
+  --q-hover: #ebebed;
+  --q-hairline: #e3e3e6;
+  --q-mist: #5f5f66;
+  --q-snow: #111113;
+  --q-rise: #0b7a47;
+  --q-fall: #c0392b;
+  --q-rise-text: #0b7a47;
+  --q-fall-text: #c0392b;
+  --q-amber: #96630a;
+  --q-amber-text: #906008;
+  --q-primary: #0ddd8d;
+  --q-on-primary: #06281b;
+  --q-accent: #0a7a50;
+  --q-accent-soft: #e1f6ec;
+  --q-selection: #c8eedc;
+  --q-glow: rgb(13 221 141 / 0.09);
+  --q-highlight: rgb(255 255 255 / 0.7);
+  --q-shadow: rgb(16 16 20 / 0.14);
+  --q-scrim: rgb(16 16 20 / 0.45);
+  --q-shadow-overlay:
+    inset 0 1px 0 var(--q-highlight), 0 16px 40px -20px var(--q-shadow);
 }
 
 /* ---- Colour-blind-safe up/down: blue rises, orange falls ---- */
 [data-updown="cb"] {
   --q-rise: #56b4e9;
-  --q-fall: #ee6f2d;
+  --q-fall: #f06a32;
   --q-rise-text: #56b4e9;
-  --q-fall-text: #ef783a;
+  --q-fall-text: #f07840;
 }
 
 [data-theme="daylight"][data-updown="cb"],
 [data-theme="daylight"] [data-updown="cb"] {
   --q-rise: #0072b2;
   --q-fall: #c2410c;
-  --q-rise-text: #0071b1;
-  --q-fall-text: #c1410c;
+  --q-rise-text: #006aa7;
+  --q-fall-text: #b73d0b;
 }
 
 /* ---- Type, space, shape, motion ---- */
@@ -161,9 +177,9 @@ body,
   color: var(--q-snow);
 }
 
-/* ---- Focus: a visible 2 px amber ring on every control ---- */
+/* ---- Focus: a visible 2 px mint (accent) ring on every control ---- */
 :focus-visible {
-  outline: 2px solid var(--q-amber);
+  outline: 2px solid var(--q-accent);
   outline-offset: 2px;
 }
 

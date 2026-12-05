@@ -19,7 +19,7 @@ describe("scaffold smoke", () => {
   it("index.html starts in the dark theme so the first paint is Night", () => {
     const html = readAppFile("index.html");
     expect(html).toMatch(/<html[^>]*data-theme="dark"/);
-    expect(html).toContain("#101826");
+    expect(html).toContain("#101011");
   });
 
   it("tauri.conf.json carries exactly the Global Constraints CSP", () => {

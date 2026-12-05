@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { contrastRatio } from "./contrast";
+import { contrastRatio, oklchHue } from "./contrast";
 import {
   CHART_SURFACES,
   TEXT_SURFACES,
@@ -40,17 +40,93 @@ describe("contrastRatio (WCAG 2.x)", () => {
 });
 
 describe("design tokens", () => {
-  it("dark theme carries the binding palette verbatim", () => {
-    expect(tokens.dark).toMatchObject({
-      night: "#101826",
-      deepSlate: "#172133",
-      hairline: "#243049",
-      mist: "#C9D2E0",
-      snow: "#EEF2F7",
-      rise: "#2BB3A3",
-      fall: "#E8586B",
-      amber: "#F2B84B",
+  it("dark and daylight carry the Steady values", () => {
+    const lower = (o: object) =>
+      Object.fromEntries(
+        Object.entries(o).map(([k, v]) => [k, String(v).toLowerCase()]),
+      );
+    expect(lower(tokens.dark)).toMatchObject({
+      night: "#101011",
+      deepSlate: "#151516",
+      raised: "#1d1d1f",
+      hairline: "#2a2a2d",
+      mist: "#a3a3a3",
+      snow: "#fafafa",
+      rise: "#4ade80",
+      fall: "#ff6b6b",
+      amber: "#ff9f0a",
+      primary: "#0ddd8d",
+      onPrimary: "#06281b",
+      accent: "#31d495",
+      accentSoft: "#0f2a22",
     });
+    expect(lower(tokens.daylight)).toMatchObject({
+      night: "#f6f6f7",
+      deepSlate: "#ffffff",
+      raised: "#efeff1",
+      hairline: "#e3e3e6",
+      mist: "#5f5f66",
+      snow: "#111113",
+      rise: "#0b7a47",
+      fall: "#c0392b",
+      amber: "#96630a",
+      primary: "#0ddd8d",
+      onPrimary: "#06281b",
+      accent: "#0a7a50",
+      accentSoft: "#e1f6ec",
+    });
+  });
+
+  it("accent is AA text on every text surface", () => {
+    for (const theme of THEMES) {
+      const c = tokens[theme];
+      for (const surface of [...TEXT_SURFACES, "accentSoft"] as const) {
+        const ratio = contrastRatio(c.accent, c[surface]);
+        expect(
+          ratio,
+          `${theme}: accent on ${surface} = ${ratio.toFixed(2)}`,
+        ).toBeGreaterThanOrEqual(AA_TEXT);
+      }
+    }
+  });
+
+  it("onPrimary is AA on primary", () => {
+    for (const theme of THEMES) {
+      const c = tokens[theme];
+      expect(contrastRatio(c.onPrimary, c.primary)).toBeGreaterThanOrEqual(
+        AA_TEXT,
+      );
+    }
+  });
+
+  it("snow is AA on the selected-row fill", () => {
+    for (const theme of THEMES) {
+      const c = tokens[theme];
+      expect(contrastRatio(c.snow, c.accentSoft)).toBeGreaterThanOrEqual(
+        AA_TEXT,
+      );
+    }
+  });
+
+  it("amber stays apart from the colour-blind fall", () => {
+    for (const theme of THEMES) {
+      const amber = tokens[theme].amber;
+      const fall = cbSafe[theme].fall;
+      const raw = Math.abs(oklchHue(amber) - oklchHue(fall));
+      const hueGap = Math.min(raw, 360 - raw);
+      const ratio = contrastRatio(amber, fall);
+      expect(
+        hueGap >= 25 || ratio >= 1.5,
+        `${theme}: amber vs cb fall hue gap ${hueGap.toFixed(1)}°, contrast ${ratio.toFixed(2)}`,
+      ).toBe(true);
+    }
+  });
+
+  it("oklchHue matches reference hues", () => {
+    // OKLCH hues of the sRGB primaries.
+    expect(oklchHue("#ff0000")).toBeCloseTo(29.2, 0);
+    expect(oklchHue("#00ff00")).toBeCloseTo(142.5, 0);
+    expect(oklchHue("#0000ff")).toBeCloseTo(264.1, 0);
   });
 
   it("every text pair meets AA in both themes", () => {
@@ -155,11 +231,11 @@ describe("design tokens", () => {
     }
   });
 
-  it("the amber focus ring is at least 3:1 against every surface", () => {
+  it("the accent focus ring is at least 3:1 against every surface", () => {
     for (const theme of THEMES) {
       const c = tokens[theme];
       for (const surface of TEXT_SURFACES) {
-        expect(contrastRatio(c.amber, c[surface])).toBeGreaterThanOrEqual(
+        expect(contrastRatio(c.accent, c[surface])).toBeGreaterThanOrEqual(
           AA_UI,
         );
       }
@@ -216,6 +292,46 @@ describe("theme.css stays in step with tokens.ts", () => {
   it("declares every dark and daylight token", () => {
     expectColours(':root, [data-theme="dark"]', tokens.dark);
     expectColours('[data-theme="daylight"]', tokens.daylight);
+  });
+
+  it("declares the Steady surface effects for both themes", () => {
+    for (const selector of [
+      ':root, [data-theme="dark"]',
+      '[data-theme="daylight"]',
+    ]) {
+      const decls = block(selector);
+      for (const name of [
+        "--q-glow",
+        "--q-highlight",
+        "--q-shadow",
+        "--q-scrim",
+        "--q-selection",
+      ]) {
+        expect(decls.get(name), `${selector} ${name}`).toBeDefined();
+      }
+    }
+    expect(block(':root, [data-theme="dark"]').get("--q-glow")).toBe(
+      "rgb(13 221 141 / 0.075)",
+    );
+    expect(block('[data-theme="daylight"]').get("--q-glow")).toBe(
+      "rgb(13 221 141 / 0.09)",
+    );
+  });
+
+  it("the focus ring is the accent", () => {
+    expect(block(":focus-visible").get("outline")).toBe(
+      "2px solid var(--q-accent)",
+    );
+  });
+
+  it("index.html paints the dark night before the app loads", () => {
+    const html = readFileSync(
+      new URL("../../index.html", import.meta.url),
+      "utf8",
+    );
+    expect(html.toLowerCase()).toContain(
+      `background: ${tokens.dark.night.toLowerCase()}`,
+    );
   });
 
   it("declares the cb-safe pair for both themes", () => {

@@ -1,6 +1,7 @@
 /**
- * Quantora design tokens. The dark values are binding (design §7); Daylight and
- * the colour-blind-safe pair are derived and pinned by contrast.test.ts.
+ * Quantora design tokens: Steady's palette (restyle design, 2026-12-05), which amends
+ * design §7. The colour-blind-safe pair and the text-safe variants are derived and
+ * pinned by contrast.test.ts.
  *
  * theme.css declares the same values as CSS custom properties (`--q-<token>`);
  * a test keeps the two in step.
@@ -44,42 +45,59 @@ export interface ColorTokens {
    * that carries text. The focus ring, dots and other marks use `amber`.
    */
   amberText: string;
+  /** Mint: the main button's fill and the active rail item. Never text, never "up". */
+  primary: string;
+  /** Text and icons on `primary`. */
+  onPrimary: string;
+  /** Mint as text: the focus ring, links and selected text. */
+  accent: string;
+  /** Fill behind a selected row or an active pill. */
+  accentSoft: string;
 }
 
 export type ColorToken = keyof ColorTokens;
 
 export const tokens: Readonly<Record<ThemeName, Readonly<ColorTokens>>> = {
+  // Steady graphite. Rise, fall and amber are Steady's buy, sell and hold.
   dark: {
-    night: "#101826",
-    deepSlate: "#172133",
-    raised: "#1D2940",
-    hover: "#243150",
-    hairline: "#243049",
-    mist: "#C9D2E0",
-    snow: "#EEF2F7",
-    rise: "#2BB3A3",
-    fall: "#E8586B",
-    riseText: "#2BB3A3",
-    fallText: "#EC7585",
-    amber: "#F2B84B",
-    amberText: "#F2B84B",
+    night: "#101011",
+    deepSlate: "#151516",
+    raised: "#1d1d1f",
+    hover: "#242427",
+    hairline: "#2a2a2d",
+    mist: "#a3a3a3",
+    snow: "#fafafa",
+    rise: "#4ade80",
+    fall: "#ff6b6b",
+    riseText: "#4ade80",
+    fallText: "#ff6b6b",
+    amber: "#ff9f0a",
+    amberText: "#ff9f0a",
+    primary: "#0ddd8d",
+    onPrimary: "#06281b",
+    accent: "#31d495",
+    accentSoft: "#0f2a22",
   },
   // Same token names, read as roles: "night" is the app background, "snow" the
-  // primary text. A cool paper, not cream, so the two themes read as one family.
+  // primary text. Steady's light palette.
   daylight: {
-    night: "#EEF1F6",
-    deepSlate: "#F8F9FC",
-    raised: "#FFFFFF",
-    hover: "#ECF0F5",
-    hairline: "#D3D9E3",
-    mist: "#475467",
-    snow: "#121A29",
-    rise: "#0B7A6E",
-    fall: "#C42F48",
-    riseText: "#0B7A6E",
-    fallText: "#C42F48",
-    amber: "#9A6A00",
-    amberText: "#8F6300",
+    night: "#f6f6f7",
+    deepSlate: "#ffffff",
+    raised: "#efeff1",
+    hover: "#ebebed",
+    hairline: "#e3e3e6",
+    mist: "#5f5f66",
+    snow: "#111113",
+    rise: "#0b7a47",
+    fall: "#c0392b",
+    riseText: "#0b7a47",
+    fallText: "#c0392b",
+    amber: "#96630a",
+    amberText: "#906008",
+    primary: "#0ddd8d",
+    onPrimary: "#06281b",
+    accent: "#0a7a50",
+    accentSoft: "#e1f6ec",
   },
 };
 
@@ -90,17 +108,19 @@ export const cbSafe: Readonly<
     Readonly<Pick<ColorTokens, "rise" | "fall" | "riseText" | "fallText">>
   >
 > = {
+  // The orange leans a little redder than Okabe-Ito's so it stays apart from Steady's
+  // amber evidence marks (contrast.test.ts, "amber stays apart").
   dark: {
     rise: "#56B4E9",
-    fall: "#EE6F2D",
+    fall: "#F06A32",
     riseText: "#56B4E9",
-    fallText: "#EF783A",
+    fallText: "#F07840",
   },
   daylight: {
     rise: "#0072B2",
     fall: "#C2410C",
-    riseText: "#0071B1",
-    fallText: "#C1410C",
+    riseText: "#006AA7",
+    fallText: "#B73D0B",
   },
 };
 

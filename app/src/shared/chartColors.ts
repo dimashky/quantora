@@ -24,6 +24,8 @@ const TOKENS: readonly ColorToken[] = [
   "riseText",
   "fallText",
   "amber",
+  "primary",
+  "accent",
 ];
 
 function read(): ColorTokens {

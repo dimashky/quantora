@@ -12,7 +12,7 @@ from quantora_engine.core.secrets import SecretStore
 from quantora_engine.hardware.detector import HardwareInfo
 from quantora_engine.hardware.monitor import MetricsSample
 from quantora_engine.resources import pressure
-from quantora_engine.resources.profiles import PROFILES
+from quantora_engine.resources.profiles import PROFILES, Profile
 
 
 def test_hardware(client: TestClient, auth: dict[str, str], fake_hardware: HardwareInfo) -> None:
@@ -53,7 +53,7 @@ def test_status_shape(client: TestClient, auth: dict[str, str], fake_sample: Met
     assert body["resources"]["used_mb"] == 0
     assert body["resources"]["budget_mb"] == 2560
     assert body["resources"]["active"] == []
-    assert body["profile"] == {"override": False, **vars(PROFILES["economy"])}
+    assert body["profile"] == {"override": False, **_wire(PROFILES["economy"])}
     assert client.get("/system/status").status_code == 401
 
 
@@ -68,6 +68,11 @@ def test_status_exposes_pressure_thresholds_equal_to_pressure_constants(
         "pageout_elevated": pressure.ELEVATED_PAGEOUT_RATE,
         "pageout_critical": pressure.CRITICAL_PAGEOUT_RATE,
     }
+
+
+def _wire(profile: Profile) -> dict[str, Any]:
+    """The profile as the API shows it (the cache cap is engine-internal)."""
+    return {k: v for k, v in vars(profile).items() if k != "analysis_cache_mb"}
 
 
 def _audit(ctx: EngineContext) -> list[tuple[str, str, dict[str, Any]]]:
@@ -87,7 +92,7 @@ def test_put_profile(client: TestClient, ctx: EngineContext, auth: dict[str, str
 
     r = client.put("/settings/profile", json={"profile": "performance"}, headers=auth)
     assert r.status_code == 200
-    assert r.json() == {"override": True, **vars(PROFILES["performance"])}
+    assert r.json() == {"override": True, **_wire(PROFILES["performance"])}
     assert ctx.rm.profile.name == "performance"
     assert limits == [(3072, 6)]
     assert ctx.settings_cache.profile_override == "performance"
@@ -95,7 +100,7 @@ def test_put_profile(client: TestClient, ctx: EngineContext, auth: dict[str, str
     assert client.get("/system/status", headers=auth).json()["profile"]["name"] == "performance"
 
     r = client.put("/settings/profile", json={"profile": None}, headers=auth)
-    assert r.json() == {"override": False, **vars(PROFILES["economy"])}  # suggested again
+    assert r.json() == {"override": False, **_wire(PROFILES["economy"])}  # suggested again
     assert ctx.rm.profile.name == "economy"
     assert limits[-1] == (1024, 2)
 

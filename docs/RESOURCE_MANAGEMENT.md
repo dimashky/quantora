@@ -26,6 +26,7 @@ Starting thresholds, calibrated in M7. The static kernel level alone is never a 
 | Headroom | 5 GB | 5.5 GB | 7.5 GB |
 | `batch_rows` | 50k | 100k | 250k |
 | Background concurrency | 1 | 2 | 3 |
+| Analysis cache cap (disk) | 512 MB | 1 GB | 2 GB |
 | Model slots / idle unload (Phase 3) | 1 / immediately | 1-2 / 2 min | 2-3 / 10 min |
 | Default forecast samples (Phase 3) | 10 | 20 | 50 |
 

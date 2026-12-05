@@ -15,6 +15,7 @@ from quantora_engine.context import EngineContext
 from quantora_engine.core.errors import EngineError, _FixedCodeError
 from quantora_engine.data.bars import BadWindow, read_bars
 from quantora_engine.data.coverage import Coverage
+from quantora_engine.data.flags import flag_page
 
 router = APIRouter(tags=["bars"])
 
@@ -35,16 +36,6 @@ MAX_LIMIT = 20_000
 Timeframe = Literal["1m", "5m", "15m", "30m", "1h", "4h", "1D", "1W", "1M"]
 _DAILY_AND_UP = ("1D", "1W", "1M")
 _RTH_ONLY_TFS = ("1h", "4h")  # equity/ETF bars of these are derived from regular hours only
-
-# data_issues.kind -> bit in the `flags` column. duplicate_in_source has no bit.
-GAP_BIT = 1
-_KIND_BITS = {
-    "missing_volume": 2,
-    "zero_volume": 4,
-    "ohlc_invalid": 8,
-    "outlier": 16,
-    "revised": 32,
-}
 
 _OUT_SCHEMA = pa.schema(
     [
@@ -73,62 +64,18 @@ def _ts(arg: str = "?") -> str:
     return f"make_timestamp({arg}::BIGINT * 1000)::TIMESTAMPTZ"
 
 
-# One pass over the returned page: each bar gets the OR of the bits of the issues that touch it.
-# Non-gap issues cover their own [ts_start, ts_end]. A gap issue names the MISSING opens, so its
-# bit goes on the first stored bar after ts_end, i.e. the bar whose previous stored bar is at or
-# before ts_end. `lo` is the stored bar before the page (or the first bar's own ts), so the
-# first row is judged against the real neighbour and issues outside the window never join.
-_FLAGS_SQL = f"""
-WITH page AS (
-    SELECT *, lag(ts) OVER (ORDER BY ts) AS prev_ts FROM _page
-), iss AS (
-    SELECT kind, ts_start, ts_end FROM data_issues
-    WHERE instrument_id = ? AND timeframe = ? AND source = ?
-      AND ts_end >= {_ts()} AND ts_start <= {_ts()}
-      AND kind IN ('gap', {", ".join(f"'{k}'" for k in _KIND_BITS)})
-), hits AS (
-    SELECT p.ts, CASE i.kind {" ".join(f"WHEN '{k}' THEN {b}" for k, b in _KIND_BITS.items())}
-                  END AS bit
-    FROM page p JOIN iss i
-      ON i.kind <> 'gap' AND i.ts_start <= p.ts AND i.ts_end >= p.ts
-    UNION ALL
-    SELECT p.ts, {GAP_BIT} AS bit
-    FROM page p JOIN iss i
-      ON i.kind = 'gap' AND i.ts_end < p.ts AND i.ts_end >= coalesce(p.prev_ts, {_ts()})
-), flagged AS (
-    SELECT ts, bit_or(bit)::UTINYINT AS flags FROM hits GROUP BY ts
-)
-SELECT epoch_ms(p.ts) AS ts, p.open, p.high, p.low, p.close, p.volume,
-       coalesce(f.flags, 0::UTINYINT) AS flags, p.session
-FROM page p LEFT JOIN flagged f USING (ts)
-ORDER BY p.ts
-"""
-
-
 def _flagged(
     ctx: EngineContext,
     page: pa.Table,
     instrument_id: int,
     tf: str,
     source: str,
-    where: str,
-    args: list[Any],
+    sessions: Literal["regular", "all"],
 ) -> pa.Table:
     """The page as the wire table: epoch-ms ts, `flags` joined in SQL, dictionary `session`."""
-    first = int(page.column("ts")[0].value)  # epoch ms (BAR_SCHEMA is timestamp[ms])
-    last = int(page.column("ts")[-1].value)
-    with ctx.market_db.cursor() as cur:
-        prev = cur.execute(
-            f"SELECT epoch_ms(max(ts)) FROM bars WHERE {where} AND ts < {_ts()}", [*args, first]
-        ).fetchall()[0][0]
-        lo = first if prev is None else int(prev)
-        cur.register("_page", page)
-        try:
-            out = cur.sql(
-                _FLAGS_SQL, params=[instrument_id, tf, source, lo, last, lo]
-            ).to_arrow_table()
-        finally:
-            cur.unregister("_page")
+    flagged = flag_page(ctx.market_db, page, instrument_id, tf, source, sessions)
+    out = flagged.select(_OUT_SCHEMA.names)
+    out = out.set_column(0, "ts", out.column("ts").cast(pa.int64()))
     out = out.set_column(
         out.schema.get_field_index("session"),
         _OUT_SCHEMA.field("session"),
@@ -209,7 +156,7 @@ def get_bars(
 
     more_before = more_after = False
     if page.num_rows:
-        table = _flagged(ctx, page, instrument_id, tf, source, where, args)
+        table = _flagged(ctx, page, instrument_id, tf, source, effective)
         with ctx.market_db.cursor() as cur:
             more_before = _has_more(cur, where, args, int(table.column("ts")[0].as_py()), "<")
             more_after = _has_more(cur, where, args, int(table.column("ts")[-1].as_py()), ">")

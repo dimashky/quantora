@@ -48,7 +48,7 @@ from quantora_engine.resources.pressure import PressureMachine
 from quantora_engine.resources.profiles import PROFILES, Profile, suggest_profile
 from quantora_engine.store import duckdb as market_store
 from quantora_engine.store import sqlite as app_store
-from quantora_engine.store.duckdb import MarketDB
+from quantora_engine.store.duckdb import CACHE_SCHEMA_VERSION, MarketDB
 from quantora_engine.store.sqlite import AppDB, AuditEntry
 from quantora_engine.tasks.queue import TASK_RETENTION_DAYS, TaskQueue
 
@@ -163,6 +163,11 @@ class EngineContext:
         app_db = AppDB.open(paths.app_db, app_store.DEFAULT_MIGRATIONS)
         try:
             market_db = MarketDB.open(paths.market_db, paths.tmp, market_store.DEFAULT_MIGRATIONS)
+            try:
+                market_db.attach_cache(paths.cache / "analysis.duckdb", CACHE_SCHEMA_VERSION)
+            except BaseException:
+                market_db.close()
+                raise
         except BaseException:
             app_db.close()
             raise

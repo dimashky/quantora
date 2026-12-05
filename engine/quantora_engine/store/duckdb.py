@@ -25,8 +25,32 @@ _CONFIG: dict[str, str | bool | int | float | list[str]] = {
     "autoinstall_known_extensions": False,
     "autoload_known_extensions": False,
 }
+CACHE_SCHEMA_VERSION = 1  # bump to discard every stored analysis chunk at the next open
+CACHE_ALIAS = "ac"
+_CACHE_POLL_S = 0.05
 LIMITS_TIMEOUT_S = 2.0  # how long a profile change may hold new queries back
 _INTERRUPT_EVERY_S = 0.05
+
+
+_CACHE_SCHEMA = """
+CREATE TABLE ac.meta (schema_version INTEGER NOT NULL);
+CREATE TABLE ac.chunks (
+    instrument_id BIGINT NOT NULL,
+    tf VARCHAR NOT NULL,
+    source VARCHAR NOT NULL,
+    adjust VARCHAR NOT NULL,
+    sessions VARCHAR NOT NULL,
+    spec_key VARCHAR NOT NULL,
+    chunk_start BIGINT NOT NULL,
+    chain_key UBIGINT NOT NULL,
+    n_rows BIGINT NOT NULL,
+    payload BLOB NOT NULL,
+    state VARCHAR NOT NULL,
+    bytes BIGINT NOT NULL,
+    last_used BIGINT NOT NULL,
+    PRIMARY KEY (instrument_id, tf, source, adjust, sessions, spec_key, chunk_start)
+);
+"""
 
 
 def _open_error(path: Path, exc: duckdb.Error) -> EngineError:
@@ -56,6 +80,8 @@ class MarketDB:
         self._closing = False  # interrupt_all() or close() ran: no new cursors
         self._cursors: set[duckdb.DuckDBPyConnection] = set()
         self._local = threading.local()
+        self._cache_lock = threading.Lock()  # the cache catalog's own single writer lane
+        self.cache_attached = False
         self._temp_dir = path.parent
 
     @classmethod
@@ -80,6 +106,88 @@ class MarketDB:
             conn.close()
             raise
         return db
+
+    def attach_cache(self, path: Path, schema_version: int) -> None:
+        """Attach the analysis cache file as catalog `ac`. A file of another schema version,
+        or one DuckDB can't read, is deleted and recreated empty: the cache holds only
+        values that can be recomputed. Call once, right after `open`."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not self._try_attach(path, schema_version):
+            for f in (path, path.with_name(path.name + ".wal")):
+                f.unlink(missing_ok=True)
+            if not self._try_attach(path, schema_version):
+                raise StoreUnavailable(
+                    "Quantora couldn't open its analysis cache.",
+                    hint="Check that the disk is available and not full, then open Quantora again.",
+                )
+        self.cache_attached = True
+
+    def _try_attach(self, path: Path, schema_version: int) -> bool:
+        """True when `ac` is attached and holds `schema_version` (created when the file is new)."""
+        conn = self.conn
+        try:
+            conn.execute(f"ATTACH '{str(path).replace(chr(39), chr(39) * 2)}' AS {CACHE_ALIAS}")
+        except duckdb.Error as exc:
+            if "could not set lock on file" in str(exc).lower():
+                raise _open_error(path, exc) from exc  # another process owns it: don't delete
+            return False
+        try:
+            has_meta = conn.execute(
+                "SELECT 1 FROM duckdb_tables() WHERE database_name = ? AND table_name = 'meta'",
+                [CACHE_ALIAS],
+            ).fetchone()
+            if has_meta is None:
+                empty = conn.execute(
+                    "SELECT count(*) FROM duckdb_tables() WHERE database_name = ?", [CACHE_ALIAS]
+                ).fetchall()[0][0]
+                if empty:
+                    raise duckdb.Error("unknown cache layout")
+                conn.execute("BEGIN")
+                try:
+                    conn.execute(_CACHE_SCHEMA)
+                    conn.execute("INSERT INTO ac.meta VALUES (?)", [schema_version])
+                except BaseException:
+                    conn.execute("ROLLBACK")
+                    raise
+                conn.execute("COMMIT")
+                return True
+            row = conn.execute(f"SELECT max(schema_version) FROM {CACHE_ALIAS}.meta").fetchone()
+            if row is not None and row[0] == schema_version:
+                return True
+        except duckdb.Error:
+            log.warning("The analysis cache is unreadable; it will be rebuilt.", exc_info=True)
+        try:
+            conn.execute(f"DETACH {CACHE_ALIAS}")
+        except duckdb.Error:
+            log.warning("Detaching the analysis cache failed.", exc_info=True)
+        return False
+
+    def cache_write(self, fn: Callable[[duckdb.DuckDBPyConnection], T]) -> T:
+        """Run `fn` in one transaction on the cache catalog, under the cache's own writer lane
+        (never the market one). Waits for that lane in short steps so shutdown can't hang."""
+        if getattr(self._local, "cache_writing", False):
+            raise RuntimeError("cache_write() cannot be called from inside another cache_write().")
+        while not self._cache_lock.acquire(timeout=_CACHE_POLL_S):
+            self._check_open()
+        try:
+            with self.cursor() as cur:
+                self._local.cache_writing = True
+                try:
+                    cur.execute("BEGIN")
+                    try:
+                        result = fn(cur)
+                    except BaseException:
+                        try:
+                            cur.execute("ROLLBACK")
+                        except Exception:
+                            pass  # keep the original error
+                        raise
+                    cur.execute("COMMIT")
+                    return result
+                finally:
+                    self._local.cache_writing = False
+        finally:
+            self._cache_lock.release()
 
     @contextmanager
     def _in_flight(self) -> Iterator[None]:

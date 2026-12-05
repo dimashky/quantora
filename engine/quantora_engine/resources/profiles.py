@@ -14,12 +14,13 @@ class Profile:
     batch_rows: int
     bg_concurrency: int
     headroom_mb: int
+    analysis_cache_mb: int = 512  # cap of the on-disk analysis cache
 
 
 PROFILES: dict[str, Profile] = {
-    "economy": Profile("economy", 1024, 2, 2560, 50_000, 1, 5120),
-    "balanced": Profile("balanced", 2048, 4, 3072, 100_000, 2, 5632),
-    "performance": Profile("performance", 3072, 6, 4096, 250_000, 3, 7680),
+    "economy": Profile("economy", 1024, 2, 2560, 50_000, 1, 5120, 512),
+    "balanced": Profile("balanced", 2048, 4, 3072, 100_000, 2, 5632, 1024),
+    "performance": Profile("performance", 3072, 6, 4096, 250_000, 3, 7680, 2048),
 }
 
 

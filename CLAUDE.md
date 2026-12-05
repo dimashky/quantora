@@ -12,10 +12,8 @@ Quantora is a private, local-first macOS research terminal for Apple Silicon. It
 - `docs/superpowers/rulings/` records the decisions made while executing plans, and the items deferred for later.
 
 **Status:**
-- **Done:** the Phase 1 engine (Python, `engine/`), on branch `feat/phase1-engine`.
-- **Not started:**
-  - Plan B: the Tauri 2 shell and React UI in `app/`, which is still empty.
-  - Plan C: final verification, M7.
+- **Done:** Phase 1. The engine (Python, `engine/`), the Tauri 2 shell and React UI (`app/`, Plan B), and Plan C (the Steady-family restyle and M7 verification, branch `feat/phase1-m7`).
+- **Pending:** owner-run M7 checks (offline relaunch, Safari Timelines, VoiceOver, app-side eye checks), listed in `docs/VERIFICATION.md`.
 - `docs/PROGRESS.md` tracks milestones.
 
 ## Commands

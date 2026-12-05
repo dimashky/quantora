@@ -150,3 +150,29 @@ Run against the owner's debug build, with its engine on `.dev-data-tauri` (pid 8
 ## VoiceOver and eye checks
 
 **Pending, owner-run:** VoiceOver on Asset, Watchlists and the import wizard; the app-side looks of 8.1 (relaunch), 8.2 (engine-down banner), 8.3 (migration screen) and the pressure banner; and the Web Inspector CSP `fetch` (check 10). Each has tests (named in its section); only the eye check is missing.
+
+## Traceability (design §13)
+
+| Spec item | Covered by | Evidence |
+|---|---|---|
+| Desktop shell, navigation | §1, §7; M5–M6 | `app/src/shell/shell.test.tsx`, `app/e2e/keyboard.spec.ts`, `app/src-tauri/tests/engine_supervisor.rs`; check 1 |
+| Local database | §5 Storage; M1, M3 | `engine/tests/store/test_duckdb.py`, `test_sqlite.py`; check 8.3 |
+| Settings | §7 Settings, §6; M1, M6 | `engine/tests/api/test_settings.py`, `app/src/screens/Settings/Settings.test.tsx` |
+| Asset management, watchlists | §5, §7; M3, M6 | `engine/tests/api/test_instruments_api.py`, `test_watchlists.py`, `app/src/screens/Watchlists/Watchlists.test.tsx`; check 2 |
+| Historical import, provider integration, sync | §5; M3–M4 | `engine/tests/data/test_sync.py`, `test_import_export.py`, `engine/tests/providers/`; checks 2, 4 |
+| Candlestick and volume charts that work offline | §7; check 3 | `app/src/screens/AssetWorkspace/*.test.ts*`; check 2; check 3 **pending (owner)** |
+| Secure credential storage | §2 Secrets; check 10 | `app/src-tauri/tests/keychain.rs`, `engine/tests/core/test_control.py`, `test_logging.py`; check 10 |
+| Offline functionality | §2 Network modes; check 3 | `engine/tests/net/test_gateway.py`, `engine/tests/test_no_raw_http.py`, `app/src/shared/networkMode.test.tsx`; loopback-only `lsof` in `HARDWARE.md`; check 3 **pending (owner)** |
+| Hardware detection | §3; M2 | `engine/tests/hardware/test_detector.py`, `test_probes.py` |
+| Resource Manager, configurable profiles | §3; M2, M6 | `engine/tests/resources/test_manager.py`, `test_profiles.py` |
+| Background task queue | §4; M2 | `engine/tests/tasks/test_queue.py`; check 8.2 |
+| Memory-pressure monitoring | §3; check 5 | `engine/tests/resources/test_pressure.py`, "Pressure banner" in `shell.test.tsx`; check 5 |
+| Database memory configuration | §3 Profiles; check 4 | `engine/tests/resources/test_profiles.py`; check 4 |
+| System monitor UI | §7; M6 | `app/src/screens/SystemMonitor/SystemMonitor.test.tsx` |
+| Data persists between sessions | check 8 | checks 8.2, 8.3; 8.1 app relaunch **pending (owner)** |
+| Missing or invalid data handled transparently | §5 Integrity; check 7 | check 7 |
+| Large operations don't load everything into memory | §1, §5; check 4 | checks 4 and 6 (peak 302 MB for 2.6M rows) |
+| UI stays responsive during background work | §4, §7; checks 5 and 9 | check 5 (work slows and holds, then resumes); check 9 **pending (owner)** |
+| No cloud backend | §1; check 10 | check 10; check 2's egress audit (allowlisted hosts only) |
+| §20 documents | §1–§15 | `docs/ARCHITECTURE.md`, `SECURITY.md`, `DATA.md`, `RESOURCE_MANAGEMENT.md`, `MODEL_LIFECYCLE.md`, `DEPENDENCIES.md`, ADRs 001–006 in `docs/adr/` |
+

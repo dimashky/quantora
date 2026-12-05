@@ -35,3 +35,14 @@
   - VoiceOver pass over Asset, Watchlists and the import wizard: deferred by the owner to M7.
   - Dev signing: `make app-debug` signs with the owner's Apple Development certificate; after one "Always Allow", a rebuilt binary started the engine with no Keychain prompt (2026-12-05).
 - Owner accepted M6 on 2026-12-05 ("M6 is good"). Carried to M7: the VoiceOver pass and a measured first-chart timing on the debug build.
+
+## Restyle (done)
+- Steady-family restyle (`docs/superpowers/specs/2026-12-05-steady-family-restyle-design.md`): Geist, new colour tokens in both themes, press and dialog motion. Owner approved the look on 2026-12-05.
+- Owner requests in the same plan: newest-first sync, Auto-sync, Reload chart and Jump to now (rulings R15–R20).
+
+## M7 Verification (done, 2026-12-05; some owner checks pending)
+- Results per check are in [VERIFICATION.md](VERIFICATION.md), with the §13 traceability table.
+- Done: lint and tests (check 1), end to end with the owner's key (2), memory at 302 MB peak for 2.6M rows on approximated 16 GB (4, 6), real memory pressure with elevated, critical, hold and resume (5), data integrity (7), engine kill and migration failure (8.2, 8.3), security (10).
+- Found and fixed: the pressure banner was missing (R21); the M6 carried items (Task 6).
+- No pressure threshold needed calibrating (R22).
+- Pending, owner-run: offline relaunch with `nettop`/`lsof` (3), Safari Timelines (9), VoiceOver, and the app-side eye checks. Listed in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).

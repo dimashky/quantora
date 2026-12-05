@@ -21,5 +21,8 @@
 - **Very large chart refreshes are partial.** When new data arrives for more than 20,000 bars of the dataset open in the chart, only part of that range is refreshed; the rest keeps its previous bars until the chart is reopened.
 - **Dashboard prices cover watchlisted ETFs only.** "Markets you follow" shows the last close and % change only for ETFs that are in a watchlist; the others show "—".
 - **"Open sync jobs" searches the newest 100 tasks.** After an import, "Open sync jobs" highlights that task in the task list, but it only looks among the 100 most recent tasks.
-- **16 GB and 24 GB tiers are unverified.** See [HARDWARE.md](HARDWARE.md).
+- **16 GB and 24 GB tiers are pending (approximated).** The 16 GB tier was approximated on the 18 GB Mac by holding 2 GB of re-touched ballast (within budget); neither tier has been run on a real machine. See [HARDWARE.md](HARDWARE.md).
+- **Geist has no condensed width.** The restyle uses Geist, which has no condensed cut, so dense tables are slightly wider than they were with Plex Sans Condensed.
+- **The pageout pressure trigger was not reached on real hardware.** In the M7 pressure runs this Mac swapped and compressed but never paged out, so that trigger is checked by tests only.
+- **Some M7 checks are still owner-run and pending:** offline with `nettop`/`lsof` on a relaunch (check 3), Safari Timelines smoothness (check 9), VoiceOver, and the app-side eye checks (relaunch, engine-down banner, migration screen, pressure banner, Web Inspector CSP). See [VERIFICATION.md](VERIFICATION.md).
 - **Charts update per closed candle, not tick by tick.** In Sync mode the open chart is synced again shortly after each candle closes (every 1–5 minutes for intraday timeframes, every 15 minutes for daily and longer). The forming candle is never shown, and US stocks stay 15 minutes behind on Alpaca's free plan. Tick-by-tick streaming needs its own design.

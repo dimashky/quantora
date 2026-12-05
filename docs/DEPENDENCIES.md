@@ -14,6 +14,7 @@ Source: design §9. Engine versions below are those resolved by `uv lock` on 202
 | httpx | 0.29.0 | BSD-3-Clause |
 | psutil | 7.2.2 | BSD-3-Clause |
 | exchange_calendars | 4.13.4 | Apache-2.0 (brings in pandas) |
+| numpy | 2.5.5 | BSD-3-Clause (Phase 2A.1 Task 0: analysis kernels' arrays; already present through pandas, now a direct dependency) |
 
 ## Engine dev
 | Package | Resolved | Licence |

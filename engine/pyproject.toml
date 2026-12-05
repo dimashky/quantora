@@ -13,6 +13,7 @@ dependencies = [
     "httpx",
     "psutil",
     "exchange_calendars",
+    "numpy>=2.5.5",
 ]
 
 [project.scripts]

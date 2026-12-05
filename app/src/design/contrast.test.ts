@@ -112,16 +112,14 @@ describe("design tokens", () => {
   });
 
   it("amber stays apart from the colour-blind fall", () => {
+    // Colour-blind users lose hue in the orange-to-amber range, so only lightness can
+    // keep an amber evidence mark apart from a falling candle next to it.
     for (const theme of THEMES) {
-      const amber = tokens[theme].amber;
-      const fall = cbSafe[theme].fall;
-      const raw = Math.abs(oklchHue(amber) - oklchHue(fall));
-      const hueGap = Math.min(raw, 360 - raw);
-      const ratio = contrastRatio(amber, fall);
+      const ratio = contrastRatio(tokens[theme].amber, cbSafe[theme].fall);
       expect(
-        hueGap >= 25 || ratio >= 1.5,
-        `${theme}: amber vs cb fall hue gap ${hueGap.toFixed(1)}°, contrast ${ratio.toFixed(2)}`,
-      ).toBe(true);
+        ratio,
+        `${theme}: amber vs cb fall contrast ${ratio.toFixed(2)}`,
+      ).toBeGreaterThanOrEqual(1.5);
     }
   });
 

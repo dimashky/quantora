@@ -62,7 +62,7 @@
 /* ---- Colour-blind-safe up/down: blue rises, orange falls ---- */
 [data-updown="cb"] {
   --q-rise: #56b4e9;
-  --q-fall: #f06a32;
+  --q-fall: #ec642c;
   --q-rise-text: #56b4e9;
   --q-fall-text: #f07840;
 }
@@ -70,7 +70,7 @@
 [data-theme="daylight"][data-updown="cb"],
 [data-theme="daylight"] [data-updown="cb"] {
   --q-rise: #0072b2;
-  --q-fall: #c2410c;
+  --q-fall: #8f300b;
   --q-rise-text: #006aa7;
   --q-fall-text: #b73d0b;
 }

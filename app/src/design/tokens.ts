@@ -112,13 +112,13 @@ export const cbSafe: Readonly<
   // amber evidence marks (contrast.test.ts, "amber stays apart").
   dark: {
     rise: "#56B4E9",
-    fall: "#F06A32",
+    fall: "#EC642C",
     riseText: "#56B4E9",
     fallText: "#F07840",
   },
   daylight: {
     rise: "#0072B2",
-    fall: "#C2410C",
+    fall: "#8F300B",
     riseText: "#006AA7",
     fallText: "#B73D0B",
   },

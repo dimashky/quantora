@@ -1,6 +1,8 @@
 # ADR 006: Design system, "Instrument panel at night"
 
-Status: accepted
+Status: accepted; superseded in part on 2026-12-05
+
+> **Superseded in part.** Quantora now uses Steady's palette, Geist, Steady's radii, elevation and motion, so that the two apps read as one product family. See [the restyle design](../superpowers/specs/2026-12-05-steady-family-restyle-design.md). The decisions below that still stand: amber means only evidence and attention (no longer focus), the colour-blind-safe pair, WCAG AA enforced by the token test, bundled fonts, and the Evidence drawer as the memorable element.
 
 ## Context
 The spec requires a smooth, beautiful, state-of-the-art UI. The chart is the hero and the surrounding chrome should stay quiet.

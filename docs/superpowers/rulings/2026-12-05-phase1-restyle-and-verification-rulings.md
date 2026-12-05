@@ -1,0 +1,49 @@
+# Plan C (Steady-family restyle and M7): rulings made during execution
+
+This document lists every decision made on the owner's behalf while executing [Plan C](../plans/2026-12-05-phase1-restyle-and-verification.md), in the order the decisions were made.
+- The decisions are copied from the execution ledger, which is deleted after the final review.
+- Each ruling states what it costs if it turns out to be wrong.
+- Rework any ruling you disagree with.
+
+## Restyle (Tasks 1–4)
+
+### Colours
+- **R1.** The Daylight hover colour is `#ebebed`; the plan suggested about `#e8e8eb`. The mint accent and the up colour need 4.5:1 contrast on hover, and `#e8e8eb` gave only 4.39. *Cost if wrong:* the hover state is a shade lighter.
+- **R2.** Three text colours moved only as far as AA contrast on the new hover required:
+  - Daylight amber text: `#906008`.
+  - Colour-blind Daylight up text: `#006aa7`.
+  - Colour-blind Daylight down text: `#b73d0b`.
+
+  *Cost if wrong:* none visible.
+- **R3.** The colour-blind dark down colour is now `#f06a32`, and its text colour `#f07840`; it was `#ee6f2d`. The alternative was to move Steady's amber.
+  - Amber stays exactly Steady's.
+  - The hue gap between amber marks and the orange candles is now 26°, up from 22.6°.
+
+  *Cost if wrong:* the colour-blind orange is a touch redder.
+- **R4.** The text-selection colour is mint-tinted: `#14352a` dark, `#c8eedc` Daylight. This was left to the builder. *Cost if wrong:* none.
+
+### Fonts
+- **R5.** The chart font (`CANVAS_FONT`) is a design token in `design/tokens.ts`. *Cost if wrong:* none.
+- **R6.** The e2e check for the gap and missing-volume bands now waits for the two bands to appear. Under a full test run it had read the canvas before the chart repainted with the loaded font. *Cost if wrong:* none.
+
+### Shapes and elevation
+- **R7.** Old corner sizes map to the new ones as follows:
+
+  | Old | New | Applies to |
+  |---|---|---|
+  | small | control (10 px) | controls |
+  | medium | control (10 px) | rail items, tooltips, the full-width 36 px button |
+  | medium | card (12 px) | menus, the engine banner, the profile box |
+  | large | sheet (20 px) | dialogs |
+  | 9 px pills | pill (fully round) | badges and counts |
+
+  The watchlist list column and the key form are cards. Hairline marks of 1–3 px and round dots keep their own radii. *Cost if wrong:* a few corners rounder than before.
+- **R8.** The soft shadow on floating surfaces is renamed to the pop elevation. Quantora has no cards, so the card highlight goes on the three side panes and the Evidence drawer. *Cost if wrong:* none.
+- **R9.** The mint glow sits on the screen area's background. The chart paints its own opaque background, so the glow never shows behind the plot. *Cost if wrong:* none.
+- **R10.** The rule marking the current rail item is mint. *Cost if wrong:* none.
+
+### Motion
+- **R11.** No toast animation was added, because Quantora has no toasts. *Cost if wrong:* none until toasts exist.
+- **R12.** The press dip applies to buttons, toggles, icon buttons, rail items, dashboard rows and watchlist picks. Table rows and the chart are excluded. *Cost if wrong:* none.
+- **R13.** Dialogs (and the ⌘K palette) arrive with Steady's motion: slow on the spring curve when opening, fast when closing. The animation composes with each dialog's own placement. *Cost if wrong:* none.
+- **R14.** The loading shimmer sweeps across the chart's first-load skeleton. *Cost if wrong:* none.

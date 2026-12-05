@@ -302,6 +302,8 @@ FastAPI produces the OpenAPI document, and **`openapi-typescript` generates the 
 **Errors** use one shape: `{code, message, hint}`. Messages are written for the user, in plain terms.
 
 ## 7. UI: smooth, beautiful, current
+> **Amended 2026-12-05.** Colour, type, shape and motion are amended by [`2026-12-05-steady-family-restyle-design.md`](2026-12-05-steady-family-restyle-design.md), which is binding where the two differ. The layout, the ⌘K palette, the chart as the hero, the Evidence drawer and the smoothness budgets below still stand.
+
 **Design direction: "Instrument panel at night."** The chart is the hero and the chrome around it stays quiet. The goal is a precision instrument, not a SaaS dashboard.
 - **Colour tokens** (dark is the default; a light "Daylight" theme comes from the same tokens):
 

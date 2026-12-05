@@ -1,0 +1,18 @@
+from quantora_engine.resources.profiles import PROFILES, Profile, suggest_profile
+
+GIB = 2**30
+
+
+def test_suggest() -> None:
+    assert suggest_profile(16 * GIB) == "economy"
+    assert suggest_profile(18 * GIB) == "balanced"
+    assert suggest_profile(24 * GIB) == "performance"
+    assert suggest_profile(8 * GIB) == "economy"
+    assert suggest_profile(64 * GIB) == "performance"
+
+
+def test_profiles_table() -> None:
+    assert set(PROFILES) == {"economy", "balanced", "performance"}
+    assert PROFILES["economy"] == Profile("economy", 1024, 2, 2560, 50_000, 1, 5120)
+    assert PROFILES["balanced"] == Profile("balanced", 2048, 4, 3072, 100_000, 2, 5632)
+    assert PROFILES["performance"] == Profile("performance", 3072, 6, 4096, 250_000, 3, 7680)

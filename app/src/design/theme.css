@@ -1,0 +1,199 @@
+/*
+ * Quantora tokens as CSS custom properties. Values mirror tokens.ts (a test keeps
+ * them in step). Put data-theme ("dark" | "daylight") and, optionally,
+ * data-updown="cb" on <html>; dark is the default.
+ */
+
+/* ---- Colour: dark ("Instrument panel at night"), the default ---- */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --q-night: #101826;
+  --q-deep-slate: #172133;
+  --q-raised: #1d2940;
+  --q-hover: #243150;
+  --q-hairline: #243049;
+  --q-mist: #c9d2e0;
+  --q-snow: #eef2f7;
+  --q-rise: #2bb3a3;
+  --q-fall: #e8586b;
+  --q-rise-text: #2bb3a3;
+  --q-fall-text: #ec7585;
+  --q-amber: #f2b84b;
+  --q-amber-text: #f2b84b;
+  --q-selection: #2e3b57;
+  --q-scrim: rgb(6 10 18 / 0.6);
+  --q-shadow-overlay: 0 12px 32px -8px rgb(0 0 0 / 0.55);
+}
+
+/* ---- Colour: Daylight (same roles, cool paper) ---- */
+[data-theme="daylight"] {
+  color-scheme: light;
+  --q-night: #eef1f6;
+  --q-deep-slate: #f8f9fc;
+  --q-raised: #ffffff;
+  --q-hover: #ecf0f5;
+  --q-hairline: #d3d9e3;
+  --q-mist: #475467;
+  --q-snow: #121a29;
+  --q-rise: #0b7a6e;
+  --q-fall: #c42f48;
+  --q-rise-text: #0b7a6e;
+  --q-fall-text: #c42f48;
+  --q-amber: #9a6a00;
+  --q-amber-text: #8f6300;
+  --q-selection: #ccd7ea;
+  --q-scrim: rgb(18 26 41 / 0.24);
+  --q-shadow-overlay: 0 12px 32px -12px rgb(18 26 41 / 0.24);
+}
+
+/* ---- Colour-blind-safe up/down: blue rises, orange falls ---- */
+[data-updown="cb"] {
+  --q-rise: #56b4e9;
+  --q-fall: #ee6f2d;
+  --q-rise-text: #56b4e9;
+  --q-fall-text: #ef783a;
+}
+
+[data-theme="daylight"][data-updown="cb"],
+[data-theme="daylight"] [data-updown="cb"] {
+  --q-rise: #0072b2;
+  --q-fall: #c2410c;
+  --q-rise-text: #0071b1;
+  --q-fall-text: #c1410c;
+}
+
+/* ---- Type, space, shape, motion ---- */
+:root {
+  --q-font-ui: "IBM Plex Sans", -apple-system, system-ui, sans-serif;
+  --q-font-data:
+    "IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif;
+  --q-font-raw: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --q-text-12: 12px;
+  --q-text-13: 13px;
+  --q-text-15: 15px;
+  --q-text-18: 18px;
+  --q-text-24: 24px;
+  --q-leading-12: 16px;
+  --q-leading-13: 18px;
+  --q-leading-15: 20px;
+  --q-leading-18: 24px;
+  --q-leading-24: 32px;
+
+  /* 8 px grid with a 4 px half-step for dense rows. */
+  --q-space-1: 4px;
+  --q-space-2: 8px;
+  --q-space-3: 12px;
+  --q-space-4: 16px;
+  --q-space-5: 24px;
+  --q-space-6: 32px;
+  --q-space-7: 48px;
+
+  /* Radius grows with the size of the surface. */
+  --q-radius-s: 4px;
+  --q-radius-m: 6px;
+  --q-radius-l: 10px;
+  --q-control-height: 28px;
+
+  --q-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --q-ease-spring: cubic-bezier(0.32, 1.12, 0.52, 1);
+  --q-duration-panel: 140ms;
+  --q-duration-drawer: 320ms;
+
+  font-family: var(--q-font-ui);
+  font-size: var(--q-text-13);
+  line-height: var(--q-leading-13);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  font-synthesis: none;
+  color: var(--q-snow);
+  background: var(--q-night);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* A sampled spring (3.8 % overshoot, settles within the drawer duration). */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --q-ease-spring: linear(
+      0,
+      0.052,
+      0.175,
+      0.328,
+      0.485,
+      0.629,
+      0.752,
+      0.849,
+      0.923,
+      0.974,
+      1.008,
+      1.027,
+      1.036,
+      1.038,
+      1.036,
+      1.031,
+      1.025,
+      1.019,
+      1.014,
+      1.009,
+      1
+    );
+  }
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: var(--q-night);
+}
+
+::selection {
+  background: var(--q-selection);
+  color: var(--q-snow);
+}
+
+/* ---- Focus: a visible 2 px amber ring on every control ---- */
+:focus-visible {
+  outline: 2px solid var(--q-amber);
+  outline-offset: 2px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ---- Motion only answers the user, and not at all if they ask for less ---- */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --q-duration-panel: 0ms;
+    --q-duration-drawer: 0ms;
+  }
+
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Read by assistive tech, not shown. Global: Settings and the key form use it too. */
+.q-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

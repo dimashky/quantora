@@ -1,0 +1,336 @@
+/*
+ * Primitive styling. Quiet chrome: 1 px hairlines, small radii, one soft shadow
+ * only on floating surfaces. Amber appears here only as the focus ring.
+ * The ring itself comes from the global :focus-visible rule in theme.css; rules
+ * below only move it inside where an outer ring would be clipped.
+ */
+
+/* ---- Buttons ---- */
+.q-button,
+.q-toggle,
+.q-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--q-space-2);
+  height: var(--q-control-height);
+  padding: 0 var(--q-space-3);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-s);
+  background: var(--q-raised);
+  color: var(--q-snow);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+  transition:
+    background-color var(--q-duration-panel) var(--q-ease-out),
+    color var(--q-duration-panel) var(--q-ease-out),
+    border-color var(--q-duration-panel) var(--q-ease-out);
+}
+
+.q-button:hover:not(:disabled),
+.q-toggle:hover:not(:disabled),
+.q-icon-button:hover:not(:disabled) {
+  background: var(--q-hover);
+}
+
+.q-button:disabled,
+.q-toggle:disabled,
+.q-icon-button:disabled {
+  opacity: 0.45;
+}
+
+.q-button--quiet,
+.q-toggle,
+.q-icon-button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--q-mist);
+}
+
+.q-button--quiet:hover:not(:disabled),
+.q-toggle:hover:not(:disabled),
+.q-icon-button:hover:not(:disabled) {
+  color: var(--q-snow);
+}
+
+.q-button--destructive {
+  color: var(--q-fall-text);
+}
+
+.q-toggle[data-state="on"] {
+  border-color: var(--q-hairline);
+  background: var(--q-raised);
+  color: var(--q-snow);
+}
+
+.q-icon-button {
+  width: var(--q-control-height);
+  padding: 0;
+}
+
+/* ---- Tabs: the active tab is marked in Snow, never amber ---- */
+.q-tabs-list {
+  display: flex;
+  gap: var(--q-space-1);
+  border-bottom: 1px solid var(--q-hairline);
+}
+
+.q-tabs-trigger {
+  position: relative;
+  height: 32px;
+  padding: 0 var(--q-space-3);
+  border: 0;
+  background: transparent;
+  color: var(--q-mist);
+  font: inherit;
+  font-weight: 500;
+  cursor: default;
+  transition: color var(--q-duration-panel) var(--q-ease-out);
+}
+
+.q-tabs-trigger:hover {
+  color: var(--q-snow);
+}
+
+.q-tabs-trigger::after {
+  content: "";
+  position: absolute;
+  right: var(--q-space-3);
+  bottom: -1px;
+  left: var(--q-space-3);
+  height: 2px;
+  border-radius: 1px;
+  background: transparent;
+  transition: background-color var(--q-duration-panel) var(--q-ease-out);
+}
+
+.q-tabs-trigger[data-state="active"] {
+  color: var(--q-snow);
+}
+
+.q-tabs-trigger[data-state="active"]::after {
+  background: var(--q-snow);
+}
+
+.q-tabs-trigger:focus-visible {
+  outline-offset: -2px;
+  border-radius: var(--q-radius-s);
+}
+
+.q-tabs-content:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---- Floating surfaces: dialog, menu, tooltip ---- */
+.q-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--q-scrim);
+}
+
+.q-dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: min(480px, calc(100vw - var(--q-space-6)));
+  max-height: calc(100vh - var(--q-space-7));
+  overflow: auto;
+  padding: var(--q-space-5);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-l);
+  background: var(--q-deep-slate);
+  box-shadow: var(--q-shadow-overlay);
+  color: var(--q-snow);
+  transform: translate(-50%, -50%);
+}
+
+.q-dialog-title {
+  margin: 0 var(--q-space-6) var(--q-space-2) 0;
+  font-size: var(--q-text-15);
+  line-height: var(--q-leading-15);
+  font-weight: 600;
+}
+
+.q-dialog-description {
+  margin: 0 0 var(--q-space-4);
+  color: var(--q-mist);
+}
+
+.q-dialog-description > :is(p, ul, ol) {
+  margin: 0;
+}
+
+.q-dialog-description > * + * {
+  margin-top: var(--q-space-2);
+}
+
+.q-dialog-description :is(ul, ol) {
+  padding-left: var(--q-space-4);
+}
+
+.q-dialog-close {
+  position: absolute;
+  top: var(--q-space-3);
+  right: var(--q-space-3);
+}
+
+.q-menu,
+.q-tooltip {
+  border: 1px solid var(--q-hairline);
+  background: var(--q-raised);
+  box-shadow: var(--q-shadow-overlay);
+  color: var(--q-snow);
+  transform-origin: var(--radix-popper-transform-origin);
+}
+
+.q-menu {
+  min-width: 180px;
+  padding: var(--q-space-1);
+  border-radius: var(--q-radius-m);
+}
+
+.q-menu-item {
+  display: flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 var(--q-space-2);
+  border-radius: var(--q-radius-s);
+  cursor: default;
+  user-select: none;
+}
+
+.q-menu-item[data-highlighted] {
+  background: var(--q-hover);
+}
+
+.q-menu-item[data-disabled] {
+  opacity: 0.45;
+}
+
+.q-menu-item:focus-visible {
+  outline-offset: -2px;
+}
+
+.q-menu-label {
+  padding: var(--q-space-1) var(--q-space-2);
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-menu-separator {
+  height: 1px;
+  margin: var(--q-space-1) 0;
+  background: var(--q-hairline);
+}
+
+.q-tooltip {
+  max-width: 280px;
+  padding: var(--q-space-1) var(--q-space-2);
+  border-radius: var(--q-radius-m);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+/* Panels open in 140 ms ease-out; nothing animates on its own. */
+.q-dialog-overlay[data-state="open"],
+.q-tooltip[data-state="delayed-open"],
+.q-tooltip[data-state="instant-open"] {
+  animation: q-fade-in var(--q-duration-panel) var(--q-ease-out);
+}
+
+.q-dialog[data-state="open"] {
+  animation: q-dialog-in var(--q-duration-panel) var(--q-ease-out);
+}
+
+.q-menu[data-state="open"] {
+  animation: q-pop-in var(--q-duration-panel) var(--q-ease-out);
+}
+
+.q-dialog-overlay[data-state="closed"] {
+  animation: q-fade-out var(--q-duration-panel) var(--q-ease-out);
+}
+
+.q-dialog[data-state="closed"] {
+  animation: q-dialog-out var(--q-duration-panel) var(--q-ease-out);
+}
+
+@keyframes q-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes q-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes q-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes q-dialog-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 4px)) scale(0.98);
+  }
+}
+
+@keyframes q-dialog-out {
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.98);
+  }
+}
+
+/* ---- Scroll area: thin overlay scrollbars, as on macOS ---- */
+.q-scroll {
+  position: relative;
+  overflow: hidden;
+}
+
+.q-scroll-viewport {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.q-scroll-viewport:focus-visible {
+  outline-offset: -2px;
+}
+
+.q-scrollbar {
+  display: flex;
+  padding: 2px;
+  touch-action: none;
+  user-select: none;
+}
+
+.q-scrollbar[data-orientation="vertical"] {
+  width: 10px;
+}
+
+.q-scrollbar[data-orientation="horizontal"] {
+  flex-direction: column;
+  height: 10px;
+}
+
+.q-scroll-thumb {
+  position: relative;
+  flex: 1;
+  border-radius: 3px;
+  background: var(--q-hairline);
+  transition: background-color var(--q-duration-panel) var(--q-ease-out);
+}
+
+.q-scroll-thumb:hover {
+  background: var(--q-mist);
+}

@@ -1,0 +1,525 @@
+/**
+ * The price chart: Lightweight Charts v5, candles over a volume pane (22 % of the height
+ * unless the layout says otherwise; a splitter over the pane border resizes it, by pointer
+ * or keyboard), provenance marks in amber, and a legend that follows the crosshair.
+ *
+ * The chart is created once per mount and fed from the window's typed arrays in one pass.
+ * When the visible range nears an edge of the window it asks for the next page there
+ * (`onEdge`); when a merge changes the window, the view is moved by the bars added or
+ * dropped in front, so the same bars stay on screen.
+ * Colours come from the live tokens; a theme or colour-blind switch re-applies options
+ * without recreating anything. The legend is painted straight into the DOM on crosshair
+ * moves, so hovering never re-renders React.
+ */
+
+import {
+  CandlestickSeries,
+  ColorType,
+  CrosshairMode,
+  HistogramSeries,
+  type CandlestickData,
+  type HistogramData,
+  type IChartApi,
+  type ISeriesApi,
+  LineStyle,
+  type LogicalRange,
+  type MouseEventParams,
+  type UTCTimestamp,
+  createChart,
+} from "lightweight-charts";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef } from "react";
+
+import { Splitter } from "./Splitter";
+import {
+  LAYOUT_DEFAULTS,
+  VOLUME_MAX,
+  VOLUME_MIN,
+  VOLUME_STEP,
+  clampVolumeRatio,
+} from "./layout";
+
+import type { ColorTokens } from "../../design/tokens";
+import {
+  FLAG_GAP,
+  FLAG_MISSING_VOLUME,
+  FLAG_OHLC_INVALID,
+  FLAG_OUTLIER,
+  FLAG_REVISED,
+  FLAG_ZERO_VOLUME,
+  type Timeframe,
+} from "../../engine/bars";
+import { afterPaint, markLaunch } from "../../shell/launchTiming";
+import { useChartColors, withAlpha } from "../../shared/chartColors";
+import { formatInZone, formatUtc } from "../../shared/time";
+import { nameAttribution } from "../../shared/chartAttribution";
+import { EDGE_BARS, type Edge, isIntraday } from "./data";
+import {
+  formatBarTime,
+  formatDate,
+  formatCompact,
+  formatPrice,
+  issueLabel,
+} from "./format";
+import { ProvenanceMarks } from "./gapPrimitive";
+import { type BarWindow, lowerBound, viewShift } from "./window";
+
+/** Bars in view when a dataset opens (the rest are a scroll away). */
+const INITIAL_BARS = 160;
+const MIN_SLOTS = 60;
+/** The time axis under the panes, in px: the panes share the height above it. */
+const TIME_AXIS_PX = 28;
+const AXIS_FONT =
+  '"IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif';
+
+const FLAG_NAMES: readonly (readonly [number, string])[] = [
+  [FLAG_GAP, "gap"],
+  [FLAG_MISSING_VOLUME, "missing_volume"],
+  [FLAG_ZERO_VOLUME, "zero_volume"],
+  [FLAG_OHLC_INVALID, "ohlc_invalid"],
+  [FLAG_OUTLIER, "outlier"],
+  [FLAG_REVISED, "revised"],
+];
+
+/** A request to bring a bar into view; `nonce` repeats a request for the same time. */
+export interface ChartFocus {
+  ts: number;
+  nonce: number;
+}
+
+export interface ChartProps {
+  /** The bars to draw, with their dataset, timeframe and display zone. */
+  win: BarWindow;
+  precision: number;
+  focus?: ChartFocus | null;
+  /** The visible range came within `EDGE_BARS` of an edge that has more bars past it. */
+  onEdge: (edge: Edge) => void;
+  /** The volume pane's share of the pane area. */
+  volumeRatio?: number;
+  /** Shows the volume splitter; called with the new share. */
+  onVolumeRatio?: (ratio: number) => void;
+}
+
+interface Handles {
+  chart: IChartApi;
+  candles: ISeriesApi<"Candlestick">;
+  volume: ISeriesApi<"Histogram">;
+  marks: ProvenanceMarks;
+}
+
+function chartOptions(c: ColorTokens) {
+  const grid = withAlpha(c.hairline, 0.55);
+  const cross = withAlpha(c.mist, 0.5);
+  return {
+    layout: {
+      background: { type: ColorType.Solid, color: c.night },
+      textColor: c.mist,
+      fontFamily: AXIS_FONT,
+      fontSize: 12,
+      attributionLogo: true,
+      panes: {
+        // The splitter over the border is the one way to resize: the layout remembers it.
+        enableResize: false,
+        separatorColor: c.hairline,
+        separatorHoverColor: withAlpha(c.mist, 0.18),
+      },
+    },
+    grid: {
+      vertLines: { color: grid, style: LineStyle.Solid },
+      horzLines: { color: grid, style: LineStyle.Solid },
+    },
+    crosshair: {
+      mode: CrosshairMode.Normal,
+      vertLine: {
+        color: cross,
+        labelBackgroundColor: c.raised,
+        style: LineStyle.Dashed,
+      },
+      horzLine: {
+        color: cross,
+        labelBackgroundColor: c.raised,
+        style: LineStyle.Dashed,
+      },
+    },
+    rightPriceScale: { borderColor: c.hairline },
+    timeScale: { borderColor: c.hairline },
+  };
+}
+
+function candleOptions(c: ColorTokens) {
+  return {
+    upColor: c.rise,
+    downColor: c.fall,
+    wickUpColor: c.rise,
+    wickDownColor: c.fall,
+    borderVisible: false,
+  };
+}
+
+function volumeData(win: BarWindow, c: ColorTokens): HistogramData[] {
+  const up = withAlpha(c.rise, 0.42);
+  const down = withAlpha(c.fall, 0.42);
+  const n = win.ts.length;
+  const out = new Array<HistogramData>(n);
+  for (let i = 0; i < n; i++) {
+    const open = win.o[i] ?? 0;
+    const close = win.c[i] ?? 0;
+    out[i] = {
+      time: ((win.tsDisplay[i] ?? 0) / 1000) as UTCTimestamp,
+      value: win.v[i] ?? 0,
+      color: close >= open ? up : down,
+    };
+  }
+  return out;
+}
+
+function candleData(win: BarWindow): CandlestickData[] {
+  const n = win.ts.length;
+  const out = new Array<CandlestickData>(n);
+  for (let i = 0; i < n; i++) {
+    out[i] = {
+      time: ((win.tsDisplay[i] ?? 0) / 1000) as UTCTimestamp,
+      open: win.o[i] ?? 0,
+      high: win.h[i] ?? 0,
+      low: win.l[i] ?? 0,
+      close: win.c[i] ?? 0,
+    };
+  }
+  return out;
+}
+
+/** Index of the first bar at or after `ts` (the last bar if none). */
+function indexAtOrAfter(ts: Float64Array, target: number): number {
+  return Math.min(lowerBound(ts, target), Math.max(0, ts.length - 1));
+}
+
+interface LegendState {
+  win: BarWindow;
+  precision: number;
+}
+
+/** The bar's open time in the display zone, with the real UTC time alongside. */
+function legendTime(
+  ts: number,
+  tsDisplay: number,
+  tf: Timeframe,
+  zone: string,
+): string {
+  if (zone === "UTC") return formatBarTime(ts, tf);
+  const shown = isIntraday(tf) ? formatInZone(ts, zone) : formatDate(tsDisplay);
+  return `${shown} · ${formatUtc(ts)}`;
+}
+
+/** Writes bar `idx` (clamped; the last bar when off the data) into the legend's spans. */
+function paintLegend(root: HTMLElement, state: LegendState, idx: number): void {
+  const { win: p, precision } = state;
+  const { tf, zone } = p;
+  const n = p.ts.length;
+  if (n === 0) return;
+  const i = Math.min(Math.max(0, idx), n - 1);
+  const el = (k: string) => root.querySelector<HTMLElement>(`[data-k="${k}"]`);
+  const put = (k: string, text: string) => {
+    const e = el(k);
+    if (e) e.textContent = text;
+  };
+  const open = p.o[i] ?? 0;
+  const close = p.c[i] ?? 0;
+  const prev = i > 0 ? (p.c[i - 1] ?? open) : open;
+  const change = prev === 0 ? 0 : ((close - prev) / prev) * 100;
+  const fmt = (v: number | undefined) => formatPrice(v ?? 0, precision);
+  put("time", legendTime(p.ts[i] ?? 0, p.tsDisplay[i] ?? 0, tf, zone));
+  put("o", fmt(open));
+  put("h", fmt(p.h[i]));
+  put("l", fmt(p.l[i]));
+  put("c", fmt(close));
+  put("chg", `${change >= 0 ? "+" : "−"}${Math.abs(change).toFixed(2)}%`);
+  const chg = el("chg");
+  if (chg) chg.dataset.dir = change >= 0 ? "rise" : "fall";
+  put("v", formatCompact(p.v[i] ?? 0));
+  const f = p.flags[i] ?? 0;
+  const names = FLAG_NAMES.filter(([bit]) => (f & bit) !== 0).map(([, k]) =>
+    issueLabel(k),
+  );
+  put("flags", names.join(", "));
+  const flags = el("flags");
+  if (flags) flags.hidden = names.length === 0;
+}
+
+export function Chart({
+  win,
+  precision,
+  focus,
+  onEdge,
+  volumeRatio = LAYOUT_DEFAULTS.volumeRatio,
+  onVolumeRatio,
+}: ChartProps) {
+  const colors = useChartColors();
+  const hostRef = useRef<HTMLDivElement>(null);
+  const handles = useRef<Handles | null>(null);
+  const legendRef = useRef<HTMLDivElement>(null);
+  const tf: Timeframe = win.tf;
+  const datasetKey = `${String(win.instrumentId)}:${win.tf}:${win.source}`;
+  // The latest props, for the handlers (subscribed once).
+  const latest = useRef({ win, precision, onEdge });
+  useLayoutEffect(() => {
+    latest.current = { win, precision, onEdge };
+  });
+  const paint = (idx: number) => {
+    if (legendRef.current) paintLegend(legendRef.current, latest.current, idx);
+  };
+  // The window last drawn, to keep the view on the same bars across a merge.
+  const drawn = useRef<BarWindow | null>(null);
+  // True while the chart applies new data itself. Lightweight Charts reports range
+  // changes synchronously from inside setData (and follows new bars on the right when
+  // the last one is in view); those are not the user moving toward an edge, and asking
+  // for another page on them would chain reads until the dataset ran out.
+  const applying = useRef(false);
+
+  // Create once.
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const c = colors;
+    const chart = createChart(host, {
+      autoSize: true,
+      ...chartOptions(c),
+      timeScale: {
+        borderColor: c.hairline,
+        rightOffset: 6,
+        barSpacing: 7,
+        minBarSpacing: 0.5,
+        timeVisible: true,
+        secondsVisible: false,
+      },
+      rightPriceScale: {
+        borderColor: c.hairline,
+        scaleMargins: { top: 0.12, bottom: 0.06 },
+      },
+      localization: { locale: "en-GB" },
+    });
+    const unnamed = nameAttribution(host);
+    const candles = chart.addSeries(CandlestickSeries, candleOptions(c), 0);
+    const volume = chart.addSeries(
+      HistogramSeries,
+      {
+        priceFormat: { type: "custom", formatter: formatCompact },
+        priceLineVisible: false,
+        lastValueVisible: false,
+      },
+      1,
+    );
+    // The pane shares are applied by the effect below.
+    const marks = new ProvenanceMarks();
+    marks.setColor(c.amber);
+    candles.attachPrimitive(marks);
+    handles.current = { chart, candles, volume, marks };
+
+    const onMove = (param: MouseEventParams) => {
+      const n = latest.current.win.ts.length;
+      const logical = param.logical;
+      paint(
+        logical === undefined || logical < 0 || logical >= n
+          ? n - 1
+          : Math.round(logical),
+      );
+    };
+    chart.subscribeCrosshairMove(onMove);
+
+    // Near an edge with more bars past it: ask for the next page there.
+    const onRange = (range: LogicalRange | null) => {
+      if (!range) return;
+      const { win: w, onEdge: ask } = latest.current;
+      const n = w.ts.length;
+      if (n === 0) return;
+      // The first bar in view (UTC ms), for the e2e check that scrolling back moves it.
+      const first = Math.min(n - 1, Math.max(0, Math.ceil(range.from)));
+      host.dataset.firstVisibleTs = String(w.ts[first] ?? "");
+      if (applying.current) return;
+      if (w.hasMoreBefore && range.from < EDGE_BARS) ask("older");
+      if (w.hasMoreAfter && range.to > n - 1 - EDGE_BARS) ask("newer");
+    };
+    chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
+
+    // Plex arrives from the bundle; repaint the axes once it has.
+    let alive = true;
+    void document.fonts.ready.then(() => {
+      if (alive) chart.applyOptions({ layout: { fontFamily: AXIS_FONT } });
+    });
+
+    return () => {
+      alive = false;
+      chart.unsubscribeCrosshairMove(onMove);
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
+      candles.detachPrimitive(marks);
+      unnamed();
+      chart.remove();
+      handles.current = null;
+    };
+    // Colours are applied by the effect below; the chart is created once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The volume pane's share of the height.
+  useEffect(() => {
+    const h = handles.current;
+    if (!h) return;
+    const [pricePane, volumePane] = h.chart.panes();
+    pricePane?.setStretchFactor(1 - volumeRatio);
+    volumePane?.setStretchFactor(volumeRatio);
+  }, [volumeRatio]);
+
+  // Theme and colour-blind switches.
+  useEffect(() => {
+    const h = handles.current;
+    if (!h) return;
+    h.chart.applyOptions(chartOptions(colors));
+    h.candles.applyOptions(candleOptions(colors));
+    h.marks.setColor(colors.amber);
+  }, [colors]);
+
+  // Data.
+  useEffect(() => {
+    const h = handles.current;
+    if (!h) return;
+    h.candles.applyOptions({
+      priceFormat: {
+        type: "custom",
+        minMove: 10 ** -precision,
+        formatter: (p: number) => formatPrice(p, precision),
+      },
+    });
+    h.chart.applyOptions({
+      timeScale: { timeVisible: isIntraday(tf) },
+    });
+    const prev = drawn.current;
+    const range = h.chart.timeScale().getVisibleLogicalRange();
+    applying.current = true;
+    try {
+      h.candles.setData(candleData(win));
+      h.volume.setData(volumeData(win, colors));
+      h.marks.setBars(win.ts, win.flags, win.h);
+      drawn.current = win;
+      // The same request, merged: keep the same bars in view. A view on the latest bar
+      // of a window that reaches the dataset's end keeps following it instead.
+      if (prev && prev !== win && prev.key === win.key && range) {
+        const followsLatest =
+          !prev.hasMoreAfter && range.to >= prev.ts.length - 1;
+        if (!followsLatest) {
+          const shift = viewShift(prev, win);
+          h.chart.timeScale().setVisibleLogicalRange({
+            from: range.from + shift,
+            to: range.to + shift,
+          });
+        }
+      }
+    } finally {
+      applying.current = false;
+    }
+    paint(win.ts.length - 1);
+    if (win.ts.length > 0) {
+      afterPaint(() => {
+        markLaunch("chart-ready");
+      });
+    }
+    // Colours alone re-colour the volume below, without moving the view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [win, precision, tf]);
+
+  useEffect(() => {
+    if (drawn.current === win)
+      handles.current?.volume.setData(volumeData(win, colors));
+    // A new window is drawn (volume included) by the data effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [colors]);
+
+  // A new dataset opens on its latest bars.
+  useEffect(() => {
+    const h = handles.current;
+    if (!h) return;
+    const n = latest.current.win.ts.length;
+    // At least MIN_SLOTS slots wide, so a short dataset reads as short rather than huge.
+    const slots = Math.min(INITIAL_BARS, Math.max(n, MIN_SLOTS));
+    h.chart.timeScale().setVisibleLogicalRange({
+      from: n - slots,
+      to: n + 6,
+    });
+  }, [datasetKey]);
+
+  // Bring a bar into view (an issue chosen in the Evidence drawer).
+  useEffect(() => {
+    const h = handles.current;
+    if (!h || !focus) return;
+    const w = latest.current.win;
+    if (w.ts.length === 0) return;
+    const idx = indexAtOrAfter(w.ts, focus.ts);
+    const range = h.chart.timeScale().getVisibleLogicalRange();
+    const width = range ? Math.max(20, range.to - range.from) : INITIAL_BARS;
+    h.chart.timeScale().setVisibleLogicalRange({
+      from: idx - width / 2,
+      to: idx + width / 2,
+    });
+    h.chart.setCrosshairPosition(
+      w.h[idx] ?? 0,
+      ((w.tsDisplay[idx] ?? 0) / 1000) as UTCTimestamp,
+      h.candles,
+    );
+    paint(idx);
+    // Only a new focus request moves the view.
+  }, [focus]);
+
+  return (
+    <div
+      className="q-chart"
+      style={{ "--q-volume-ratio": String(volumeRatio) } as CSSProperties}
+    >
+      <div className="q-chart-legend" aria-hidden="true" ref={legendRef}>
+        <span className="q-legend-time" data-k="time" />
+        <span className="q-legend-ohlc">
+          <span className="q-legend-key">O</span>
+          <span data-k="o" />
+          <span className="q-legend-key">H</span>
+          <span data-k="h" />
+          <span className="q-legend-key">L</span>
+          <span data-k="l" />
+          <span className="q-legend-key">C</span>
+          <span data-k="c" />
+          <span className="q-legend-chg" data-k="chg" />
+          <span className="q-legend-key">Vol</span>
+          <span data-k="v" />
+        </span>
+        <span className="q-legend-flags" data-k="flags" hidden />
+      </div>
+      <div
+        ref={hostRef}
+        className="q-chart-canvas"
+        data-testid="price-chart"
+        role="img"
+        aria-label={`Price chart, ${String(win.ts.length)} bars`}
+      />
+      {onVolumeRatio && (
+        <Splitter
+          label="Resize volume pane"
+          orientation="horizontal"
+          className="q-volume-splitter"
+          value={volumeRatio}
+          min={VOLUME_MIN}
+          max={VOLUME_MAX}
+          step={VOLUME_STEP}
+          grow="ArrowUp"
+          shrink="ArrowDown"
+          valueText={`Volume takes ${String(Math.round(volumeRatio * 100))} percent of the chart`}
+          onChange={(r) => {
+            onVolumeRatio(clampVolumeRatio(r));
+          }}
+          fromPointer={(point, el) => {
+            const box = el.parentElement?.getBoundingClientRect();
+            if (!box || box.height <= TIME_AXIS_PX) return volumeRatio;
+            return (
+              (box.bottom - TIME_AXIS_PX - point.clientY) /
+              (box.height - TIME_AXIS_PX)
+            );
+          }}
+        />
+      )}
+    </div>
+  );
+}

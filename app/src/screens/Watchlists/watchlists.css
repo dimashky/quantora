@@ -1,0 +1,350 @@
+/*
+ * Watchlists. Lists on the left, the open list's rows on the right: hairline-divided, no
+ * cards. Rows are Plex Condensed with tabular figures. Rise and Fall colour only the change
+ * (and always with a sign); amber marks a row whose data is stale or never synced, and says
+ * so in words too.
+ */
+
+.q-wl {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.q-wl-whole {
+  padding: var(--q-space-4);
+}
+
+/* ---- The lists ---- */
+.q-wl-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--q-hairline);
+  background: var(--q-deep-slate);
+}
+
+.q-wl-side-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  padding: 0 var(--q-space-2) 0 var(--q-space-4);
+  border-bottom: 1px solid var(--q-hairline);
+}
+
+.q-wl-side-title {
+  margin: 0;
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+  font-weight: 500;
+}
+
+.q-wl-lists {
+  margin: 0;
+  padding: var(--q-space-2);
+  list-style: none;
+}
+
+.q-wl-list {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  border-radius: var(--q-radius-s);
+}
+
+.q-wl-list[data-selected] {
+  background: var(--q-selection);
+}
+
+.q-wl-list[data-dragging] {
+  opacity: 0.5;
+}
+
+.q-wl-list[data-over]::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--q-snow);
+}
+
+.q-wl-pick {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 var(--q-space-2);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--q-radius-s);
+  background: transparent;
+  color: var(--q-mist);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.q-wl-list:hover .q-wl-pick,
+.q-wl-list[data-selected] .q-wl-pick {
+  color: var(--q-snow);
+}
+
+.q-wl-list:hover:not([data-selected]) {
+  background: var(--q-hover);
+}
+
+.q-wl-count {
+  padding: 0 var(--q-space-2);
+  color: var(--q-mist);
+  font-family: var(--q-font-data);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The count gives way to the actions while the list is hovered or has focus. */
+.q-wl-actions {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: none;
+  background: inherit;
+}
+
+.q-wl-list:hover .q-wl-actions,
+.q-wl-list:focus-within .q-wl-actions {
+  display: flex;
+}
+
+.q-wl-list:hover .q-wl-count,
+.q-wl-list:focus-within .q-wl-count {
+  visibility: hidden;
+}
+
+.q-wl-actions .q-icon-button {
+  width: 26px;
+  height: 26px;
+}
+
+.q-wl-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.q-wl-input {
+  width: 100%;
+  height: var(--q-control-height);
+  padding: 0 var(--q-space-2);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-s);
+  background: var(--q-night);
+  color: var(--q-snow);
+  font: inherit;
+}
+
+.q-wl-input::placeholder {
+  color: var(--q-mist);
+}
+
+.q-wl-name .q-state {
+  margin-top: var(--q-space-2);
+  font-size: var(--q-text-12);
+}
+
+/* ---- The open list ---- */
+.q-wl-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.q-wl-head-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--q-space-2);
+  height: 44px;
+  padding: 0 var(--q-space-4);
+  border-bottom: 1px solid var(--q-hairline);
+}
+
+.q-wl-title {
+  margin: 0;
+  font-size: var(--q-text-15);
+  line-height: var(--q-leading-15);
+  font-weight: 600;
+}
+
+.q-wl-meta {
+  margin-right: var(--q-space-2);
+  color: var(--q-mist);
+}
+
+.q-wl-fill {
+  flex: 1;
+}
+
+.q-wl-banner {
+  padding: var(--q-space-3) var(--q-space-4);
+  border-bottom: 1px solid var(--q-hairline);
+}
+
+.q-wl-status {
+  margin: 0;
+  padding: var(--q-space-2) var(--q-space-4);
+  border-bottom: 1px solid var(--q-hairline);
+  color: var(--q-mist);
+}
+
+.q-wl-empty {
+  padding: var(--q-space-6) var(--q-space-4);
+}
+
+.q-wl-prompt {
+  margin: 0;
+  color: var(--q-mist);
+}
+
+/* ---- Rows ---- */
+.q-wl-grid {
+  font-family: var(--q-font-data);
+  font-variant-numeric: tabular-nums;
+}
+
+.q-wl-row {
+  display: grid;
+  grid-template-columns:
+    minmax(72px, 0.8fr) minmax(0, 2fr) minmax(88px, 1fr) minmax(80px, 0.8fr)
+    minmax(150px, 1.2fr) 36px;
+  align-items: center;
+  column-gap: var(--q-space-3);
+  min-height: 32px;
+  padding: 0 var(--q-space-3) 0 var(--q-space-4);
+  border-bottom: 1px solid var(--q-hairline);
+}
+
+.q-wl-head {
+  min-height: 28px;
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-wl-body {
+  cursor: default;
+}
+
+.q-wl-body:hover {
+  background: var(--q-hover);
+}
+
+.q-wl-body:focus-visible {
+  outline-offset: -2px;
+  background: var(--q-selection);
+}
+
+.q-wl-num {
+  text-align: right;
+}
+
+.q-wl-symbol {
+  font-weight: 600;
+}
+
+.q-wl-name-cell {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--q-mist);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-wl-change[data-dir="rise"] {
+  color: var(--q-rise-text);
+}
+
+.q-wl-change[data-dir="fall"] {
+  color: var(--q-fall-text);
+}
+
+.q-wl-fresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--q-mist);
+  white-space: nowrap;
+}
+
+/* The words say stale; amber only marks the dot (text in amber misses AA in Daylight). */
+.q-wl-fresh[data-stale="true"] .q-wl-dot {
+  background: var(--q-amber);
+}
+
+.q-wl-dot {
+  display: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.q-wl-fresh[data-stale="true"] .q-wl-dot {
+  display: inline-block;
+}
+
+.q-wl-stale {
+  font-weight: 500;
+}
+
+.q-wl-row-actions {
+  visibility: hidden;
+}
+
+.q-wl-body:hover .q-wl-row-actions,
+.q-wl-body:focus-within .q-wl-row-actions {
+  visibility: visible;
+}
+
+.q-wl-row-actions .q-icon-button {
+  width: 26px;
+  height: 26px;
+}
+
+.q-wl-hint {
+  margin: 0;
+  padding: var(--q-space-3) var(--q-space-4);
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+/* ---- Add a symbol ---- */
+.q-wl-add {
+  width: min(520px, calc(100vw - var(--q-space-6)));
+}
+
+.q-wl-search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-3);
+}
+
+.q-wl-add-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--q-space-3);
+}
+
+.q-wl-notice {
+  color: var(--q-mist);
+}

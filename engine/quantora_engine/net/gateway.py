@@ -1,0 +1,319 @@
+"""EgressGateway: the only path from the engine to the internet.
+
+Every request is checked against the network mode and the host allowlist before anything is
+sent, and every attempt is audited (never with query values or headers). Failures that are
+worth retrying are retried with backoff.
+"""
+
+import asyncio
+import logging
+import random
+import time
+from collections.abc import Awaitable, Callable, Mapping
+from enum import StrEnum
+from typing import Any, NoReturn
+
+import httpx
+
+from quantora_engine.core.errors import EngineError, ProviderError
+from quantora_engine.store.sqlite import AppDB
+
+log = logging.getLogger(__name__)
+
+EGRESS_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "data.alpaca.markets",
+        "paper-api.alpaca.markets",
+        "api.alpaca.markets",
+        "data-api.binance.vision",
+        "api.binance.com",
+    }
+)
+
+MAX_ATTEMPTS = 5
+MAX_BACKOFF_S = 30.0
+MAX_RETRY_AFTER_S = 60.0
+CLOSE_TIMEOUT_S = 0.5
+
+
+class NetworkMode(StrEnum):
+    OFFLINE = "offline"
+    SYNC = "sync"
+    HYBRID = "hybrid"  # behaves exactly like sync in Phase 1
+
+
+class EgressRefused(EngineError):
+    """A request was refused before anything was sent."""
+
+    status = 409
+
+
+class BlockedByNetworkMode(EgressRefused):
+    def __init__(self, message: str | None = None, hint: str | None = None) -> None:
+        super().__init__(
+            "network.blocked",
+            message or "Quantora is offline, so nothing was sent.",
+            hint or "Switch the network mode to Sync in Settings to fetch data.",
+        )
+
+
+class HostNotAllowed(EgressRefused):
+    def __init__(self, host: str) -> None:
+        super().__init__(
+            "network.host_not_allowed",
+            f"Quantora only talks to its data providers, and {host or 'that address'} is not "
+            "one of them.",
+            "This is a safety limit built into the app. Nothing was sent.",
+        )
+
+
+def _retry_after(headers: Mapping[str, str]) -> float | None:
+    raw = headers.get("retry-after")
+    if raw is None:
+        return None
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        return None  # an HTTP date: fall back to the normal backoff
+
+
+def _backoff(attempt: int) -> float:
+    """Delay before the next attempt; `attempt` counts from 0."""
+    return min(MAX_BACKOFF_S, 0.5 * 2.0**attempt) + random.uniform(0.0, 0.25)
+
+
+class _Flight:
+    """One request in progress, so a switch to offline can abort it."""
+
+    def __init__(self) -> None:
+        self.task: asyncio.Task[Any] | None = None
+        self.aborted = False
+
+
+class EgressGateway:
+    def __init__(
+        self,
+        app_db: AppDB,
+        mode_getter: Callable[[], NetworkMode],
+        allowlist: frozenset[str] = EGRESS_ALLOWLIST,
+        *,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
+        self._db = app_db
+        self._mode = mode_getter
+        self._allowlist = allowlist
+        self._sleep = sleep
+        self._client: httpx.AsyncClient | None = None
+        self._flights: set[_Flight] = set()
+        self._closing: set[asyncio.Task[None]] = set()
+
+    # -- public ------------------------------------------------------------
+
+    async def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        provider: str,
+        params: Mapping[str, Any] | None = None,
+        headers: Mapping[str, str] | None = None,
+        timeout: float = 30.0,
+    ) -> httpx.Response:
+        try:
+            parsed = httpx.URL(url)
+        except httpx.InvalidURL:
+            self._refuse(method, "", "", provider, HostNotAllowed(""))
+        host, path = parsed.host.lower(), parsed.path or "/"
+        self._check(method, host, path, parsed, provider)
+        flight = _Flight()
+        flight.task = asyncio.ensure_future(
+            self._send(method, url, host, path, provider, params, headers, timeout)
+        )
+        self._flights.add(flight)
+        try:
+            response: httpx.Response = await flight.task
+            return response
+        except asyncio.CancelledError:
+            if flight.aborted:
+                raise BlockedByNetworkMode(
+                    "Quantora went offline, so the request was stopped.",
+                    "Switch the network mode back to Sync to continue.",
+                ) from None
+            raise
+        finally:
+            self._flights.discard(flight)
+
+    async def sleep(self, seconds: float) -> None:
+        """Wait like the gateway does when retrying: cancel_all (going offline) aborts it."""
+        flight = _Flight()
+        flight.task = asyncio.ensure_future(self._sleep(seconds))
+        self._flights.add(flight)
+        try:
+            await flight.task
+        except asyncio.CancelledError:
+            if flight.aborted:
+                raise BlockedByNetworkMode(
+                    "Quantora went offline, so the wait was stopped.",
+                    "Switch the network mode back to Sync to continue.",
+                ) from None
+            raise
+        finally:
+            self._flights.discard(flight)
+
+    def cancel_all(self) -> None:
+        """Abort every request in progress, including ones waiting to retry."""
+        for flight in list(self._flights):
+            flight.aborted = True
+            if flight.task is not None:
+                flight.task.cancel()
+
+    def go_offline(self) -> None:
+        """Abort every request in progress and drop the connection pool, so no idle
+        keep-alive socket stays open while offline. Call on the event loop thread; the
+        next request after going back online opens a fresh client."""
+        self.cancel_all()
+        client, self._client = self._client, None
+        if client is not None:
+            closing = asyncio.get_running_loop().create_task(self._close_client(client))
+            self._closing.add(closing)
+            closing.add_done_callback(self._closing.discard)
+
+    async def aclose(self) -> None:
+        self.cancel_all()
+        client, self._client = self._client, None
+        if client is not None:
+            await self._close_client(client)
+        if self._closing:
+            await asyncio.gather(*self._closing, return_exceptions=True)
+
+    async def _close_client(self, client: httpx.AsyncClient) -> None:
+        try:
+            async with asyncio.timeout(CLOSE_TIMEOUT_S):
+                await client.aclose()
+        except TimeoutError:
+            log.warning("Closing the network client timed out.")
+
+    # -- checks ------------------------------------------------------------
+
+    def _check(self, method: str, host: str, path: str, url: httpx.URL, provider: str) -> None:
+        refusal: EgressRefused | None = None
+        if self._mode() is NetworkMode.OFFLINE:
+            refusal = BlockedByNetworkMode()
+        elif (
+            url.scheme != "https"
+            or host not in self._allowlist
+            or url.port not in (None, 443)
+            or url.userinfo
+        ):
+            refusal = HostNotAllowed(host)
+        if refusal is not None:
+            self._refuse(method, host, path, provider, refusal)
+
+    def _refuse(
+        self, method: str, host: str, path: str, provider: str, refusal: EgressRefused
+    ) -> NoReturn:
+        self._db.audit(
+            "egress_blocked",
+            "refused",
+            host,
+            {
+                "method": method,
+                "host": host,
+                "path": path,
+                "provider": provider,
+                "reason": refusal.code,
+            },
+        )
+        raise refusal
+
+    # -- sending -----------------------------------------------------------
+
+    def _http(self) -> httpx.AsyncClient:
+        if self._client is None:
+            # Never follow a redirect (it could leave the allowlist) or read proxy env vars.
+            self._client = httpx.AsyncClient(follow_redirects=False, trust_env=False)
+        return self._client
+
+    def _audit(
+        self, method: str, host: str, path: str, provider: str, ms: int, **extra: Any
+    ) -> None:
+        self._db.audit(
+            "egress",
+            "request",
+            host,
+            {"method": method, "host": host, "path": path, "provider": provider, "ms": ms, **extra},
+        )
+
+    async def _send(
+        self,
+        method: str,
+        url: str,
+        host: str,
+        path: str,
+        provider: str,
+        params: Mapping[str, Any] | None,
+        headers: Mapping[str, str] | None,
+        timeout: float,
+    ) -> httpx.Response:
+        last_problem = "no response"
+        for attempt in range(MAX_ATTEMPTS):
+            if self._mode() is NetworkMode.OFFLINE:  # switched while we were backing off
+                self._refuse(method, host, path, provider, BlockedByNetworkMode())
+            started = time.monotonic()
+            retry_after: float | None = None
+            try:
+                response = await self._http().request(
+                    method, url, params=params, headers=headers, timeout=timeout
+                )
+            except asyncio.CancelledError:
+                # Aborted (offline switch or caller): it may already have been on the wire.
+                ms = round((time.monotonic() - started) * 1000)
+                self._audit(method, host, path, provider, ms, status=None, error="cancelled")
+                raise
+            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                ms = round((time.monotonic() - started) * 1000)
+                self._audit(method, host, path, provider, ms, status=None, error=type(exc).__name__)
+                last_problem = "could not connect"
+            except httpx.HTTPError as exc:
+                ms = round((time.monotonic() - started) * 1000)
+                self._audit(method, host, path, provider, ms, status=None, error=type(exc).__name__)
+                raise ProviderError(
+                    "provider.network_error",
+                    f"The connection to {provider} failed.",
+                    "Check your internet connection and try again.",
+                ) from exc
+            else:
+                ms = round((time.monotonic() - started) * 1000)
+                status = response.status_code
+                self._audit(method, host, path, provider, ms, status=status)
+                retry_after = _retry_after(response.headers)
+                if status == 418:
+                    raise ProviderError(
+                        "provider.banned",
+                        f"{provider} has temporarily blocked this computer for sending too "
+                        "many requests.",
+                        "Wait a while before syncing again."
+                        + (
+                            f" The block lasts about {retry_after:g} seconds."
+                            if retry_after
+                            else ""
+                        ),
+                    )
+                if status != 429 and status < 500:
+                    return response
+                last_problem = "rate limited" if status == 429 else f"server error {status}"
+                if retry_after is not None and retry_after > MAX_RETRY_AFTER_S:
+                    raise ProviderError(
+                        "provider.rate_limited" if status == 429 else "provider.unavailable",
+                        f"{provider} asked Quantora to wait {retry_after:g} seconds.",
+                        f"Retry-After: {retry_after:g} s. Try again after that.",
+                    )
+            if attempt + 1 < MAX_ATTEMPTS:
+                delay = retry_after if retry_after is not None else _backoff(attempt)
+                await self._sleep(delay)
+        code = "provider.rate_limited" if last_problem == "rate limited" else "provider.unavailable"
+        raise ProviderError(
+            code,
+            f"{provider} did not answer after {MAX_ATTEMPTS} tries ({last_problem}).",
+            "Try again in a few minutes.",
+        )

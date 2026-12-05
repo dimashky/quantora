@@ -1,0 +1,37 @@
+# Progress
+
+## M0 Scaffold (engine part done; app scaffold pending)
+- Repo skeleton, `Makefile` (`setup`, `test`, `lint`, `typegen`, `bench`), engine package (`quantora_engine` 0.1.0) with smoke test, `uv.lock`.
+- Docs: ARCHITECTURE, SECURITY, DATA, RESOURCE_MANAGEMENT, MODEL_LIFECYCLE, DEPENDENCIES, HARDWARE, KNOWN_LIMITATIONS, ADRs 001-006.
+- Exit check for the engine part: `make lint test` passes. The Tauri blank-window check follows with the app scaffold (Plan B).
+
+## M1-M4 Engine (done)
+- Engine foundations, resource profiles, data store, providers (Binance, Alpaca), sync, tasks and the API are in place; the engine plan is complete with Task 22.
+- Binance live check passed. The memory benchmark ran on this Mac (see [HARDWARE.md](HARDWARE.md)).
+- Alpaca live verification done (user run): SIP volume consolidated, 4:1 split found, daily bars include extended hours. See [DATA.md](DATA.md).
+
+## M5 Shell (done)
+- Tauri 2 shell: single instance, engine spawn with the READY handshake, Keychain for the Alpaca key, shutdown sequence, crash restart with backoff, native window with vibrancy, generated TypeScript client, shell layout with rail and status bar.
+- Checks: `make lint test e2e` is clean (engine 568 tests, app 143, shell 42 plus the e2e smoke). The debug build (`pnpm -C app tauri build --debug`) launches with the shell visible in about 0.5 s (1.21 s on the first launch after a fresh build, over the 1 s budget) and the first chart interactive in about 1.7 s (timed on a build that opens on the Asset screen, so the click to open it is not counted); offline, it only uses loopback sockets. Quitting stops the engine every time. Numbers and method in [HARDWARE.md](HARDWARE.md).
+
+## M5b Design gate (approved 2026-12-04)
+- Tokens, the Plex type scale, and clickable mockups of the Asset workspace and System monitor on real bars, in both themes, with a colour-blind-safe option.
+- Screenshots are in `docs/design/` (asset and system, dark and daylight). The mockup runs in the browser harness (`make dev-web`).
+- Approved by the user on 2026-12-04. The open question on Fall for critical pressure (ruling R16) is kept as designed.
+- Plan B2 (M6 screens) is written: [docs/superpowers/plans/2026-12-04-phase1-app-screens.md](superpowers/plans/2026-12-04-phase1-app-screens.md).
+
+## M6 Screens (done)
+- Screens: Onboarding, Dashboard, Asset (worker decode, lazy loading, provenance marks, Evidence drawer), Watchlists, Data (providers, sync jobs, import wizard, export, coverage, issues), System monitor, Settings, and the ⌘K palette. Empty, error and offline-blocked states on every screen. Screenshots of every screen in both themes are in `docs/design/`.
+- Dev data: `make seed-dev` adds a DEMO 30m dataset (three sessions with a gap, a zero-volume bar and a bar with no volume) and its derived regular-hours 1h bars, so the gap and missing-volume bands and the "regular hours only" lock are reachable.
+- Exit checks:
+  - `make lint test e2e` is clean (engine 579 tests, app vitest 389, shell 58, e2e 30 plus onboarding 2), after the final-review fix wave.
+  - Keyboard only: every rail screen is reachable with Tab and the arrow keys, and each screen's primary control shows a focus ring; a confirmation traps focus and gives it back; the import wizard runs without a pointer (`app/e2e/keyboard.spec.ts`).
+  - The built bundle (scripts, stylesheets and `index.html`) has no remote URL outside the allowlist (TradingView attribution, React's error decoder, XML namespace names, loopback).
+  - Debug build (`pnpm -C app tauri build --debug`, `.dev-data-tauri`, launched from the `.app` bundle's binary): shell visible 559 ms and engine ready 1240 ms after app start (Keychain already allowed); before the Keychain was allowed, the shell was visible in 0.40 to 0.97 s and the shell process held no sockets. Owner-run, 2026-12-05.
+  - Offline `lsof` with the engine running: loopback sockets only after Sync → Test connection → Offline, and the next test is audited `egress_blocked`. The first run found an idle provider keep-alive socket surviving the switch to offline; fixed (going offline now drops the connection pool).
+  - The attribution logo's navigation is refused by the shell (owner clicked it; nothing opened).
+  - `make test` rebuilds `app/src-tauri/target/debug/quantora` as a dev binary that loads `localhost:1420`, so launch the bundle's binary after running tests (M7: give cargo test its own target dir).
+  - In the browser harness, choosing "Switch to Offline mode" from ⌘K while a sync runs puts focus in the "Go offline?" dialog (on Cancel).
+  - VoiceOver pass over Asset, Watchlists and the import wizard: deferred by the owner to M7.
+  - Dev signing: `make app-debug` signs with the owner's Apple Development certificate; after one "Always Allow", a rebuilt binary started the engine with no Keychain prompt (2026-12-05).
+- Owner accepted M6 on 2026-12-05 ("M6 is good"). Carried to M7: the VoiceOver pass and a measured first-chart timing on the debug build.

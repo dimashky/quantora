@@ -1,0 +1,151 @@
+/*
+ * Dashboard. One reading column and a narrow side column, hairline-divided: no cards.
+ * Numbers are Plex Condensed with tabular figures; Rise/Fall colour only the signed
+ * change; amber marks only the dot beside a stale dataset (the words say stale).
+ */
+
+.q-dash {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  height: 100%;
+  min-height: 0;
+}
+
+.q-dash-whole {
+  padding: var(--q-space-4);
+}
+
+.q-dash-main {
+  min-width: 0;
+  overflow-y: auto;
+  padding: var(--q-space-3) var(--q-space-4);
+}
+
+.q-dash-side {
+  min-width: 0;
+  overflow-y: auto;
+  border-left: 1px solid var(--q-hairline);
+  background: var(--q-deep-slate);
+}
+
+.q-dash-section {
+  padding: var(--q-space-3) 0 var(--q-space-4);
+  border-bottom: 1px solid var(--q-hairline);
+}
+
+.q-dash-side .q-dash-section {
+  padding: var(--q-space-3) var(--q-space-4) var(--q-space-4);
+}
+
+.q-dash-section:last-child {
+  border-bottom: 0;
+}
+
+.q-dash-heading {
+  margin: 0 0 var(--q-space-2);
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+  font-weight: 500;
+}
+
+.q-dash-sub,
+.q-dash-quiet {
+  margin: 0 0 var(--q-space-2);
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+}
+
+.q-dash-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-dash-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 96px 72px;
+  gap: var(--q-space-3);
+  align-items: baseline;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--q-space-2);
+  border: 0;
+  border-bottom: 1px solid var(--q-hairline);
+  background: none;
+  color: var(--q-snow);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+
+.q-dash-row:hover {
+  background: var(--q-deep-slate);
+}
+
+.q-dash-symbol {
+  color: var(--q-snow);
+  font-weight: 500;
+}
+
+.q-dash-name {
+  overflow: hidden;
+  color: var(--q-mist);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-dash-num,
+.q-dash-change {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.q-dash-change[data-dir="rise"] {
+  color: var(--q-rise-text);
+}
+
+.q-dash-change[data-dir="fall"] {
+  color: var(--q-fall-text);
+}
+
+.q-dash-stale {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: var(--q-space-1) var(--q-space-2);
+  align-items: center;
+  padding: var(--q-space-2) 0;
+  border-bottom: 1px solid var(--q-hairline);
+  font-size: var(--q-text-12);
+}
+
+.q-dash-stale .q-dash-fresh {
+  grid-column: 1 / -1;
+}
+
+.q-dash-tf {
+  color: var(--q-mist);
+}
+
+.q-dash-fresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--q-mist);
+  font-variant-numeric: tabular-nums;
+}
+
+.q-dash-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--q-amber);
+}
+
+.q-dash-task {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--q-space-1) 0;
+  font-size: var(--q-text-12);
+}

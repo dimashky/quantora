@@ -1,0 +1,299 @@
+/*
+ * The window frame. Quiet chrome: one title row across the top (the traffic lights on the
+ * left, the screen title after the rail), the rail on Deep slate below it, the screen on
+ * Night, the status bar on Deep slate. Amber appears only for attention (a restart in
+ * progress, a failure, elevated pressure) and as the focus ring.
+ *
+ * The rail is always dark navy, in both themes and whatever the system appearance: its
+ * body carries data-theme="dark", so Daylight doesn't repaint it or its icons. The
+ * traffic lights' strip above it belongs to the title row and follows the page's theme.
+ */
+
+.q-shell {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 28px;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ---- Rail ---- */
+.q-rail {
+  display: flex;
+  flex-direction: column;
+  grid-row: 1;
+  grid-column: 1;
+  min-height: 0;
+  user-select: none;
+}
+
+/*
+ * The traffic lights' strip: the rail's part of the title row, the same height, colour
+ * and hairline as .q-titlebar, so the lights (centred in it, see tauri.conf.json) may run
+ * past the rail's width without crossing a divider.
+ */
+.q-rail-traffic {
+  flex: none;
+  height: 40px;
+  border-bottom: 1px solid var(--q-hairline);
+  background: var(--q-night);
+}
+
+.q-rail-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: var(--q-space-3);
+  border-right: 1px solid var(--q-hairline);
+  background: var(--q-deep-slate);
+}
+
+.q-rail-items {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--q-space-1);
+}
+
+.q-rail-fill {
+  flex: 1;
+}
+
+.q-rail-item {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--q-radius-m);
+  background: transparent;
+  color: var(--q-mist);
+  cursor: default;
+  transition:
+    background-color var(--q-duration-panel) var(--q-ease-out),
+    color var(--q-duration-panel) var(--q-ease-out);
+}
+
+.q-rail-item:hover {
+  background: color-mix(in srgb, var(--q-snow) 7%, transparent);
+  color: var(--q-snow);
+}
+
+.q-rail-item[aria-current="page"] {
+  background: color-mix(in srgb, var(--q-snow) 11%, transparent);
+  color: var(--q-snow);
+}
+
+/* The current screen: a short Snow rule on the rail's outer edge. */
+.q-rail-item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: -16px;
+  width: 2px;
+  border-radius: 0 1px 1px 0;
+  background: var(--q-snow);
+}
+
+/* ---- Screen ---- */
+.q-shell-main {
+  display: flex;
+  flex-direction: column;
+  grid-row: 1;
+  grid-column: 2;
+  min-width: 0;
+  min-height: 0;
+  background: var(--q-night);
+}
+
+.q-titlebar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 40px;
+  padding: 0 var(--q-space-4);
+  border-bottom: 1px solid var(--q-hairline);
+  user-select: none;
+}
+
+/* The row takes the drag; the title lets the pointer through to it. */
+.q-titlebar-title {
+  margin: 0;
+  font-size: var(--q-text-13);
+  line-height: var(--q-leading-13);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.q-shell-content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.q-placeholder {
+  padding: var(--q-space-4);
+  color: var(--q-mist);
+}
+
+.q-placeholder p {
+  margin: 0;
+}
+
+/* ---- Engine gate ---- */
+.q-gate,
+.q-gate-content {
+  position: relative;
+  height: 100%;
+}
+
+.q-gate-panel {
+  max-width: 72ch;
+  padding: var(--q-space-4);
+}
+
+.q-gate-starting {
+  margin: 0;
+  color: var(--q-mist);
+}
+
+.q-gate-banner {
+  position: absolute;
+  top: var(--q-space-2);
+  left: var(--q-space-4);
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--q-space-2);
+  padding: var(--q-space-1) var(--q-space-3);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-m);
+  background: var(--q-raised);
+  box-shadow: var(--q-shadow-overlay);
+  color: var(--q-snow);
+}
+
+.q-gate-banner-mark {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--q-amber);
+}
+
+.q-gate-failure {
+  padding-left: var(--q-space-4);
+  border-left: 2px solid var(--q-amber);
+}
+
+.q-gate-title {
+  margin: 0 0 var(--q-space-2);
+  font-size: var(--q-text-15);
+  line-height: var(--q-leading-15);
+  font-weight: 600;
+}
+
+.q-gate-hint {
+  margin: 0 0 var(--q-space-3);
+  color: var(--q-mist);
+}
+
+.q-gate-detail {
+  display: flex;
+  gap: var(--q-space-3);
+  margin: 0 0 var(--q-space-1);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-gate-detail-label {
+  flex: none;
+  width: 80px;
+  color: var(--q-mist);
+}
+
+.q-gate-raw {
+  font-family: var(--q-font-raw);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.q-gate-actions {
+  display: flex;
+  gap: var(--q-space-2);
+  margin-top: var(--q-space-4);
+}
+
+.q-gate-action-error {
+  margin: var(--q-space-3) 0 0;
+}
+
+/* ---- Status bar ---- */
+.q-statusbar {
+  display: flex;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--q-space-5);
+  padding: 0 var(--q-space-4);
+  border-top: 1px solid var(--q-hairline);
+  background: var(--q-deep-slate);
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.q-status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--q-space-2);
+}
+
+/* Offline sends nothing: a hollow ring. Sync and hybrid may reach out: a filled dot. */
+.q-status-dot {
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+/* Colour only for live values; "Last known" values stay Mist, with a dashed dot. */
+.q-status-stale {
+  padding-right: var(--q-space-2);
+  border-right: 1px solid var(--q-hairline);
+  font-style: italic;
+}
+
+.q-status-item[data-stale] {
+  font-style: italic;
+}
+
+.q-statusbar[data-stale] .q-status-dot {
+  border-style: dashed;
+}
+
+.q-status-item[data-live][data-mode="sync"],
+.q-status-item[data-live][data-mode="hybrid"] {
+  color: var(--q-snow);
+}
+
+.q-status-item[data-live][data-mode="sync"] .q-status-dot,
+.q-status-item[data-live][data-mode="hybrid"] .q-status-dot {
+  background: currentColor;
+}
+
+.q-status-item[data-live][data-pressure="elevated"] {
+  color: var(--q-amber-text);
+}
+
+.q-status-item[data-live][data-pressure="critical"] {
+  color: var(--q-fall-text);
+  font-weight: 600;
+}

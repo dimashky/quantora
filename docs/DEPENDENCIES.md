@@ -1,0 +1,111 @@
+# Dependencies and licences
+
+Source: design §9. Engine versions below are those resolved by `uv lock` on 2026-12-02 (`engine/uv.lock` is authoritative). `pyproject.toml` lists unpinned names, and exact pins live in the lock. App-side versions are recorded below from the Task 4 scaffold.
+
+## Engine (Python 3.12)
+| Package | Resolved | Licence |
+|---|---|---|
+| fastapi | 0.165.0 | MIT |
+| uvicorn | 0.55.0 | BSD-3-Clause |
+| websockets | 17.4 | BSD-3-Clause (Task 14a: uvicorn's WebSocket implementation for `/events`; pinned exactly in `pyproject.toml`; server-side only, makes no outbound connections) |
+| pydantic | 2.14.4 | MIT |
+| duckdb | 2.0.1 | MIT |
+| pyarrow | 26.0.1 | Apache-2.0 |
+| httpx | 0.29.0 | BSD-3-Clause |
+| psutil | 7.2.2 | BSD-3-Clause |
+| exchange_calendars | 4.13.4 | Apache-2.0 (brings in pandas) |
+
+## Engine dev
+| Package | Resolved | Licence |
+|---|---|---|
+| pytest | 9.2.0 | MIT |
+| pytest-asyncio | 1.5.0 | Apache-2.0 |
+| respx | 0.23.1 | BSD-3-Clause |
+| hypothesis | 6.170.27 | MPL-2.0 |
+| ruff | 0.17.6 | MIT |
+| mypy | 2.4.1 | MIT |
+
+## App: installed (Task 4 scaffold, 2026-12-03)
+Exact versions are pinned in `app/package.json` (no ranges); `app/pnpm-lock.yaml` and `app/src-tauri/Cargo.lock` are authoritative. Toolchain: Node 22, pnpm 10.20.0, Rust 1.100.1 (rustup).
+
+### Shell (Rust, `app/src-tauri`)
+| Crate | Resolved | Licence |
+|---|---|---|
+| tauri | 2.13.0 | Apache-2.0 OR MIT |
+| tauri-build | 2.8.0 | Apache-2.0 OR MIT |
+| serde | 1.0.229 | MIT OR Apache-2.0 (Task 6, engine supervisor) |
+| serde_json | 1.0.154 | MIT OR Apache-2.0 (Task 6: moved from dev to a normal dependency) |
+| tokio | 1.54.1 | MIT (Task 6; features io-util, process, rt, sync, time; dev adds macros) |
+| getrandom | 0.4.3 | MIT OR Apache-2.0 (Task 6: engine token) |
+| hex | 0.4.3 | MIT OR Apache-2.0 (Task 6) |
+| nix | 0.32.0 | MIT (Task 6: `killpg`; feature signal) |
+| tempfile (dev) | 3.27.0 | MIT OR Apache-2.0 (Task 6: temp data dir for the real-engine test) |
+| tauri-plugin-single-instance | 2.5.5 | Apache-2.0 OR MIT (Task 7: second launch focuses the main window; registered first) |
+| tauri-plugin-dialog | 2.9.0 | Apache-2.0 OR MIT (Task 7: registered; capability grants `dialog:allow-open` and `dialog:allow-save`; brings in tauri-plugin-fs 2.8.0 (Apache-2.0 OR MIT) and rfd 0.18.0 (MIT)) |
+| window-vibrancy | 0.8.1 | Apache-2.0 OR MIT (Task 7, macOS-only target dependency: `NSVisualEffectMaterial::Sidebar`) |
+| tokio (Task 7) | 1.54.1 | MIT (adds the `signal` feature: SIGTERM/SIGINT quit the app through the normal shutdown; dev adds `rt-multi-thread`) |
+| keyring | 3.6.3 | MIT OR Apache-2.0 (Task 8: the Alpaca key in the macOS Keychain, service `com.quantora.app`; feature `apple-native` only; brings in security-framework 2.11.1 and 3.7.0 (MIT OR Apache-2.0), security-framework-sys 2.17.0 (MIT OR Apache-2.0), core-foundation 0.9.4 (MIT OR Apache-2.0) and zeroize 1.9.2 (Apache-2.0 OR MIT)) |
+
+### UI runtime
+| Package | Pinned | Licence |
+|---|---|---|
+| react | 19.3.1 | MIT |
+| react-dom | 19.3.1 | MIT |
+| @tauri-apps/api | 2.13.0 | Apache-2.0 OR MIT (Task 10: `invoke`, `isTauri`, `listen` for `engine://state`) |
+| @fontsource/ibm-plex-sans | 5.3.0 | OFL-1.1 (weights 400/500/600 imported) |
+| @fontsource/ibm-plex-sans-condensed | 5.3.0 | OFL-1.1 (weights 400/500/600 imported) |
+| @radix-ui/react-dialog | 1.3.1 | MIT (Task 9: Dialog primitive) |
+| @radix-ui/react-tabs | 1.2.1 | MIT (Task 9) |
+| @radix-ui/react-dropdown-menu | 2.2.1 | MIT (Task 9) |
+| @radix-ui/react-toggle | 1.2.1 | MIT (Task 9) |
+| @radix-ui/react-tooltip | 1.4.1 | MIT (Task 9) |
+| @radix-ui/react-scroll-area | 1.4.0 | MIT (Task 9; the per-primitive packages, not the `radix-ui` umbrella 1.8.1, so only these six are installed) |
+| @tanstack/react-query | 5.108.4 | MIT (Task 10: engine query cache; `src/engine/queries.ts`) |
+| cmdk | 1.1.1 | MIT (Task 14: command palette; `src/palette/`) |
+| zustand | 5.1.0 | MIT (Task 10: `engineStatus` and live system stores) |
+| lightweight-charts | 5.3.0 | Apache-2.0 (Task 14: Asset workspace chart; the TradingView attribution logo stays on, `attributionLogo: true`, which meets the licence's attribution/link requirement; brings in fancy-canvas 2.1.0, MIT) |
+| @tanstack/react-virtual | 3.14.32 | MIT (Task 14: the Evidence drawer's issue list; brings in @tanstack/virtual-core 3.19.17, MIT) |
+
+### UI dev
+| Package | Pinned | Licence |
+|---|---|---|
+| @tauri-apps/cli | 2.13.0 | Apache-2.0 OR MIT |
+| vite | 8.4.1 | MIT |
+| @vitejs/plugin-react | 6.3.1 | MIT |
+| typescript | 6.0.3 | Apache-2.0 (7.0.2 is out, but typescript-eslint 8.74.0 supports `<6.1.0`) |
+| vitest | 5.1.2 | MIT |
+| eslint | 10.16.0 | MIT |
+| @eslint/js | 10.0.1 | MIT |
+| typescript-eslint | 8.74.0 | MIT |
+| eslint-plugin-react-hooks | 7.1.1 | MIT |
+| eslint-plugin-react-refresh | 0.5.8 | MIT |
+| globals | 17.15.0 | MIT |
+| prettier | 3.10.1 | MIT |
+| @types/react | 19.3.3 | MIT |
+| @types/react-dom | 19.3.0 | MIT |
+| @types/node | 22.20.7 | MIT (matches Node 22) |
+| openapi-typescript | 7.13.0 | MIT (generates `src/engine/schema.d.ts`; `make typegen`) |
+| @testing-library/react | 16.3.3 | MIT (Task 9: component tests) |
+| @testing-library/dom | 10.4.2 | MIT (Task 9: peer of @testing-library/react) |
+| @testing-library/user-event | 14.6.14 | MIT (Task 9) |
+| apache-arrow | 21.2.0 | Apache-2.0 (Task 11: Arrow IPC bar decoding in a Web Worker) |
+| jsdom | 31.0.1 | MIT (Task 9: per-file `// @vitest-environment jsdom`; the default stays `node`) |
+| @playwright/test | 1.65.2 | Apache-2.0 (Task 13: `make e2e` smoke against the dev-web harness; brings in playwright 1.65.2 and playwright-core 1.65.2, both Apache-2.0). Browser: Chromium via `pnpm -C app exec playwright install chromium` (Chrome for Testing / chromium-headless-shell build 1255, BSD-3-Clause), cached in `~/Library/Caches/ms-playwright`, not in the repo |
+
+The app icon set in `app/src-tauri/icons/` is a generated **placeholder** (Night square with a simple bar glyph), made with `pnpm tauri icon`.
+
+## App: added by later tasks
+Latest versions checked on 2026-12-03 for reference; each task pins its own when it adds them.
+
+| Area | Packages | Licence |
+|---|---|---|
+| Shell | keyring (apple-native) | MIT/Apache-2.0 |
+| UI | TanStack Virtual, cmdk | MIT/Apache-2.0 |
+| Charts | lightweight-charts v5 (latest 5.3.0) | Apache-2.0 (attribution required: `attributionLogo`) |
+| Dev | Playwright (installed in Task 13, see UI dev) | Apache-2.0 |
+
+## Data terms
+Alpaca market data terms (account required) and Binance API terms. Personal research use only.
+
+## Phase 3 (not installed now)
+Kronos at a pinned commit, torch, huggingface_hub (MIT/BSD), in a separate model-worker environment.

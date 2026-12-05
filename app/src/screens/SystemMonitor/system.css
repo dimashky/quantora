@@ -1,0 +1,665 @@
+/*
+ * System monitor. The memory chart is the hero; everything around it is set like the
+ * Evidence drawer: hairline-divided sections, Mist labels, Snow values, condensed figures.
+ * No cards. Amber only marks attention: a signal past its threshold, elevated or critical
+ * pressure, a task that stopped short. Normal is not amber.
+ */
+
+.q-sys {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  height: 100%;
+  min-height: 0;
+}
+
+.q-sys-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.q-sys-side {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-left: 1px solid var(--q-hairline);
+  background: var(--q-deep-slate);
+}
+
+/* ---- Readout line: like the Asset toolbar, a single quiet row ---- */
+.q-sys-readouts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--q-space-5);
+  height: 44px;
+  padding: 0 var(--q-space-4);
+  border-bottom: 1px solid var(--q-hairline);
+  font-family: var(--q-font-data);
+  white-space: nowrap;
+}
+
+.q-readout {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.q-readout-key {
+  color: var(--q-mist);
+}
+
+.q-readout-value {
+  font-size: var(--q-text-15);
+  line-height: var(--q-leading-15);
+  font-weight: 500;
+}
+
+.q-readouts-fill {
+  flex: 1;
+}
+
+/* ---- Sections ---- */
+.q-sys-section {
+  min-width: 0;
+  padding: var(--q-space-3) var(--q-space-4) var(--q-space-4);
+  border-bottom: 1px solid var(--q-hairline);
+}
+
+.q-sys-side .q-sys-section:last-child {
+  border-bottom: 0;
+}
+
+.q-sys-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--q-space-3);
+  margin: 0 0 var(--q-space-2);
+}
+
+.q-sys-heading h2 {
+  margin: 0;
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+  font-weight: 500;
+}
+
+.q-sys-heading .q-sys-stale {
+  margin-left: auto;
+}
+
+.q-sys-heading .q-sys-stale + .q-sys-aside {
+  margin-left: 0;
+}
+
+.q-sys-aside {
+  color: var(--q-mist);
+  font-family: var(--q-font-data);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-sys-note,
+.q-sys-quiet {
+  margin: var(--q-space-3) 0 0;
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-sys-quiet {
+  margin: 0;
+}
+
+.q-sys-empty {
+  margin: var(--q-space-2) 0 0;
+  color: var(--q-mist);
+}
+
+.q-sys-error {
+  margin: var(--q-space-2) 0;
+  padding-left: var(--q-space-3);
+  border-left: 2px solid var(--q-amber);
+}
+
+.q-sys-error p {
+  margin: 0;
+}
+
+.q-sys-hint {
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+/* n/a: quiet, with a dotted underline that says "there is a reason". */
+.q-na {
+  border-radius: 2px;
+  color: var(--q-mist);
+  font-weight: 400;
+  text-decoration: underline dotted;
+  text-decoration-color: color-mix(in srgb, var(--q-mist) 60%, transparent);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+/* ---- Memory chart ---- */
+.q-sys-chart {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  padding: var(--q-space-3) 0 0;
+  border-bottom: 1px solid var(--q-hairline);
+}
+
+.q-sys-chart > .q-sys-heading {
+  padding: 0 var(--q-space-4);
+}
+
+.q-sys-chart-stage {
+  position: relative;
+  height: 256px;
+}
+
+.q-memchart,
+.q-memchart-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.q-memchart-legend {
+  position: absolute;
+  top: var(--q-space-1);
+  left: var(--q-space-4);
+  z-index: 3;
+  display: flex;
+  align-items: baseline;
+  gap: var(--q-space-4);
+  color: var(--q-snow);
+  font-family: var(--q-font-data);
+  font-size: var(--q-text-13);
+  line-height: var(--q-leading-13);
+  pointer-events: none;
+}
+
+/* The engine pane starts about two-thirds of the way down (above the time axis). */
+.q-memchart-legend--engine {
+  top: calc((100% - 28px) * 0.66 + var(--q-space-2));
+}
+
+.q-memchart-key {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--q-mist);
+}
+
+.q-memchart-key [data-k] {
+  color: var(--q-snow);
+  font-weight: 500;
+}
+
+/* Swatches name the line styles: Snow 2 px, Mist dashed, Snow over a faint fill. */
+.q-memchart-key::before {
+  content: "";
+  align-self: center;
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--q-snow);
+}
+
+.q-memchart-key[data-series="compressed"]::before {
+  height: 0;
+  border-top: 2px dashed var(--q-mist);
+  border-radius: 0;
+  background: none;
+}
+
+.q-memchart-key[data-series="engine"]::before {
+  height: 8px;
+  border-top: 2px solid var(--q-snow);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--q-snow) 16%, transparent);
+}
+
+.q-memchart-time {
+  color: var(--q-mist);
+}
+
+/* ---- Rows of sections in the main column ---- */
+.q-sys-row {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.q-sys-row > .q-sys-section + .q-sys-section {
+  border-left: 1px solid var(--q-hairline);
+}
+
+/* Tasks and the network log share what is left and scroll inside themselves. */
+.q-sys-row--fill {
+  flex: 1 1 0;
+  min-height: 280px;
+}
+
+.q-sys-row--fill > .q-sys-section {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-bottom: 0;
+}
+
+/* ---- Pressure: the state on the left, its signals on gauges to the right ---- */
+.q-pressure-body {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  gap: var(--q-space-6);
+  align-items: start;
+}
+
+.q-pressure-state {
+  display: grid;
+  gap: 2px;
+}
+
+.q-pressure-state .q-sys-note {
+  margin-top: var(--q-space-2);
+}
+
+.q-pressure-name {
+  font-size: var(--q-text-18);
+  line-height: var(--q-leading-18);
+  font-weight: 600;
+}
+
+/* Colour only for a live state; a last-known one stays Mist. */
+.q-pressure-state:not([data-live]) .q-pressure-name {
+  color: var(--q-mist);
+}
+
+.q-pressure-state[data-live][data-pressure="elevated"] .q-pressure-name {
+  color: var(--q-amber-text);
+}
+
+.q-pressure-state[data-live][data-pressure="critical"] .q-pressure-name {
+  color: var(--q-fall-text);
+}
+
+.q-sys-stale {
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+  font-style: italic;
+}
+
+.q-pressure-effect {
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-gauges {
+  display: grid;
+  gap: var(--q-space-2);
+  padding-top: 2px;
+}
+
+.q-gauge {
+  display: grid;
+  grid-template-columns: 84px 72px minmax(0, 1fr);
+  gap: var(--q-space-3);
+  align-items: center;
+}
+
+.q-gauge-label {
+  color: var(--q-mist);
+}
+
+.q-gauge-value {
+  font-family: var(--q-font-data);
+  text-align: right;
+}
+
+.q-gauge-track {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--q-hairline);
+}
+
+.q-gauge-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 2px;
+  background: var(--q-mist);
+}
+
+.q-gauge[data-over] .q-gauge-fill {
+  background: var(--q-amber);
+}
+
+.q-gauge[data-over] .q-gauge-value {
+  color: var(--q-amber-text);
+}
+
+.q-gauge-tick {
+  position: absolute;
+  top: -4px;
+  width: 1.5px;
+  height: 12px;
+  margin-left: -0.75px;
+  border-radius: 1px;
+  background: var(--q-mist);
+}
+
+.q-gauge-tick--critical {
+  background: var(--q-fall);
+}
+
+/* ---- Process footprint: name and value, the share of memory as a hairline beneath ---- */
+.q-proc {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--q-font-data);
+}
+
+.q-proc-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 3px;
+  column-gap: var(--q-space-3);
+}
+
+.q-proc-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-proc-row:not([data-own]) .q-proc-name {
+  color: var(--q-mist);
+}
+
+.q-proc-value {
+  text-align: right;
+}
+
+.q-proc-meter {
+  grid-column: 1 / -1;
+  height: 2px;
+}
+
+.q-proc-divider {
+  margin: var(--q-space-3) 0 var(--q-space-2);
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-meter {
+  display: block;
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--q-hairline);
+}
+
+.q-meter-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 2px;
+  background: var(--q-mist);
+}
+
+.q-proc-row[data-own] .q-meter-fill {
+  background: var(--q-snow);
+}
+
+/* ---- Tables: tasks and the network log ---- */
+.q-tasks,
+.q-egress {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-family: var(--q-font-data);
+}
+
+/* ---- Tasks ---- */
+.q-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.q-pager-button {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+}
+
+.q-tasks td {
+  padding: 5px 0;
+  border-top: 1px solid var(--q-hairline);
+  vertical-align: top;
+}
+
+.q-tasks tr:first-child td {
+  border-top: 0;
+}
+
+.q-task-main {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.q-task-title {
+  display: block;
+  font-family: var(--q-font-ui);
+  font-weight: 500;
+}
+
+.q-task-note {
+  display: block;
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-task-state {
+  width: 112px;
+  padding-left: var(--q-space-3) !important;
+  color: var(--q-mist);
+}
+
+.q-task-state .q-meter {
+  margin-top: 4px;
+}
+
+.q-task-state .q-meter-fill {
+  background: var(--q-snow);
+}
+
+.q-task[data-attention] .q-task-state-label {
+  color: var(--q-amber-text);
+}
+
+.q-task-when {
+  width: 92px;
+  color: var(--q-mist);
+  white-space: nowrap;
+}
+
+.q-task-actions {
+  width: 128px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.q-task-action {
+  height: 22px;
+  margin-top: -2px;
+  padding: 0 var(--q-space-2);
+  font-family: var(--q-font-ui);
+  font-size: var(--q-text-12);
+}
+
+/* ---- Network ---- */
+.q-mode {
+  display: grid;
+  gap: 2px;
+  margin-bottom: var(--q-space-3);
+}
+
+.q-mode-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--q-space-2);
+  font-size: var(--q-text-15);
+  line-height: var(--q-leading-15);
+  font-weight: 600;
+}
+
+.q-mode-dot {
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--q-mist);
+  border-radius: 50%;
+}
+
+.q-mode[data-mode="sync"] .q-mode-dot,
+.q-mode[data-mode="hybrid"] .q-mode-dot {
+  border-color: var(--q-rise);
+  background: var(--q-rise);
+}
+
+.q-mode-note {
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-egress td {
+  height: 22px;
+  padding: 0 var(--q-space-2) 0 0;
+  white-space: nowrap;
+}
+
+.q-egress-when {
+  width: 88px;
+  color: var(--q-mist);
+}
+
+.q-egress-host,
+.q-egress-req {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.q-egress-req {
+  width: 30%;
+  color: var(--q-mist);
+}
+
+.q-egress-outcome {
+  width: 96px;
+  padding-right: 0 !important;
+  text-align: right;
+}
+
+.q-egress tr[data-refused] .q-egress-outcome {
+  color: var(--q-mist);
+}
+
+/* ---- Side column ---- */
+.q-mac-chip {
+  margin: 0;
+  font-size: var(--q-text-15);
+  line-height: var(--q-leading-15);
+  font-weight: 600;
+}
+
+.q-mac-memory {
+  margin: 0 0 var(--q-space-3);
+  color: var(--q-mist);
+}
+
+.q-facts {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.q-fact {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: var(--q-space-3);
+}
+
+.q-fact dt {
+  color: var(--q-mist);
+}
+
+.q-fact dd {
+  display: grid;
+  margin: 0;
+  font-family: var(--q-font-data);
+}
+
+.q-fact-detail {
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-later {
+  margin: 0 0 var(--q-space-1);
+  color: var(--q-mist);
+}
+
+@media (width < 1100px) {
+  .q-sys {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .q-sys-main,
+  .q-sys-side {
+    overflow: visible;
+  }
+
+  .q-sys-side {
+    border-top: 1px solid var(--q-hairline);
+    border-left: 0;
+  }
+
+  .q-sys-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .q-sys-row--fill > .q-sys-section {
+    overflow: visible;
+  }
+
+  .q-pressure-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--q-space-3);
+  }
+
+  .q-sys-row > .q-sys-section + .q-sys-section {
+    border-left: 0;
+  }
+}

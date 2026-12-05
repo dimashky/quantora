@@ -1,0 +1,48 @@
+# Data model and integrity
+
+Source: design §5.
+
+## Storage
+**DuckDB `market.duckdb`** has one writer lane and a `cursor()` per worker thread. Tables: `instruments`, `bars`, `corporate_actions`, `coverage`, `data_issues`, `symbol_universe`.
+
+**SQLite `app.sqlite`** (WAL): `schema_version`, `settings`, `watchlists`, `watchlist_items`, `tasks`, `audit_log` (pruned after 180 days; configurable).
+
+## Bars
+- Logical key: `(instrument_id, timeframe, source, ts)`. Different sources never overwrite each other, and every read names one source (default: the dataset's `primary_source` in `coverage`).
+- `ts` is the bar open time in UTC. Daily equity bars are keyed to the session date at 00:00 America/New_York, and daily crypto bars to 00:00 UTC.
+- Bars are stored **raw (unadjusted)**. Split adjustment is applied on read: prices are divided by the cumulative ratio and volume is multiplied by it.
+- No PK index. A write goes page, then staging, then in-batch dedupe, then anti-join insert plus update of changed rows, in one transaction, ordered by `(instrument_id, timeframe, ts)`.
+
+## Integrity rules
+- **No unfinished bars:** stored only when `open_ts + duration <= now - provider_delay`.
+- **Revisions:** each sync re-fetches an overlap window (last 3 intraday bars, last 5 daily sessions). Changes are updated and logged as `revised` issues.
+- **Validation (flag, never fix):** OHLC consistency, missing, zero or negative volume, duplicate timestamps, calendar gaps, and outliers (more than 10 times the median absolute 1-bar return over 100 bars).
+- **Calendars:** `exchange_calendars` XNYS built with `start="2000-01-01"`, lazily in the background. Pre-market is 04:00-09:30 and post-market 16:00-20:00 America/New_York (post starts at the early close on early-close days). Holidays are not gaps, and crypto trades 24/7.
+
+## Equity timeframes and sessions
+- Fetched natively from Alpaca: 1m, 5m, 15m, 30m, 1D, 1W, 1M. Bars of 30m and below carry a `session` tag.
+- 1h and 4h equity bars are **derived locally from 30m bars**, regular hours only, anchored at 09:30. The result is its own dataset (`source=derived:alpaca-30m`, `derived_from` set, evidence kind `calculated`).
+- Extended hours are shown at 30m and below; the RTH toggle is disabled above that.
+- Alpaca 1D bars include extended-hours volume (verified live in M4); see [Live provider verification](#live-provider-verification).
+- Crypto: every timeframe is fetched natively with `session=na`.
+
+## Units
+Crypto volume is in the base asset and turnover in the quote asset. Equity volume is in shares, and no turnover is stored (`turnover_kind=none`).
+
+## Instruments
+Delisted or renamed symbols are marked via `status` and never deleted.
+
+## Import and export
+Import is a streamed read, then preview, mapping, validation on a staging table and an explicit commit. Data is tagged `source=import:<filename>`, and files over 2 GB need extra confirmation. Export writes CSV or Parquet with a provenance sidecar `.json`.
+
+## Live provider verification
+Binance is verified by `uv run pytest -m live` (no key needed). The Alpaca checks need your own key, which the agent never handles: run `cd engine && uv run python -m tests.live.alpaca_live_check` in your own terminal. It asks for the key (hidden), uses a temporary data folder and writes `engine/tests/live/alpaca_live_results.json` (no key in it). Then `uv run pytest -m live` asserts on that file.
+
+| Check | Result |
+|---|---|
+| Binance BTCUSDT 1D: the last 10 daily bars sync and none is unfinished (2026-12-02) | Passed. The bar for the current UTC day is not stored. |
+| Alpaca SIP daily volume, AAPL 2024-07-01, within 1% of the consolidated 60,402,900 shares (Yahoo Finance history) | **Passed** (user run, paper key, 2026-12-02). Alpaca 60,402,929 vs 60,402,900 (error 0.0%), so `volume_scope` stays `consolidated`. |
+| Alpaca 4:1 AAPL split of 2020-08-31 returned by the corporate-actions endpoint, with the actual response shape | **Passed.** Ratio 4.0 on 2020-08-31. Shape: `{corporate_actions: {forward_splits: [{cusip, due_bill_redemption_date, ex_date, id, new_rate: int, old_rate: int, payable_date, process_date, record_date, symbol}]}, next_page_token}`, which matches the adapter. |
+| Alpaca 1Day volume vs the sum of 1Min volume (regular session, and all sessions) for 2024-07-01: do daily bars include extended hours? | **Yes, daily bars include extended hours.** 1Day volume 60,402,929 vs 60,369,010 for all 1Min sessions (gap 0.06%) and 52,098,435 for regular only (gap 13.7%). |
+
+Consequence: equity daily volume includes pre- and post-market trading, while locally derived 1h/4h bars are regular-session only. Summing derived bars therefore does not reproduce the daily bar's volume. The raw results are in `engine/tests/live/alpaca_live_results.json`.

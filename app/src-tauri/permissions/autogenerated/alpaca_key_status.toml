@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-alpaca-key-status"
+description = "Enables the alpaca_key_status command without any pre-configured scope."
+commands.allow = ["alpaca_key_status"]
+
+[[permission]]
+identifier = "deny-alpaca-key-status"
+description = "Denies the alpaca_key_status command without any pre-configured scope."
+commands.deny = ["alpaca_key_status"]

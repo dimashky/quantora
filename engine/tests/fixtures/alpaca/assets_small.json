@@ -1,0 +1,54 @@
+[
+ {
+  "id": "b0b6dd9d-8b9b-48a9-ba46-b9d54906e415",
+  "class": "us_equity",
+  "exchange": "NASDAQ",
+  "symbol": "AAPL",
+  "name": "Apple Inc. Common Stock",
+  "status": "active",
+  "tradable": true,
+  "marginable": true,
+  "shortable": true,
+  "easy_to_borrow": true,
+  "fractionable": true
+ },
+ {
+  "id": "4ce9353c-66d1-46c2-898f-fce867ab0247",
+  "class": "us_equity",
+  "exchange": "NYSE",
+  "symbol": "BRK.B",
+  "name": "Berkshire Hathaway Inc. Class B",
+  "status": "active",
+  "tradable": true,
+  "marginable": true,
+  "shortable": true,
+  "easy_to_borrow": true,
+  "fractionable": true
+ },
+ {
+  "id": "f1a1b6a0-0d30-4a1a-8d6f-6a4d2f5a6b11",
+  "class": "us_equity",
+  "exchange": "ARCA",
+  "symbol": "SPY",
+  "name": "SPDR S&P 500 ETF Trust",
+  "status": "active",
+  "tradable": true,
+  "marginable": true,
+  "shortable": true,
+  "easy_to_borrow": true,
+  "fractionable": true
+ },
+ {
+  "id": "0c2d0f9e-1d8e-4a52-bb66-2f1c1d1e6a77",
+  "class": "us_equity",
+  "exchange": "OTC",
+  "symbol": "OLDCO",
+  "name": "Old Co",
+  "status": "inactive",
+  "tradable": false,
+  "marginable": false,
+  "shortable": false,
+  "easy_to_borrow": false,
+  "fractionable": false
+ }
+]

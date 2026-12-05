@@ -1,0 +1,79 @@
+/* The shared symbol search (SymbolPicker): Watchlists' Add a symbol and Onboarding. */
+.q-sym {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-3);
+}
+
+.q-sym-query {
+  width: 100%;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 var(--q-space-2);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-s);
+  background: var(--q-night);
+  color: var(--q-snow);
+  font: inherit;
+}
+
+.q-sym-query::placeholder {
+  color: var(--q-mist);
+}
+
+.q-sym-prompt {
+  margin: 0;
+  color: var(--q-mist);
+}
+
+.q-sym-results {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--q-hairline);
+  border-bottom: 1px solid var(--q-hairline);
+}
+
+.q-sym-hits {
+  position: relative;
+}
+
+.q-sym-hit {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--q-space-3);
+  box-sizing: border-box;
+  padding: 0 var(--q-space-2);
+  font-family: var(--q-font-data);
+  cursor: default;
+}
+
+.q-sym-hit[aria-selected="true"] {
+  background: var(--q-hover);
+}
+
+.q-sym-hit[aria-disabled="true"] {
+  opacity: 0.6;
+}
+
+.q-sym-hit-symbol {
+  color: var(--q-snow);
+  font-weight: 600;
+}
+
+.q-sym-hit-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--q-mist);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-sym-hit-meta {
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+}

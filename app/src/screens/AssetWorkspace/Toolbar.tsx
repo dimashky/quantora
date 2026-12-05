@@ -1,0 +1,216 @@
+/**
+ * The workspace toolbar: which instrument, which timeframe, regular or extended hours,
+ * the ⌘K hint, and the Evidence drawer's toggle.
+ *
+ * The hours toggle is disabled where it cannot change the bars, and says why: in the
+ * engine's own words when the engine refused extended hours (`bars.rth_only`).
+ */
+
+import { useEffect, useId, useRef } from "react";
+
+import {
+  Button,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuLabel,
+  MenuTrigger,
+  Toggle,
+  Tooltip,
+} from "../../design/primitives";
+import type { Timeframe } from "../../engine/bars";
+import { usePalette } from "../../palette/store";
+import { Chevron } from "../../shared/icons";
+import { RadioMenu } from "../../shared/RadioMenu";
+import type { Instrument, Sessions } from "./data";
+import { instrumentName, plural } from "./format";
+import { EvidenceGlyph } from "./icons";
+
+export interface ToolbarProps {
+  instruments: readonly Instrument[];
+  instrument: Instrument | undefined;
+  onInstrument: (id: number) => void;
+  timeframes: readonly Timeframe[];
+  tf: Timeframe;
+  onTimeframe: (tf: Timeframe) => void;
+  sessions: Sessions;
+  onSessions: (s: Sessions) => void;
+  /** Why the hours toggle is off, or null when it is available. */
+  sessionsLockedReason: string | null;
+  drawerOpen: boolean;
+  onDrawer: (open: boolean) => void;
+  drawerId: string;
+  issueCount: number | undefined;
+}
+
+export function Toolbar(props: ToolbarProps) {
+  const {
+    instruments,
+    instrument,
+    timeframes,
+    tf,
+    sessions,
+    sessionsLockedReason,
+    drawerOpen,
+    issueCount,
+  } = props;
+  const reasonId = useId();
+  const locked = sessionsLockedReason !== null;
+  // When the engine locks the toggle while it has focus (the user just asked for extended
+  // hours), the disabled button drops focus; its wrapper, the locked stand-in, takes it.
+  const hoursRef = useRef<HTMLSpanElement>(null);
+  const hoursFocused = useRef(false);
+  useEffect(() => {
+    const wrap = hoursRef.current;
+    if (!locked || !wrap || !hoursFocused.current) return;
+    const active = document.activeElement;
+    if (active === document.body || (active !== wrap && wrap.contains(active)))
+      wrap.focus();
+  }, [locked]);
+
+  return (
+    <div className="q-asset-toolbar" role="toolbar" aria-label="Chart">
+      <Menu>
+        <MenuTrigger asChild>
+          <button
+            type="button"
+            className="q-instrument-trigger"
+            aria-label={`Instrument: ${instrument?.symbol ?? "none"}`}
+          >
+            <span className="q-instrument-symbol">
+              {instrument?.symbol ?? "No instrument"}
+            </span>
+            {instrument && (
+              <span className="q-instrument-name">
+                {instrumentName(instrument)}
+              </span>
+            )}
+            <Chevron />
+          </button>
+        </MenuTrigger>
+        <MenuContent className="q-instrument-menu">
+          <MenuLabel>Instruments</MenuLabel>
+          {instruments.map((i) => (
+            <MenuItem
+              key={i.id}
+              onSelect={() => {
+                props.onInstrument(i.id);
+              }}
+              data-current={i.id === instrument?.id ? "" : undefined}
+            >
+              <span className="q-instrument-item-symbol">{i.symbol}</span>
+              <span className="q-instrument-item-name">
+                {instrumentName(i)}
+              </span>
+            </MenuItem>
+          ))}
+        </MenuContent>
+      </Menu>
+
+      <span className="q-toolbar-rule" aria-hidden="true" />
+
+      <RadioMenu
+        label="Timeframe"
+        value={tf}
+        options={timeframes.map((t) => ({ value: t, label: t }))}
+        onChange={(t) => {
+          props.onTimeframe(t);
+        }}
+        trigger={
+          <Button
+            variant="quiet"
+            className="q-toolbar-menu"
+            aria-label={`Timeframe: ${tf}`}
+          >
+            {tf}
+            <Chevron />
+          </Button>
+        }
+        emptyLabel="No datasets yet"
+      />
+
+      <Tooltip
+        content={sessionsLockedReason ?? "Show pre- and post-market bars"}
+        describedBy={locked ? reasonId : undefined}
+      >
+        {/* A disabled button gets no pointer events or focus; while locked the wrapper
+            carries the tooltip and stands in for it (named, unavailable, described by the
+            reason, once: the tooltip repeats it on screen only), and the disabled button
+            inside is hidden from assistive tech. */}
+        <span
+          ref={hoursRef}
+          className="q-toggle-wrap"
+          tabIndex={locked ? 0 : -1}
+          onFocus={() => {
+            hoursFocused.current = true;
+          }}
+          onBlur={(event) => {
+            // Focus moved somewhere else (not lost to the page when the button disabled).
+            const next = event.relatedTarget;
+            if (next !== null && !event.currentTarget.contains(next))
+              hoursFocused.current = false;
+          }}
+          {...(locked && {
+            role: "button",
+            "aria-label": "Extended hours",
+            "aria-disabled": true,
+            "aria-pressed": false,
+          })}
+        >
+          <Toggle
+            pressed={!locked && sessions === "all"}
+            disabled={locked}
+            onPressedChange={(on) => {
+              props.onSessions(on ? "all" : "regular");
+            }}
+            aria-hidden={locked || undefined}
+            className="q-hours-toggle"
+          >
+            Extended hours
+          </Toggle>
+        </span>
+      </Tooltip>
+      {locked && (
+        <span id={reasonId} className="q-visually-hidden">
+          {sessionsLockedReason}
+        </span>
+      )}
+
+      <span className="q-toolbar-fill" />
+
+      <button
+        type="button"
+        className="q-command-hint"
+        aria-keyshortcuts="Meta+K"
+        onClick={() => {
+          usePalette.getState().show();
+        }}
+      >
+        Open anything
+        <kbd>⌘K</kbd>
+      </button>
+
+      <Button
+        variant="quiet"
+        className="q-evidence-toggle"
+        aria-expanded={drawerOpen}
+        aria-controls={props.drawerId}
+        data-open={drawerOpen ? "" : undefined}
+        onClick={() => {
+          props.onDrawer(!drawerOpen);
+        }}
+      >
+        <EvidenceGlyph />
+        Evidence
+        {issueCount !== undefined && issueCount > 0 && (
+          <span
+            className="q-evidence-count"
+            aria-label={plural(issueCount, "issue")}
+          >
+            {issueCount}
+          </span>
+        )}
+      </Button>
+    </div>
+  );
+}

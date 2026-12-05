@@ -1,0 +1,57 @@
+/*
+ * Shared empty, error and offline-blocked states. Left-aligned on the 8 px grid; an
+ * error carries a 2 px amber rule (attention), an empty state stays quiet.
+ */
+
+.q-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--q-space-3);
+  max-width: 60ch;
+}
+
+.q-state--failure {
+  padding-left: var(--q-space-4);
+  border-left: 2px solid var(--q-amber);
+}
+
+.q-state-title,
+.q-state-message {
+  margin: 0;
+  font-size: var(--q-text-15);
+  line-height: var(--q-leading-15);
+  font-weight: 500;
+}
+
+.q-state-body,
+.q-state-hint {
+  margin: 0;
+  color: var(--q-mist);
+}
+
+.q-state-hint {
+  margin-top: var(--q-space-2);
+}
+
+.q-state-actions {
+  display: flex;
+  gap: var(--q-space-2);
+  margin-top: var(--q-space-1);
+}
+
+.q-state-followup {
+  padding-top: var(--q-space-3);
+  border-top: 1px solid var(--q-hairline);
+}
+
+.q-confirm-error {
+  margin-top: var(--q-space-2);
+}
+
+.q-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--q-space-2);
+  margin-top: var(--q-space-5);
+}

@@ -1,0 +1,103 @@
+/*
+ * The Alpaca key form: two plain fields, the key type and the actions, left-aligned on
+ * the 8 px grid. The status line says only whether a key is saved, never the key.
+ */
+
+.q-key-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-3);
+  max-width: 420px;
+  border-radius: var(--q-radius-s);
+}
+
+.q-key-form:focus-visible {
+  outline-offset: 4px;
+}
+
+.q-key-status {
+  margin: 0;
+  color: var(--q-snow);
+}
+
+.q-key-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.q-key-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-1);
+}
+
+.q-key-label {
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-key-form .q-input {
+  width: 100%;
+  height: var(--q-control-height);
+  padding: 0 var(--q-space-2);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-s);
+  background: var(--q-night);
+  color: var(--q-snow);
+  font: inherit;
+}
+
+.q-key-type {
+  display: flex;
+  gap: var(--q-space-4);
+}
+
+.q-key-radio {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--q-space-2);
+}
+
+.q-key-radio input {
+  margin: 0;
+  accent-color: var(--q-snow);
+}
+
+.q-key-actions {
+  display: flex;
+  gap: var(--q-space-2);
+}
+
+.q-key-fields:disabled .q-input,
+.q-key-fields:disabled .q-key-radio {
+  opacity: 0.55;
+}
+
+.q-key-note,
+.q-key-error {
+  margin: 0;
+}
+
+.q-key-note {
+  color: var(--q-mist);
+}
+
+.q-key-error {
+  padding-left: var(--q-space-3);
+  border-left: 2px solid var(--q-amber);
+}
+
+.q-key-form .q-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -1,0 +1,28 @@
+# Security and process lifecycle
+
+Source: design §2.
+
+## Process
+- **Single instance** via `tauri-plugin-single-instance`, so only one engine holds the DuckDB file lock.
+- **Start.** Rust starts `engine/.venv/bin/python -m quantora_engine` directly, in a new process group. uv is never run at runtime, so launching cannot resolve or download anything.
+- **Handshake.** The first stdin line is `{"type":"init","token":<256-bit>,"secrets":{...}}`. The engine binds `127.0.0.1:0` and prints `READY port=N`. Rust waits up to 20 s, then hands `{port, token}` to the UI. Logs go to files, never stdout.
+- **Shutdown.** Rust sends `shutdown` over stdin. The engine cancels tasks, runs a DuckDB `CHECKPOINT`, closes SQLite and exits. After 5 s Rust sends SIGTERM to the group, and after 2 s more SIGKILL. The engine also exits on stdin EOF.
+- **Crash.** Restart with backoff (1, 2, 4, 8 s; at most 5 tries). Running tasks become `interrupted`.
+- **Migrations.** Both databases have `schema_version` and ordered migrations. The file is copied to `*.pre-vN.bak` first, and the engine refuses to start if a migration fails.
+
+## Auth and hardening
+- HTTP uses `Authorization: Bearer`. The WebSocket token goes in `Sec-WebSocket-Protocol`, never in a URL.
+- Requests whose `Host` is not `127.0.0.1:N` are rejected (blocks DNS rebinding).
+- CORS allows only `tauri://localhost` and the Vite dev origin. Access logs are off.
+- CSP: `default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* ws://127.0.0.1:*; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'`. Inline styles are needed for Radix's scroll lock. Fonts are bundled, with no CDN.
+
+## Secrets
+- Held only in the macOS Keychain through the `keyring` crate with the `apple-native` feature. Without it, keyring v3 silently falls back to an in-memory mock.
+- Alpaca credentials are a key ID plus a secret key, and a key type (paper or live) that picks the trading-API host.
+- On save, Rust writes the Keychain, then sends `secret.update` over stdin. The engine keeps the value in memory only.
+- Logs redact known key patterns, and a test checks it. The audit log records that a key was added or removed, never its value.
+
+## Network
+- Modes: `offline` (default; the gateway refuses everything), `sync` (provider hosts only) and `hybrid` (same as `sync` in Phase 1). Switching to offline cancels in-flight requests.
+- Egress allowlist: `data.alpaca.markets`, `paper-api.alpaca.markets`, `api.alpaca.markets`, `data-api.binance.vision`, `api.binance.com`.
+- No telemetry and no update checks. See [ADR 005](adr/005-network-modes-and-egress.md).

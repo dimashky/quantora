@@ -1,0 +1,29 @@
+.superpowers/
+.DS_Store
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+
+# Rust
+target/
+
+# Local data
+*.duckdb
+*.sqlite
+
+# Tauri generated schemas
+app/src-tauri/gen/
+
+# Dev data folders (ruling R1): never the real data folder
+.dev-data/
+.dev-data-tauri/
+.dev-data-onboarding/

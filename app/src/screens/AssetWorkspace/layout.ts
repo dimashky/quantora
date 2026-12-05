@@ -1,0 +1,131 @@
+/**
+ * The Asset workspace's layout, remembered per instrument: whether the Evidence drawer is
+ * open, how wide it is, and how much of the chart the volume pane takes.
+ *
+ * Persisted to `localStorage` under `quantora.layout.v1`, keyed by instrument id. Only these
+ * layout numbers and booleans are stored: nothing else goes into localStorage. Whatever is
+ * read back is validated and clamped, so a hand-edited value cannot break the layout.
+ */
+
+import { useCallback, useMemo } from "react";
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+
+export const LAYOUT_KEY = "quantora.layout.v1";
+
+export const DRAWER_MIN = 280;
+export const DRAWER_MAX = 520;
+export const DRAWER_STEP = 16;
+export const VOLUME_MIN = 0.12;
+export const VOLUME_MAX = 0.4;
+export const VOLUME_STEP = 0.02;
+
+export interface Layout {
+  drawerOpen: boolean;
+  drawerWidth: number;
+  volumeRatio: number;
+}
+
+export const LAYOUT_DEFAULTS: Readonly<Layout> = {
+  drawerOpen: true,
+  drawerWidth: 360,
+  volumeRatio: 0.22,
+};
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+export function clampDrawerWidth(width: number): number {
+  return clamp(Math.round(width), DRAWER_MIN, DRAWER_MAX);
+}
+
+/** Clamped, and rounded so repeated 0.02 steps do not drift. */
+export function clampVolumeRatio(ratio: number): number {
+  return clamp(Math.round(ratio * 1000) / 1000, VOLUME_MIN, VOLUME_MAX);
+}
+
+/** A layout from anything: valid fields are kept (clamped), the rest take the defaults. */
+function sanitize(raw: unknown): Layout {
+  const r = typeof raw === "object" && raw !== null ? raw : {};
+  const v = r as Record<string, unknown>;
+  return {
+    drawerOpen:
+      typeof v.drawerOpen === "boolean"
+        ? v.drawerOpen
+        : LAYOUT_DEFAULTS.drawerOpen,
+    drawerWidth:
+      typeof v.drawerWidth === "number" && Number.isFinite(v.drawerWidth)
+        ? clampDrawerWidth(v.drawerWidth)
+        : LAYOUT_DEFAULTS.drawerWidth,
+    volumeRatio:
+      typeof v.volumeRatio === "number" && Number.isFinite(v.volumeRatio)
+        ? clampVolumeRatio(v.volumeRatio)
+        : LAYOUT_DEFAULTS.volumeRatio,
+  };
+}
+
+interface LayoutState {
+  byInstrument: Record<number, Layout>;
+  update: (instrumentId: number, patch: Partial<Layout>) => void;
+}
+
+export const useLayoutStore = create<LayoutState>()(
+  persist(
+    (set) => ({
+      byInstrument: {},
+      update: (instrumentId, patch) => {
+        set((s) => ({
+          byInstrument: {
+            ...s.byInstrument,
+            [instrumentId]: sanitize({
+              ...(s.byInstrument[instrumentId] ?? LAYOUT_DEFAULTS),
+              ...patch,
+            }),
+          },
+        }));
+      },
+    }),
+    {
+      name: LAYOUT_KEY,
+      version: 1,
+      partialize: (s) => ({ byInstrument: s.byInstrument }),
+      merge: (persisted, current) => {
+        const stored =
+          typeof persisted === "object" && persisted !== null
+            ? (persisted as { byInstrument?: unknown }).byInstrument
+            : undefined;
+        const byInstrument: Record<number, Layout> = {};
+        if (typeof stored === "object" && stored !== null) {
+          for (const [id, layout] of Object.entries(stored)) {
+            if (/^\d+$/.test(id) && typeof layout === "object" && layout)
+              byInstrument[Number(id)] = sanitize(layout);
+          }
+        }
+        return { ...current, byInstrument };
+      },
+    },
+  ),
+);
+
+export interface AssetLayout extends Layout {
+  /** Change some of this instrument's layout (clamped). A no-op without an instrument. */
+  set: (patch: Partial<Layout>) => void;
+}
+
+export function useAssetLayout(instrumentId: number | undefined): AssetLayout {
+  const stored = useLayoutStore((s) =>
+    instrumentId === undefined ? undefined : s.byInstrument[instrumentId],
+  );
+  const update = useLayoutStore((s) => s.update);
+  const set = useCallback(
+    (patch: Partial<Layout>) => {
+      if (instrumentId !== undefined) update(instrumentId, patch);
+    },
+    [instrumentId, update],
+  );
+  return useMemo(
+    () => ({ ...(stored ?? LAYOUT_DEFAULTS), set }),
+    [stored, set],
+  );
+}

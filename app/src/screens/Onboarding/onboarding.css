@@ -1,0 +1,123 @@
+/*
+ * Onboarding: one left-aligned column on the 8 px grid, no cards. Coloured text uses the
+ * text-safe tokens; the focus ring is the global amber one.
+ */
+
+.q-onboarding {
+  height: 100%;
+  overflow-y: auto;
+}
+
+.q-ob-column {
+  max-width: 560px;
+  padding: var(--q-space-3) var(--q-space-4) var(--q-space-6, 48px);
+}
+
+.q-ob-progress {
+  margin: 0 0 var(--q-space-1);
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-ob-title {
+  margin: 0 0 var(--q-space-3);
+  color: var(--q-snow);
+  font-size: var(--q-text-24);
+  line-height: var(--q-leading-24);
+  font-weight: 600;
+  border-radius: var(--q-radius-s);
+}
+
+.q-ob-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-3);
+  padding-bottom: var(--q-space-3);
+  border-bottom: 1px solid var(--q-hairline);
+}
+
+.q-ob-lead,
+.q-ob-text,
+.q-ob-note {
+  margin: 0;
+  color: var(--q-mist);
+}
+
+.q-ob-lead {
+  color: var(--q-snow);
+  font-size: var(--q-text-15);
+  line-height: var(--q-leading-15);
+}
+
+.q-ob-note {
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+  min-height: var(--q-leading-12);
+}
+
+.q-ob-modes {
+  margin: 0;
+}
+
+.q-ob-mode-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--q-space-2);
+  padding: var(--q-space-1) 0;
+  border-top: 1px solid var(--q-hairline);
+}
+
+.q-ob-mode-row dt {
+  color: var(--q-snow);
+  font-weight: 600;
+}
+
+.q-ob-mode-row dd {
+  margin: 0;
+  color: var(--q-mist);
+}
+
+.q-ob-choices {
+  display: flex;
+  flex-direction: column;
+}
+
+.q-ob-choice {
+  display: grid;
+  grid-template-columns: 24px 96px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--q-space-1);
+  padding: var(--q-space-1) 0;
+  border-top: 1px solid var(--q-hairline);
+  cursor: pointer;
+}
+
+.q-ob-choice input {
+  accent-color: var(--q-amber);
+  margin: 0;
+}
+
+.q-ob-choice-label {
+  color: var(--q-snow);
+  font-weight: 600;
+}
+
+.q-ob-choice-note {
+  color: var(--q-mist);
+}
+
+.q-ob-control {
+  display: flex;
+  gap: var(--q-space-2);
+}
+
+.q-ob-picker {
+  max-width: 420px;
+}
+
+.q-ob-nav {
+  display: flex;
+  justify-content: space-between;
+  padding-top: var(--q-space-3);
+}

@@ -1,0 +1,17 @@
+{
+ "corporate_actions": {
+  "forward_splits": [
+   {
+    "symbol": "NVDA",
+    "cusip": "67066G104",
+    "new_rate": 10,
+    "old_rate": 1,
+    "process_date": "2024-06-10",
+    "ex_date": "2024-06-10",
+    "record_date": "2024-06-06",
+    "payable_date": "2024-06-07"
+   }
+  ]
+ },
+ "next_page_token": "Q0F8MQ=="
+}

@@ -1,0 +1,72 @@
+{
+  "all_passed": true,
+  "checks": {
+    "daily_ext_hours": {
+      "daily_volume": 60402929.0,
+      "day": "2024-07-01",
+      "minute_volume_all": 60369010.0,
+      "minute_volume_by_session": {
+        "post": 7747841.0,
+        "pre": 522734.0,
+        "regular": 52098435.0
+      },
+      "minute_volume_regular": 52098435.0,
+      "passed": true,
+      "relative_gap_to_all": 0.000562,
+      "relative_gap_to_regular": 0.137485,
+      "verdict": "includes_extended_hours"
+    },
+    "sip_volume": {
+      "alpaca_volume": 60402929.0,
+      "consolidated_volume": 60402900,
+      "day": "2024-07-01",
+      "passed": true,
+      "relative_error": 0.0,
+      "volume_scope": "consolidated"
+    },
+    "splits": {
+      "actions": [
+        {
+          "ex_date": "2020-08-31",
+          "ratio": 4.0
+        }
+      ],
+      "passed": true,
+      "response_sample": [
+        {
+          "cusip": "037833100",
+          "due_bill_redemption_date": "2020-09-01",
+          "ex_date": "2020-08-31",
+          "id": "d209b6c2-9231-474c-a80e-1a79dacadbb2",
+          "new_rate": 4,
+          "old_rate": 1,
+          "payable_date": "2020-08-28",
+          "process_date": "2020-08-31",
+          "record_date": "2020-08-24",
+          "symbol": "AAPL"
+        }
+      ],
+      "response_shape": {
+        "corporate_actions": {
+          "forward_splits": [
+            {
+              "cusip": "str",
+              "due_bill_redemption_date": "str",
+              "ex_date": "str",
+              "id": "str",
+              "new_rate": "int",
+              "old_rate": "int",
+              "payable_date": "str",
+              "process_date": "str",
+              "record_date": "str",
+              "symbol": "str"
+            }
+          ]
+        },
+        "next_page_token": "NoneType"
+      }
+    }
+  },
+  "generated_at": "2026-12-02T18:48:37+00:00",
+  "key_type": "paper"
+}

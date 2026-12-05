@@ -1,0 +1,24 @@
+# Known limitations
+
+- **Keychain prompts in dev builds.** Build the debug app with `make app-debug`: it signs with a valid "Apple Development" certificate (free, from Xcode > Settings > Accounts; the Apple WWDR G3 intermediate must be in the Keychain) so one "Always Allow" lasts across rebuilds, because macOS ties it to the team ID. Without such a certificate the build is ad-hoc signed and the Keychain asks again after each rebuild; a self-signed certificate does not help, as it has no team ID. `make dev` (`tauri dev`) is not signed and still asks. Phase 1 has no release signing, notarization or packaging.
+- **Offline mode is app-level.** It controls the app's own traffic through the EgressGateway. It is not an OS firewall. The release check uses `nettop` and `lsof` to confirm no non-loopback connections.
+- **Dividend adjustment is deferred.** Only split adjustment is applied on read.
+- **Survivorship bias.** Delisted and renamed symbols are marked, not deleted, but provider symbol lists show current listings only.
+- **Binance volume is single-venue.** It is labelled `single_venue` and is not market-wide volume.
+- **Alpaca SIP volume is consolidated** (verified live: within 0.0% of the consolidated figure for AAPL on 2024-07-01).
+- **Equity daily volume includes extended hours.** Alpaca 1D bars include pre- and post-market volume, but locally derived 1h/4h bars are regular-session only, so summing them won't match the daily bar.
+- **Alpaca corporate actions.** The splits endpoint worked on a paper (free) key in the 2026-12-02 live run. If it is unavailable for an account, Phase 1 shows raw prices only and says so (`splits_unavailable` on the dataset).
+- **Alpaca ETFs are tagged `equity`.** Alpaca's asset list doesn't say which symbols are ETFs, so ETFs are stored with asset class `equity`. They are handled exactly like stocks (sessions, splits, derived 1h/4h), so only the label differs.
+- **Equity overnight jumps are not outlier-checked.** For intraday stock and ETF bars the outlier check only uses returns within one New York day; the jump from a day's last bar to the next day's first bar is never checked, so a bad first bar of a day can pass unflagged.
+- **No backfill once a dataset exists.** A sync's start date is used only for a dataset's first sync. After that, syncs continue from the stored end (minus an overlap), so asking for an earlier start doesn't fetch the older history. Import a file for it instead.
+- **Alpaca live tests check the last recorded run.** The live Alpaca tests assert the snapshot of the last user-run verification (`tests/live/alpaca_live_results.json`), not the provider's current data, so drift at Alpaca shows up only when the verification is run again.
+- **Quitting while the engine is starting kills it without grace.** If the app quits (or the engine is restarted) before the engine reports ready, its process group is killed at once. Startup may be running database migrations then; the pre-migration `*.pre-vN.bak` backup is the safety net.
+- **A launch during quit is absorbed.** While the app holds its exit to stop the engine (at most 7 s), opening Quantora again hands over to the quitting instance and exits, so nothing opens. Launch again once it has quit.
+- **Slow crash loops are retried indefinitely.** An engine that stayed up for at least 60 s before it crashed starts a fresh round of restarts (1, 2, 4, 8 s), so an engine that crashes every few minutes keeps being restarted rather than ending in "Restart engine".
+- **The bundle identifier ends in `.app`.** `tauri build` warns that `com.quantora.app` can be confused with the macOS bundle extension. It is kept because the Keychain items use it as their service name and the design fixes it; changing it is a packaging decision for later.
+- **Launch timings start when the shell's code starts.** The "after app start" times in the stderr launch lines leave out the moment between macOS launching the process and the shell's first line of code (not measured).
+- **Unparsable navigation URLs skip the app's navigation check.** The webview layer (`tauri-runtime-wry`) lets through a navigation whose URL it cannot parse, without asking the app's check (upstream `unwrap_or(true)`). WebKit cannot load such a URL either, and no way to exploit it is known (ruling R8).
+- **Very large chart refreshes are partial.** When new data arrives for more than 20,000 bars of the dataset open in the chart, only part of that range is refreshed; the rest keeps its previous bars until the chart is reopened.
+- **Dashboard prices cover watchlisted ETFs only.** "Markets you follow" shows the last close and % change only for ETFs that are in a watchlist; the others show "—".
+- **"Open sync jobs" searches the newest 100 tasks.** After an import, "Open sync jobs" highlights that task in the task list, but it only looks among the 100 most recent tasks.
+- **16 GB and 24 GB tiers are unverified.** See [HARDWARE.md](HARDWARE.md).

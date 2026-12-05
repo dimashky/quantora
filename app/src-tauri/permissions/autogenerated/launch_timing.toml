@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-launch-timing"
+description = "Enables the launch_timing command without any pre-configured scope."
+commands.allow = ["launch_timing"]
+
+[[permission]]
+identifier = "deny-launch-timing"
+description = "Denies the launch_timing command without any pre-configured scope."
+commands.deny = ["launch_timing"]

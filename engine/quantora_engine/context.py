@@ -1,0 +1,456 @@
+"""EngineContext: wires the engine's long-lived parts together; one instance per process."""
+
+import asyncio
+import json
+import logging
+import os
+import threading
+from collections.abc import Callable
+from dataclasses import asdict
+from typing import Any
+
+import psutil
+from pydantic import ValidationError
+
+from quantora_engine.api.events import EventBus
+from quantora_engine.core.errors import InstrumentBusy
+from quantora_engine.core.paths import DataPaths
+from quantora_engine.core.secrets import SecretStore
+from quantora_engine.core.settings import LEGACY_UPDOWN, ProfileName, Settings, SettingsPatch
+from quantora_engine.core.settings import NetworkMode as NetworkModeName
+from quantora_engine.data.calendar import SessionCalendar
+from quantora_engine.data.coverage import CoverageRepo
+from quantora_engine.data.exporter import EXPORT_TASK, export_handler
+from quantora_engine.data.importer import IMPORT_TASK, drop_orphan_staging, import_handler
+from quantora_engine.data.instruments import InstrumentRepo
+from quantora_engine.data.providers.alpaca import AlpacaProvider
+from quantora_engine.data.providers.base import Provider
+from quantora_engine.data.providers.binance import BinanceProvider
+from quantora_engine.data.symbols import SymbolUniverse
+from quantora_engine.data.sync import (
+    REFRESH_TASK,
+    SYNC_TASK,
+    refresh_handler,
+    refresh_watchlists_on_launch,
+    submit_refresh,
+    sync_handler,
+)
+from quantora_engine.hardware.detector import HardwareInfo, detect_hardware, require_apple_silicon
+from quantora_engine.hardware.monitor import (
+    MetricsSample,
+    SystemMonitor,
+    default_sample_fn,
+    metrics_payload,
+)
+from quantora_engine.net.gateway import EGRESS_ALLOWLIST, EgressGateway, NetworkMode
+from quantora_engine.resources.manager import ResourceManager
+from quantora_engine.resources.pressure import PressureMachine
+from quantora_engine.resources.profiles import PROFILES, Profile, suggest_profile
+from quantora_engine.store import duckdb as market_store
+from quantora_engine.store import sqlite as app_store
+from quantora_engine.store.duckdb import MarketDB
+from quantora_engine.store.sqlite import AppDB, AuditEntry
+from quantora_engine.tasks.queue import TASK_RETENTION_DAYS, TaskQueue
+
+log = logging.getLogger(__name__)
+
+# Shutdown budget: the shell sends SIGTERM 5 s after asking the engine to stop. Tasks are
+# told to stop as soon as shutdown is requested (`request_stop`), get this long after the
+# HTTP server has drained to reach a checkpoint, then are cancelled with a short grace.
+# Anything left is marked interrupted again by `recover()` at the next start.
+# DuckDB work running in worker threads is interrupted when tasks are cancelled (a cancel
+# can't stop a thread) and again when the store closes; closing then waits this long.
+QUEUE_STOP_TIMEOUT_S = 1.5
+QUEUE_CANCEL_GRACE_S = 0.5
+DB_CHECKPOINT_TIMEOUT_S = 0.25
+DB_CLOSE_TIMEOUT_S = 0.5
+# How long deleting an instrument waits for its tasks to stop before giving up (409).
+INSTRUMENT_STOP_TIMEOUT_S = 5.0
+
+
+def _load_settings(db: AppDB) -> Settings:
+    """Stored values over defaults. An invalid or unreadable stored value falls back to
+    its default (logged by key only)."""
+    stored: dict[str, Any] = {}
+    for row in db.execute("SELECT key, value FROM settings"):
+        if row["key"] not in Settings.model_fields:
+            continue
+        try:
+            stored[row["key"]] = json.loads(row["value"])
+        except (TypeError, ValueError):
+            log.warning("Ignoring unreadable stored setting %s; using its default.", row["key"])
+    legacy = stored.get("updown")
+    if isinstance(legacy, str) and legacy in LEGACY_UPDOWN:
+        stored["updown"] = LEGACY_UPDOWN[legacy]
+    try:
+        return Settings.model_validate(stored)
+    except ValidationError as exc:
+        bad = {str(err["loc"][0]) for err in exc.errors(include_input=False) if err["loc"]}
+        log.warning("Ignoring invalid stored settings %s; using their defaults.", sorted(bad))
+        return Settings.model_validate({k: v for k, v in stored.items() if k not in bad})
+
+
+class EngineContext:
+    def __init__(
+        self,
+        paths: DataPaths,
+        app_db: AppDB,
+        market_db: MarketDB,
+        secrets: SecretStore,
+        settings_cache: Settings,
+        hardware: HardwareInfo,
+        sample_fn: Callable[[], MetricsSample],
+    ) -> None:
+        self.paths = paths
+        self.app_db = app_db
+        self.market_db = market_db
+        self.secrets = secrets
+        self.settings_cache = settings_cache
+        self.hardware = hardware
+        self._settings_lock = threading.Lock()
+        self._close_lock = threading.Lock()
+        self._closed = False
+        self._profile_lock = asyncio.Lock()  # one profile change at a time, end to end
+        self._loop: asyncio.AbstractEventLoop | None = None
+        # Fetch empty symbol lists on its own (going online, starting online, a new key).
+        # `main` turns it on; off elsewhere, so tests never start network work by surprise.
+        self.auto_symbol_lists = False
+        self._background: set[asyncio.Task[Any]] = set()
+
+        self.instruments = InstrumentRepo(market_db, app_db)
+        self.symbols = SymbolUniverse(market_db)
+        self.coverage = CoverageRepo(market_db)
+
+        self.rm = ResourceManager(self.effective_profile())
+        self.pressure = PressureMachine()
+        self.bus = EventBus()
+        self.gateway = EgressGateway(
+            app_db, lambda: NetworkMode(self.settings_cache.network_mode), EGRESS_ALLOWLIST
+        )
+        # One adapter per provider for the engine's lifetime (they keep rate-limit state).
+        self.providers: dict[str, Provider] = {
+            "binance": BinanceProvider(self.gateway),
+            "alpaca": AlpacaProvider(self.gateway, secrets),
+        }
+        self.queue = TaskQueue(app_db, self.rm, self.bus, {})
+        self.queue.register(IMPORT_TASK, import_handler(self))
+        self.queue.register(EXPORT_TASK, export_handler(self))
+        self.queue.register(SYNC_TASK, sync_handler(self))
+        self.queue.register(REFRESH_TASK, refresh_handler(self))
+        self.monitor = SystemMonitor(sample_fn)
+        self.monitor.subscribe(self._on_sample)
+
+    @classmethod
+    def create(
+        cls,
+        paths: DataPaths,
+        secrets: SecretStore,
+        *,
+        hardware: HardwareInfo | None = None,
+        sample_fn: Callable[[], MetricsSample] | None = None,
+    ) -> "EngineContext":
+        """Open the stores and build the engine. Raises `UnsupportedHardware` on Intel Macs.
+
+        `hardware` and `sample_fn` default to probing this Mac; tests pass fakes.
+        """
+        paths.ensure()
+        if hardware is None:
+            hardware = detect_hardware(data_dir=paths.root)
+        require_apple_silicon(hardware)
+        if sample_fn is None:
+            ppid = os.getppid()  # the Tauri shell that spawned the engine
+            sample_fn = default_sample_fn(app_pid=ppid if ppid > 1 else None, data_dir=paths.root)
+        app_db = AppDB.open(paths.app_db, app_store.DEFAULT_MIGRATIONS)
+        try:
+            market_db = MarketDB.open(paths.market_db, paths.tmp, market_store.DEFAULT_MIGRATIONS)
+        except BaseException:
+            app_db.close()
+            raise
+        return cls(paths, app_db, market_db, secrets, _load_settings(app_db), hardware, sample_fn)
+
+    # -- lifecycle (called from the app lifespan, on the event loop) -------
+
+    async def start(self) -> None:
+        """Apply the profile's DuckDB limits, recover tasks, refresh watchlists if asked to,
+        start the system monitor."""
+        self._loop = asyncio.get_running_loop()
+        await self._apply_duckdb_limits(self.rm.profile)
+        await asyncio.to_thread(drop_orphan_staging, self.market_db)  # unfinished imports
+        await asyncio.to_thread(self._prune_audit, self.settings_cache.audit_retention_days)
+        self.queue.recover()
+        try:  # housekeeping: a failure here must not turn into a crash and a restart loop
+            await asyncio.to_thread(self.queue.prune_finished, TASK_RETENTION_DAYS)
+        except Exception:
+            log.exception("Pruning finished tasks failed; keeping them for now.")
+        try:
+            await refresh_watchlists_on_launch(self)  # never blocks startup if it fails
+        except Exception:
+            log.exception("Starting the launch-time watchlist refresh failed.")
+        self.fill_symbol_lists_soon()
+        psutil.cpu_percent(interval=None)  # the first reading is always 0.0; prime it
+        self.monitor.start(self._loop)
+        SessionCalendar.warm_async()  # fire and forget: a daemon thread, never awaited
+
+    def request_stop(self) -> None:
+        """Tell running tasks to stop now. Safe from any thread (the control channel calls
+        it as soon as shutdown is requested, while the HTTP server drains)."""
+        loop = self._loop
+        if loop is None:
+            return
+        try:
+            loop.call_soon_threadsafe(self.queue.signal_shutdown)
+        except RuntimeError:  # the loop has already closed
+            pass
+
+    async def stop(self) -> None:
+        """Stop the monitor, then the task queue, then end every event stream.
+
+        Tasks still running at the queue's timeout have their DuckDB queries interrupted as
+        they are cancelled; once the queue has stopped, any query still running is
+        interrupted and new ones are refused, so `close()` doesn't wait on worker threads.
+        Every step runs even if an earlier one fails; failures are logged.
+        """
+        try:
+            self.monitor.stop()
+        except Exception:
+            log.exception("Stopping the system monitor failed.")
+        for task in list(self._background):  # a symbol-list check still looking
+            task.cancel()
+        try:
+            await self.queue.shutdown(
+                timeout_s=QUEUE_STOP_TIMEOUT_S,
+                grace_s=QUEUE_CANCEL_GRACE_S,
+                on_cancel=self.market_db.interrupt_running,
+            )
+        except Exception:
+            log.exception("Stopping the task queue failed.")
+        try:
+            self.market_db.interrupt_all()
+        except Exception:
+            log.exception("Interrupting the running DuckDB queries failed.")
+        try:
+            await self.gateway.aclose()  # after the queue: tasks may still be mid-request
+        except Exception:
+            log.exception("Closing the network gateway failed.")
+        try:
+            self.bus.close()
+        except Exception:
+            log.exception("Closing the event bus failed.")
+
+    # -- instruments -------------------------------------------------------
+
+    async def delete_instrument(self, instrument_id: int) -> int:
+        """Delete an instrument and everything stored for it; returns the bars deleted.
+
+        Its unfinished tasks (sync, import, export; running, paused, awaiting confirmation
+        or interrupted) are cancelled first, and the delete waits for them to stop, so none
+        writes its data back afterwards. Raises `instruments.busy` (409) if one doesn't stop
+        within `INSTRUMENT_STOP_TIMEOUT_S`; the cancels stand, so a retry can go ahead.
+        Call on the event loop thread.
+        """
+        task_ids = self.queue.unfinished_with("instrument_id", instrument_id)
+        if task_ids and not await self.queue.stop_tasks(task_ids, INSTRUMENT_STOP_TIMEOUT_S):
+            raise InstrumentBusy(
+                "This instrument's sync or import is still stopping, so it wasn't removed.",
+                hint="Try again in a moment.",
+            )
+        return await asyncio.to_thread(self.instruments.delete, instrument_id)
+
+    # -- profile and pressure ----------------------------------------------
+
+    def effective_profile(self) -> Profile:
+        name = self.settings_cache.profile_override or suggest_profile(self.hardware.memsize_bytes)
+        return PROFILES[name]
+
+    def profile_status(self) -> dict[str, Any]:
+        override = self.settings_cache.profile_override is not None
+        return {"override": override, **asdict(self.rm.profile)}
+
+    async def apply_profile(self, name: ProfileName | None) -> Profile:
+        """The one way to change the profile: persist the override (audited), then apply
+        the effective profile to the resource manager and DuckDB."""
+        # Serialized, so concurrent changes can't leave DuckDB's limits out of step with
+        # the resource manager's profile.
+        async with self._profile_lock:
+            self.update_settings(SettingsPatch(profile_override=name))
+            profile = self.effective_profile()
+            self.rm.set_profile(profile)
+            await self._apply_duckdb_limits(profile)
+        log.info("Resource profile is now %s.", profile.name)
+        return profile
+
+    async def _apply_duckdb_limits(self, profile: Profile) -> None:
+        # Waits (bounded) until no query is in flight, so never on the event loop thread. If
+        # queries keep running, DuckDB keeps its previous limits (logged by apply_limits).
+        await asyncio.to_thread(
+            self.market_db.apply_limits, profile.duckdb_memory_mb, profile.duckdb_threads
+        )
+
+    def pressure_status(self) -> dict[str, Any]:
+        signals = (
+            asdict(self.pressure.signals)
+            if self.monitor.latest is not None
+            else {
+                "swap_delta_60s": None,
+                "compressed_delta_60s": None,
+                "pageout_rate": None,
+                "level": None,
+            }
+        )
+        return {"state": self.pressure.state.value, **signals}
+
+    def _on_sample(self, sample: MetricsSample) -> None:
+        previous = self.pressure.state
+        state = self.pressure.update(sample)
+        if state is not previous:
+            log.info("Memory pressure is now %s.", state.value)
+            self.rm.on_pressure(state)
+            self.bus.publish("system.pressure", self.pressure_status())
+        self.bus.publish(
+            "system.metrics", {**metrics_payload(sample), "resources": self.rm.snapshot()}
+        )
+
+    # -- settings ----------------------------------------------------------
+
+    def update_settings(self, patch: SettingsPatch) -> Settings:
+        """Apply a partial update, persist it and return the new settings.
+
+        The single place settings are written and audited. A `profile_override` change
+        only takes effect through `apply_profile()`, which callers (PUT /settings) await
+        after this, and a `network_mode` change takes effect only through `set_network_mode()`
+        (PUT /settings calls it for that key and passes the rest here).
+        """
+        return self._apply_patch(patch)[0]
+
+    def _apply_patch(self, patch: SettingsPatch) -> tuple[Settings, dict[str, object]]:
+        """`update_settings`, also returning the changes that were really made."""
+        with self._settings_lock:
+            current = self.settings_cache.model_dump()
+            changes = {k: v for k, v in patch.changes().items() if current[k] != v}
+            if not changes:
+                return self.settings_cache, {}
+            updated = Settings.model_validate({**current, **changes})
+            # Settings never hold secrets, so the new values are safe to audit.
+            audit = AuditEntry("settings", "update", detail={"changes": changes})
+            self.app_db.set_settings(changes, audit=audit)
+            self.settings_cache = updated
+        if "audit_retention_days" in changes:
+            self._prune_audit(updated.audit_retention_days)
+        return updated, changes
+
+    # -- audit -------------------------------------------------------------
+
+    def _prune_audit(self, days: int) -> None:
+        """Drop audit entries older than the retention setting. Blocking (SQLite)."""
+        removed = self.app_db.prune_audit(days)
+        if removed:
+            log.info("Removed %d audit entries older than %d days.", removed, days)
+
+    def record_secret_change(self, name: str, *, removed: bool) -> None:
+        """Audit a key being stored or removed: the secret's name only, never its value.
+        Safe from any thread (the control channel calls it); a failure is logged."""
+        action = "removed" if removed else "updated"
+        try:
+            self.app_db.audit("secrets", action, target=name)
+        except Exception:
+            log.exception("Could not audit that secret %s was %s.", name, action)
+        loop = self._loop
+        if not removed and name.startswith("alpaca.") and loop is not None:
+            try:  # a new key makes Alpaca usable: fetch its list if it has none yet
+                loop.call_soon_threadsafe(self.fill_symbol_lists_soon)
+            except RuntimeError:  # the loop has already closed
+                pass
+
+    # -- symbol lists --------------------------------------------------------
+
+    def fill_symbol_lists_soon(self) -> None:
+        """When automatic symbol lists are on and Quantora is online, queue a fetch of the
+        symbol list of every usable provider (Alpaca needs its key) that has none yet.
+        Call on the event loop thread; the check itself runs in the background."""
+        if not self.auto_symbol_lists or self._offline():
+            return
+        task = asyncio.get_running_loop().create_task(self._fill_symbol_lists())
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
+
+    async def _fill_symbol_lists(self) -> list[str]:
+        try:
+            missing = await asyncio.to_thread(self._providers_without_symbols)
+            if self._offline():  # went offline while checking
+                return []
+            ids = [submit_refresh(self, provider_id) for provider_id in missing]
+        except Exception:
+            log.exception("Queueing the missing symbol lists failed.")
+            return []
+        if ids:
+            log.info("Fetching the symbol list of %s.", ", ".join(missing))
+        return ids
+
+    def _providers_without_symbols(self) -> list[str]:
+        """Usable providers whose symbol list is empty. Blocking (DuckDB)."""
+        with self.market_db.cursor() as cur:
+            listed = {
+                row[0]
+                for row in cur.execute("SELECT DISTINCT provider FROM symbol_universe").fetchall()
+            }
+        return [
+            provider_id
+            for provider_id in self.providers
+            if provider_id not in listed and self._provider_usable(provider_id)
+        ]
+
+    def _provider_usable(self, provider_id: str) -> bool:
+        if provider_id != "alpaca":
+            return True
+        return (
+            self.secrets.get("alpaca.key_id") is not None
+            and self.secrets.get("alpaca.secret_key") is not None
+        )
+
+    def _offline(self) -> bool:
+        return NetworkMode(self.settings_cache.network_mode) is NetworkMode.OFFLINE
+
+    async def background_idle(self) -> None:
+        """Wait for the background symbol-list checks to finish (tests, shutdown)."""
+        while self._background:
+            await asyncio.gather(*list(self._background), return_exceptions=True)
+
+    def set_network_mode(self, mode: NetworkModeName) -> Settings:
+        """The one way to change the network mode: persist it (audited), abort requests in
+        flight when going offline, and tell the UI. Call on the event loop thread."""
+        settings, changes = self._apply_patch(SettingsPatch(network_mode=mode))
+        if mode == "offline":
+            self.gateway.go_offline()
+        elif "network_mode" in changes:
+            self.fill_symbol_lists_soon()
+        if "network_mode" in changes:  # exactly one notice per real change
+            log.info("Network mode is now %s.", mode)
+            self.bus.publish(
+                "engine.notice",
+                {
+                    "code": "network.mode_changed",
+                    "level": "info",
+                    "mode": mode,
+                    "message": "Quantora is now offline and will send nothing."
+                    if mode == "offline"
+                    else f"Network mode is now {mode}.",
+                },
+            )
+        return settings
+
+    def close(self) -> None:
+        """Checkpoint and close the databases, in bounded time: the checkpoint is skipped if
+        a write is still running (the WAL keeps the data) and queries still running are
+        interrupted. Safe to call more than once."""
+        with self._close_lock:
+            if self._closed:
+                return
+            self._closed = True
+            try:
+                try:
+                    self.market_db.checkpoint(timeout=DB_CHECKPOINT_TIMEOUT_S)
+                finally:
+                    self.market_db.close(timeout=DB_CLOSE_TIMEOUT_S)
+            finally:
+                self.app_db.close()
+            log.info("Databases closed.")

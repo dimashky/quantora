@@ -1,0 +1,25 @@
+{
+ "corporate_actions": {
+  "forward_splits": [
+   {
+    "symbol": "NVDA",
+    "cusip": "67066G104",
+    "new_rate": 4,
+    "old_rate": 1,
+    "process_date": "2021-07-20",
+    "ex_date": "2021-07-20"
+   }
+  ],
+  "reverse_splits": [
+   {
+    "symbol": "NVDA",
+    "cusip": "67066G104",
+    "new_rate": 1,
+    "old_rate": 8,
+    "process_date": "2019-03-01",
+    "ex_date": "2019-03-01"
+   }
+  ]
+ },
+ "next_page_token": null
+}

@@ -1,0 +1,1587 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+
+import { TooltipProvider } from "../../design/primitives";
+import type { BarsArgs, BarsPage } from "../../engine/bars";
+import { EngineApiError } from "../../engine/errors";
+import { applyEvent } from "../../engine/events";
+import type { ChartProps } from "./Chart";
+import { useDataTab } from "../../state/dataTab";
+import { useEngineStatus } from "../../state/engineStatus";
+import { useUi } from "../../state/ui";
+import { AssetWorkspace } from "./index";
+import { LAYOUT_KEY, useLayoutStore } from "./layout";
+import { prefetchBars } from "../Watchlists/data";
+
+const apiCall = vi.hoisted(() =>
+  vi.fn<(method: string, path: string, opts?: unknown) => Promise<unknown>>(),
+);
+const fetchBars = vi.hoisted(() =>
+  vi.fn<(args: BarsArgs) => Promise<BarsPage>>(),
+);
+
+vi.mock("../../engine/client", () => ({ api: apiCall }));
+vi.mock("../../engine/bars", async (importActual) => ({
+  ...(await importActual<typeof import("../../engine/bars")>()),
+  fetchBars,
+}));
+// Canvas drawing is not available in jsdom; the chart is exercised in the e2e smoke. The
+// stand-in shows what it was given and keeps its props, so a test can scroll it to an edge.
+const chartProps = vi.hoisted(() => ({
+  current: null as ChartProps | null,
+}));
+vi.mock("./Chart", () => ({
+  Chart: (props: ChartProps) => {
+    chartProps.current = props;
+    const { win } = props;
+    return (
+      <div
+        data-testid="chart"
+        data-bars={win.ts.length}
+        data-instrument={win.instrumentId}
+        data-tf={win.tf}
+        data-first={win.ts[0]}
+        data-last-close={win.c[win.c.length - 1]}
+      />
+    );
+  },
+}));
+
+class ResizeObserverStub {
+  observe() {
+    /* no layout in jsdom */
+  }
+  unobserve() {
+    /* no layout in jsdom */
+  }
+  disconnect() {
+    /* no layout in jsdom */
+  }
+}
+
+beforeAll(() => {
+  globalThis.ResizeObserver = ResizeObserverStub;
+  // jsdom has no matchMedia; the drawer asks it about reduced motion when it closes.
+  window.matchMedia = (query: string) =>
+    ({ matches: false, media: query }) as MediaQueryList;
+  // Nor pointer capture, which the splitters take while dragging.
+  HTMLElement.prototype.setPointerCapture = () => undefined;
+  HTMLElement.prototype.releasePointerCapture = () => undefined;
+  // The virtualised issue list measures its viewport; jsdom has no layout.
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+    configurable: true,
+    get: () => 400,
+  });
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    configurable: true,
+    get: () => 320,
+  });
+});
+
+const HOUR = 3_600_000;
+const T0 = Date.UTC(2026, 10, 1);
+
+function page(
+  n: number,
+  meta: Partial<BarsPage["meta"]> = {},
+  start = T0,
+  base = 100,
+): BarsPage {
+  const f = (k: number) =>
+    Float64Array.from({ length: n }, (_, i) => base + i + k);
+  return {
+    ts: Float64Array.from({ length: n }, (_, i) => start + i * HOUR),
+    tsDisplay: Float64Array.from({ length: n }, (_, i) => start + i * HOUR),
+    open: f(0),
+    high: f(2),
+    low: f(-2),
+    close: f(1),
+    volume: f(50),
+    flags: new Uint8Array(n),
+    session: new Uint8Array(n),
+    meta: {
+      source: "binance",
+      volumeScope: "single_venue",
+      evidenceKind: "observed",
+      adjust: "split",
+      hasMoreBefore: false,
+      hasMoreAfter: false,
+      ...meta,
+    },
+  };
+}
+
+const BTC = {
+  id: 2,
+  symbol: "BTCUSDT",
+  name: null,
+  asset_class: "crypto",
+  base_asset: "BTC",
+  quote_asset: "USDT",
+  currency: "USDT",
+  exchange: "binance",
+  price_precision: 2,
+  provider: "binance",
+  provider_symbol: "BTCUSDT",
+  status: "active",
+  tz: "UTC",
+  added_at: T0,
+};
+const ACME = {
+  ...BTC,
+  id: 5,
+  symbol: "ACME",
+  name: "Acme Corp",
+  asset_class: "equity",
+  base_asset: null,
+  quote_asset: null,
+  currency: "USD",
+  provider: "alpaca",
+  provider_symbol: "ACME",
+  tz: "America/New_York",
+};
+
+function cov(
+  instrument_id: number,
+  timeframe: string,
+  source: string,
+  extra: Record<string, unknown> = {},
+) {
+  return {
+    instrument_id,
+    timeframe,
+    source,
+    is_primary: true,
+    start_ts: T0,
+    end_ts: T0 + 99 * HOUR,
+    bar_count: 100,
+    volume_scope: "single_venue",
+    turnover_kind: "quote",
+    derived_from: null,
+    last_synced_at: T0 + 100 * HOUR,
+    last_error: null,
+    notes: null,
+    ...extra,
+  };
+}
+
+interface Answers {
+  instruments: unknown[];
+  coverage: Record<number, unknown[]>;
+  issues?: unknown;
+  settings?: Record<string, unknown>;
+  /** Answers for `PUT .../coverage/primary` and `POST /sync` (a rejection, or a value). */
+  setPrimary?: (body: { source: string; tf: string }) => unknown;
+  sync?: (body: unknown) => Promise<unknown>;
+}
+
+function engineAnswers(a: Answers) {
+  apiCall.mockImplementation((_method, path, opts) => {
+    const o = (opts ?? {}) as { path?: { instrument_id?: number } };
+    const id = o.path?.instrument_id ?? -1;
+    switch (path) {
+      case "/instruments":
+        return Promise.resolve(a.instruments);
+      case "/coverage": {
+        const items = Object.values(a.coverage).flat();
+        return Promise.resolve({ items, total: items.length });
+      }
+      case "/instruments/{instrument_id}/coverage":
+        return Promise.resolve(a.coverage[id] ?? []);
+      case "/instruments/{instrument_id}/coverage/primary": {
+        const body = (opts as { body: { source: string; tf: string } }).body;
+        return Promise.resolve(a.setPrimary?.(body) ?? []);
+      }
+      case "/settings/network-mode":
+        return Promise.resolve({ network_mode: "sync" });
+      case "/sync":
+        return a.sync
+          ? a.sync((opts as { body: unknown }).body)
+          : Promise.resolve({ task_ids: ["t1"], skipped: [] });
+      case "/instruments/{instrument_id}/corporate-actions":
+        return Promise.resolve([]);
+      case "/issues":
+        return Promise.resolve(a.issues ?? { items: [], total: 0 });
+      case "/settings":
+        return Promise.resolve({
+          network_mode: "offline",
+          default_tf: "1h",
+          sessions: "regular",
+          ...a.settings,
+        });
+      default:
+        return Promise.reject(new Error(`unexpected ${path}`));
+    }
+  });
+}
+
+function renderWorkspace() {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  lastClient = qc;
+  return render(
+    <QueryClientProvider client={qc}>
+      <TooltipProvider>
+        <AssetWorkspace />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+}
+
+let lastClient: QueryClient | null = null;
+
+/** A promise per call, resolved by the test in any order. */
+function deferredBars() {
+  const calls: { args: BarsArgs; resolve: (p: BarsPage) => void }[] = [];
+  fetchBars.mockImplementation(
+    (args) =>
+      new Promise<BarsPage>((resolve) => {
+        calls.push({ args, resolve });
+      }),
+  );
+  return calls;
+}
+
+const ETH = {
+  ...BTC,
+  id: 3,
+  symbol: "ETHUSDT",
+  base_asset: "ETH",
+  provider_symbol: "ETHUSDT",
+};
+
+beforeEach(() => {
+  chartProps.current = null;
+  localStorage.clear();
+  useLayoutStore.setState({ byInstrument: {} });
+  localStorage.clear();
+  useUi.getState().reset();
+  useDataTab.setState({ tab: "providers", preset: undefined });
+  useEngineStatus.getState().reset();
+  act(() => {
+    useEngineStatus.getState().applyShellState({ kind: "ready", port: 7 });
+  });
+  apiCall.mockReset();
+  fetchBars.mockReset();
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("AssetWorkspace", () => {
+  it.each([
+    ["a crypto instrument", BTC, "binance", "exchange"],
+    ["an equity, shown in UTC", ACME, "alpaca", "utc"],
+  ])(
+    "a Watchlists prefetch warms the very page the chart reads first: %s",
+    async (_name, instrument, source, displayTz) => {
+      engineAnswers({
+        instruments: [ACME, BTC],
+        coverage: {
+          [instrument.id]: [
+            cov(instrument.id, "1D", source),
+            cov(instrument.id, "1h", source),
+          ],
+        },
+        settings: { display_tz: displayTz },
+      });
+      fetchBars.mockResolvedValue(page(100));
+      const qc = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      await prefetchBars(qc, instrument.id);
+      expect(fetchBars).toHaveBeenCalledTimes(1);
+
+      // Opening the row from Watchlists: that instrument, a timeframe chosen afresh.
+      useUi.getState().setAssetInstrument(instrument.id);
+      render(
+        <QueryClientProvider client={qc}>
+          <TooltipProvider>
+            <AssetWorkspace />
+          </TooltipProvider>
+        </QueryClientProvider>,
+      );
+      expect((await screen.findByTestId("chart")).dataset.bars).toBe("100");
+      // The chart read the prefetched page: no second request for bars.
+      expect(fetchBars).toHaveBeenCalledTimes(1);
+      expect(fetchBars.mock.calls[0]?.[0]).toMatchObject({
+        instrumentId: instrument.id,
+        tf: "1h",
+        source,
+        limit: 5000,
+        adjust: "split",
+      });
+    },
+  );
+
+  it("opens the first instrument that has bars, on its 1h dataset", async () => {
+    engineAnswers({
+      instruments: [ACME, BTC],
+      coverage: { 2: [cov(2, "1D", "binance"), cov(2, "1h", "binance")] },
+    });
+    fetchBars.mockResolvedValue(page(100));
+    renderWorkspace();
+
+    expect((await screen.findByTestId("chart")).dataset.bars).toBe("100");
+    const args = fetchBars.mock.calls[0]?.[0];
+    expect(args).toMatchObject({
+      instrumentId: 2,
+      tf: "1h",
+      source: "binance",
+      limit: 5000,
+    });
+    expect(
+      screen.getByRole("button", { name: /Instrument: BTCUSDT/ }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Timeframe: 1h" })).toBeTruthy();
+  });
+
+  it("empty state copy when no bars", async () => {
+    engineAnswers({ instruments: [BTC], coverage: {} });
+    renderWorkspace();
+
+    expect(
+      await screen.findByText(
+        "No bars yet — Sync 1h for BTCUSDT or Import a file",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Sync 1h for BTCUSDT" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Import a file" })).toBeTruthy();
+    expect(fetchBars).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("chart")).toBeNull();
+  });
+
+  it("a bar asked for on a dataset with no bars is dropped, so a later sync does not jump", async () => {
+    engineAnswers({ instruments: [BTC], coverage: {} });
+    act(() => {
+      useUi.getState().focusAsset(Date.UTC(2026, 0, 5));
+    });
+    renderWorkspace();
+    expect(
+      await screen.findByText(
+        "No bars yet — Sync 1h for BTCUSDT or Import a file",
+      ),
+    ).toBeTruthy();
+    await waitFor(() => {
+      expect(useUi.getState().assetFocus).toBeNull();
+    });
+  });
+
+  it("empty state when the dataset returns zero bars", async () => {
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance", { bar_count: 0 })] },
+    });
+    fetchBars.mockResolvedValue(page(0));
+    renderWorkspace();
+
+    expect(
+      await screen.findByText(
+        "No bars yet — Sync 1h for BTCUSDT or Import a file",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("shows the engine's message and hint verbatim when bars fail", async () => {
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance")] },
+    });
+    fetchBars.mockRejectedValue(
+      new EngineApiError(
+        422,
+        "bars.bad_window",
+        "The window is not valid.",
+        "Use only one.",
+      ),
+    );
+    renderWorkspace();
+
+    expect(await screen.findByText("The window is not valid.")).toBeTruthy();
+    expect(screen.getByText("Use only one.")).toBeTruthy();
+  });
+
+  it("rth_only disables toggle with hint", async () => {
+    const hint = "Extended hours are available on 30m and shorter timeframes.";
+    engineAnswers({
+      instruments: [ACME],
+      coverage: { 5: [cov(5, "1h", "derived:alpaca-30m")] },
+      settings: { sessions: "all" },
+    });
+    fetchBars.mockImplementation((args) =>
+      args.sessions === "all"
+        ? Promise.reject(
+            new EngineApiError(
+              422,
+              "bars.rth_only",
+              "Hourly and 4-hour bars for stocks and ETFs cover regular trading hours only.",
+              hint,
+            ),
+          )
+        : Promise.resolve(page(100, { source: "derived:alpaca-30m" })),
+    );
+    renderWorkspace();
+
+    expect((await screen.findByTestId("chart")).dataset.bars).toBe("100");
+    // The focusable wrapper is the one control a screen reader meets: named, unavailable,
+    // described by the hint. The disabled button inside it is hidden from the tree.
+    const toggle = screen.getByRole("button", { name: "Extended hours" });
+    expect(toggle.tabIndex).toBe(0);
+    expect(toggle.getAttribute("aria-disabled")).toBe("true");
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    const describedBy = toggle.getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(describedBy)?.textContent).toBe(hint);
+    expect(toggle.querySelector<HTMLButtonElement>("button")?.disabled).toBe(
+      true,
+    );
+    // The regular-hours read followed the refusal.
+    expect(fetchBars.mock.calls.map(([a]) => a.sessions)).toEqual([
+      "all",
+      "regular",
+    ]);
+  });
+
+  it("locked extended toggle keeps aria-describedby on the hint while its tooltip is open", async () => {
+    const user = userEvent.setup();
+    const hint = "Extended hours are available on 30m and shorter timeframes.";
+    engineAnswers({
+      instruments: [ACME],
+      coverage: { 5: [cov(5, "1h", "derived:alpaca-30m")] },
+      settings: { sessions: "all" },
+    });
+    fetchBars.mockImplementation((args) =>
+      args.sessions === "all"
+        ? Promise.reject(
+            new EngineApiError(422, "bars.rth_only", "Regular hours.", hint),
+          )
+        : Promise.resolve(page(100, { source: "derived:alpaca-30m" })),
+    );
+    renderWorkspace();
+    await screen.findByTestId("chart");
+    const toggle = screen.getByRole("button", { name: "Extended hours" });
+    const describedBy = toggle.getAttribute("aria-describedby");
+    expect(document.getElementById(describedBy ?? "")?.textContent).toBe(hint);
+
+    // Focus opens the tooltip; Radix would point aria-describedby at its own content.
+    await user.hover(toggle);
+    act(() => {
+      toggle.focus();
+    });
+    expect((await screen.findByRole("tooltip")).textContent).toBe(hint);
+    expect(toggle.getAttribute("aria-describedby")).toBe(describedBy);
+    expect(document.getElementById(describedBy ?? "")?.textContent).toBe(hint);
+  });
+
+  it("keeps focus on the hours toggle when the engine locks it", async () => {
+    const user = userEvent.setup();
+    const hint = "Extended hours are available on 30m and shorter timeframes.";
+    engineAnswers({
+      instruments: [ACME],
+      coverage: { 5: [cov(5, "1h", "derived:alpaca-30m")] },
+      settings: { sessions: "regular" },
+    });
+    fetchBars.mockImplementation((args) =>
+      args.sessions === "all"
+        ? Promise.reject(
+            new EngineApiError(422, "bars.rth_only", "Regular hours.", hint),
+          )
+        : Promise.resolve(page(100, { source: "derived:alpaca-30m" })),
+    );
+    renderWorkspace();
+    await screen.findByTestId("chart");
+    const inner = screen.getByRole("button", { name: "Extended hours" });
+    act(() => {
+      inner.focus();
+    });
+    await user.keyboard(" ");
+
+    // The engine refused: the disabled button cannot hold focus, so its wrapper takes it.
+    await waitFor(() => {
+      expect(
+        screen
+          .getByRole("button", { name: "Extended hours" })
+          .getAttribute("aria-disabled"),
+      ).toBe("true");
+    });
+    const wrapper = screen.getByRole("button", { name: "Extended hours" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(wrapper);
+    });
+  });
+
+  it("drops the previous dataset's lock while the next timeframe loads", async () => {
+    const user = userEvent.setup();
+    const hint = "Extended hours are available on 30m and shorter timeframes.";
+    engineAnswers({
+      instruments: [ACME],
+      coverage: {
+        5: [cov(5, "1h", "derived:alpaca-30m"), cov(5, "30m", "alpaca")],
+      },
+      settings: { sessions: "all" },
+    });
+    let finish30m: (p: BarsPage) => void = () => undefined;
+    fetchBars.mockImplementation((args) => {
+      if (args.tf === "30m") {
+        return new Promise<BarsPage>((resolve) => {
+          finish30m = resolve;
+        });
+      }
+      return args.sessions === "all"
+        ? Promise.reject(
+            new EngineApiError(
+              422,
+              "bars.rth_only",
+              "Regular hours only.",
+              hint,
+            ),
+          )
+        : Promise.resolve(page(100, { source: "derived:alpaca-30m" }));
+    });
+    renderWorkspace();
+
+    await screen.findByTestId("chart");
+    const locked = screen.getByRole("button", { name: "Extended hours" });
+    expect(locked.getAttribute("aria-disabled")).toBe("true");
+
+    await user.click(screen.getByRole("button", { name: "Timeframe: 1h" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "30m" }));
+
+    // The 1h page is still on screen as a placeholder, but its lock and its
+    // regular-hours sessions belong to the 1h read, not to 30m.
+    await waitFor(() => {
+      expect(fetchBars.mock.calls.some(([a]) => a.tf === "30m")).toBe(true);
+    });
+    const toggle = screen.getByRole("button", { name: "Extended hours" });
+    expect(toggle.getAttribute("aria-disabled")).toBeNull();
+    expect((toggle as HTMLButtonElement).disabled).toBe(false);
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByText(hint)).toBeNull();
+
+    act(() => {
+      finish30m(page(40, { source: "alpaca" }));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("chart").dataset.bars).toBe("40");
+    });
+    expect(
+      screen
+        .getByRole("button", { name: "Extended hours" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+
+  it("drawer lists sources and issues", async () => {
+    const user = userEvent.setup();
+    engineAnswers({
+      instruments: [BTC],
+      coverage: {
+        2: [
+          cov(2, "1h", "binance"),
+          cov(2, "1h", "import:btc.csv", {
+            is_primary: false,
+            volume_scope: "unknown",
+          }),
+          cov(2, "1D", "binance"),
+        ],
+      },
+      issues: {
+        total: 79,
+        items: Array.from({ length: 50 }, (_, i) => ({
+          id: 1000 - i,
+          instrument_id: 2,
+          timeframe: "1h",
+          source: "binance",
+          kind: i === 0 ? "gap" : "outlier",
+          ts_start: T0 + (60 - i) * HOUR,
+          ts_end: T0 + (60 - i) * HOUR,
+          detail: i === 0 ? "3 bars missing" : "Return beyond 6 MAD",
+          detected_at: T0,
+        })),
+      },
+    });
+    fetchBars.mockResolvedValue(page(100));
+    renderWorkspace();
+    await screen.findByTestId("chart");
+
+    // The drawer is open by default.
+    const drawer = screen.getByRole("complementary", { name: "Evidence" });
+
+    // Sources for this timeframe only, the primary marked.
+    await user.click(
+      within(drawer).getByRole("button", { name: /Source: binance/ }),
+    );
+    const menu = await screen.findByRole("menu");
+    const items = within(menu).getAllByRole("menuitemradio");
+    expect(items.map((i) => i.textContent)).toEqual([
+      "binancePrimary",
+      "import:btc.csv",
+    ]);
+    await user.keyboard("{Escape}");
+
+    // Issues: the most recent first, with the total.
+    const list = within(drawer).getByRole("list", { name: "Issues" });
+    expect(within(list).getAllByRole("listitem").length).toBeGreaterThan(0);
+    expect(within(list).getByText("3 bars missing")).toBeTruthy();
+    expect(
+      within(drawer).getByText("Showing the 50 most recent of 79."),
+    ).toBeTruthy();
+
+    // Coverage and provenance.
+    expect(within(drawer).getByText("Observed")).toBeTruthy();
+    expect(within(drawer).getByText("Single venue")).toBeTruthy();
+    expect(within(drawer).getByText("100 bars")).toBeTruthy();
+  });
+
+  it("stale response for previous symbol is dropped", async () => {
+    const user = userEvent.setup();
+    engineAnswers({
+      instruments: [BTC, ETH],
+      coverage: { 2: [cov(2, "1h", "binance")], 3: [cov(3, "1h", "binance")] },
+    });
+    const calls = deferredBars();
+    renderWorkspace();
+    await waitFor(() => {
+      expect(calls).toHaveLength(1);
+    });
+    expect(calls[0]?.args.instrumentId).toBe(2);
+
+    await user.click(screen.getByRole("button", { name: /Instrument: BTC/ }));
+    await user.click(await screen.findByRole("menuitem", { name: /ETHUSDT/ }));
+    await waitFor(() => {
+      expect(calls.some((c) => c.args.instrumentId === 3)).toBe(true);
+    });
+    const eth = calls.find((c) => c.args.instrumentId === 3);
+    const btc = calls[0];
+    act(() => {
+      eth?.resolve(page(40));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("chart").dataset.instrument).toBe("3");
+    });
+    // The BTC answer arrives late: it is not the current request, so it is dropped.
+    await act(async () => {
+      btc?.resolve(page(100));
+      await Promise.resolve();
+    });
+    const chart = screen.getByTestId("chart");
+    expect(chart.dataset.instrument).toBe("3");
+    expect(chart.dataset.bars).toBe("40");
+  });
+
+  it("stale older page for the previous symbol is dropped", async () => {
+    const user = userEvent.setup();
+    engineAnswers({
+      instruments: [BTC, ETH],
+      coverage: { 2: [cov(2, "1h", "binance")], 3: [cov(3, "1h", "binance")] },
+    });
+    const calls = deferredBars();
+    renderWorkspace();
+    await waitFor(() => {
+      expect(calls).toHaveLength(1);
+    });
+    act(() => {
+      calls[0]?.resolve(page(100, { hasMoreBefore: true }));
+    });
+    await screen.findByTestId("chart");
+    act(() => {
+      chartProps.current?.onEdge("older");
+    });
+    expect(calls).toHaveLength(2);
+    const older = calls[1];
+    expect(older?.args).toMatchObject({
+      instrumentId: 2,
+      before: T0,
+      limit: 5000,
+    });
+
+    await user.click(screen.getByRole("button", { name: /Instrument: BTC/ }));
+    await user.click(await screen.findByRole("menuitem", { name: /ETHUSDT/ }));
+    await waitFor(() => {
+      expect(calls.some((c) => c.args.instrumentId === 3)).toBe(true);
+    });
+    act(() => {
+      calls.find((c) => c.args.instrumentId === 3)?.resolve(page(40));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("chart").dataset.instrument).toBe("3");
+    });
+    await act(async () => {
+      older?.resolve(page(100, {}, T0 - 100 * HOUR, 900));
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("chart").dataset.bars).toBe("40");
+    // The BTC request was cancelled when ETH opened.
+    expect(older?.args.signal?.aborted).toBe(true);
+  });
+
+  it("scrolling to the left edge loads one older page and keeps it", async () => {
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance")] },
+    });
+    const calls = deferredBars();
+    renderWorkspace();
+    await waitFor(() => {
+      expect(calls).toHaveLength(1);
+    });
+    act(() => {
+      calls[0]?.resolve(page(100, { hasMoreBefore: true }));
+    });
+    await screen.findByTestId("chart");
+    act(() => {
+      chartProps.current?.onEdge("older");
+      chartProps.current?.onEdge("older");
+      // Nothing was trimmed: there is nothing newer to fetch.
+      chartProps.current?.onEdge("newer");
+    });
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.args).toMatchObject({ before: T0, limit: 5000 });
+    act(() => {
+      calls[1]?.resolve(page(100, {}, T0 - 100 * HOUR, 900));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("chart").dataset.bars).toBe("200");
+    });
+    expect(screen.getByTestId("chart").dataset.first).toBe(
+      String(T0 - 100 * HOUR),
+    );
+    // That page was the dataset's start: no more requests.
+    act(() => {
+      chartProps.current?.onEdge("older");
+    });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("no blank frame between timeframes", async () => {
+    const user = userEvent.setup();
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance"), cov(2, "1D", "binance")] },
+    });
+    const calls = deferredBars();
+    const { container } = renderWorkspace();
+    await waitFor(() => {
+      expect(calls).toHaveLength(1);
+    });
+    // The very first load: the chart skeleton, labelled for assistive tech.
+    expect(screen.getByRole("status", { name: "Loading bars" })).toBeTruthy();
+    expect(screen.getByTestId("chart-skeleton")).toBeTruthy();
+    act(() => {
+      calls[0]?.resolve(page(100));
+    });
+    await screen.findByTestId("chart");
+    expect(screen.queryByTestId("chart-skeleton")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Timeframe: 1h" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "1D" }));
+    await waitFor(() => {
+      expect(calls.some((c) => c.args.tf === "1D")).toBe(true);
+    });
+    // The 1h chart is still on screen, marked stale, with no loading message.
+    const chart = screen.getByTestId("chart");
+    expect(chart.dataset.tf).toBe("1h");
+    expect(chart.dataset.bars).toBe("100");
+    expect(
+      container.querySelector(".q-asset-stage[data-stale]"),
+    ).not.toBeNull();
+    expect(screen.queryByText("Loading bars…")).toBeNull();
+    expect(screen.queryByTestId("chart-skeleton")).toBeNull();
+
+    act(() => {
+      calls.find((c) => c.args.tf === "1D")?.resolve(page(30));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("chart").dataset.tf).toBe("1D");
+    });
+    expect(screen.getByTestId("chart").dataset.bars).toBe("30");
+    expect(container.querySelector(".q-asset-stage[data-stale]")).toBeNull();
+  });
+
+  it("data.updated outside window does not refetch", async () => {
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance")] },
+    });
+    const calls = deferredBars();
+    renderWorkspace();
+    await waitFor(() => {
+      expect(calls).toHaveLength(1);
+    });
+    act(() => {
+      calls[0]?.resolve(page(100, { hasMoreBefore: true }));
+    });
+    await screen.findByTestId("chart");
+    const qc = lastClient;
+    if (!qc) throw new Error("no client");
+    const updated = (start_ts: number, end_ts: number, extra = {}) => {
+      act(() => {
+        applyEvent(qc, {
+          type: "data.updated",
+          data: {
+            instrument_id: 2,
+            tf: "1h",
+            source: "binance",
+            start_ts,
+            end_ts,
+            ...extra,
+          },
+        });
+      });
+    };
+    // Older than the window, and another dataset: nothing to do.
+    updated(T0 - 50 * HOUR, T0 - HOUR);
+    updated(T0, T0 + 10 * HOUR, { tf: "1D" });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(calls).toHaveLength(1);
+
+    // Inside the window: only that range is read again, and swapped in.
+    updated(T0 + 98 * HOUR, T0 + 101 * HOUR);
+    await waitFor(() => {
+      expect(calls).toHaveLength(2);
+    });
+    expect(calls[1]?.args).toMatchObject({
+      instrumentId: 2,
+      tf: "1h",
+      source: "binance",
+      start: T0 + 98 * HOUR,
+      end: T0 + 101 * HOUR,
+    });
+    act(() => {
+      calls[1]?.resolve(page(4, {}, T0 + 98 * HOUR, 7000));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("chart").dataset.bars).toBe("102");
+    });
+    expect(screen.getByTestId("chart").dataset.lastClose).toBe("7004");
+  });
+  it("an older page read before a trim of the front is dropped, not merged", async () => {
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance")] },
+    });
+    const calls = deferredBars();
+    renderWorkspace();
+    await waitFor(() => {
+      expect(calls).toHaveLength(1);
+    });
+    act(() => {
+      calls[0]?.resolve(
+        page(20_000, { hasMoreBefore: true, hasMoreAfter: true }),
+      );
+    });
+    await screen.findByTestId("chart");
+    act(() => {
+      chartProps.current?.onEdge("older");
+      chartProps.current?.onEdge("newer");
+    });
+    expect(calls).toHaveLength(3);
+    const older = calls.find((c) => c.args.before !== undefined);
+    const newer = calls.find((c) => c.args.after !== undefined);
+    // The newer page lands first and trims 300 bars from the front.
+    act(() => {
+      newer?.resolve(page(300, {}, T0 + 20_000 * HOUR, 9000));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("chart").dataset.first).toBe(
+        String(T0 + 300 * HOUR),
+      );
+    });
+    await act(async () => {
+      older?.resolve(page(100, { hasMoreBefore: true }, T0 - 100 * HOUR, 500));
+      await Promise.resolve();
+    });
+    const chart = screen.getByTestId("chart");
+    expect(chart.dataset.bars).toBe("20000");
+    expect(chart.dataset.first).toBe(String(T0 + 300 * HOUR));
+    // The next scroll to the left edge reads from where the window starts now.
+    act(() => {
+      chartProps.current?.onEdge("older");
+    });
+    expect(calls.at(-1)?.args).toMatchObject({ before: T0 + 300 * HOUR });
+  });
+});
+
+describe("AssetWorkspace source, layout and empty-state actions", () => {
+  const twoSources = () => [
+    cov(2, "1h", "binance"),
+    cov(2, "1h", "import:btc.csv", {
+      is_primary: false,
+      volume_scope: "unknown",
+    }),
+  ];
+
+  it("choosing a source calls PUT coverage/primary and refetches", async () => {
+    const user = userEvent.setup();
+    const rows = twoSources();
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: rows },
+      setPrimary: (body) => {
+        for (const r of rows) r.is_primary = r.source === body.source;
+        return rows;
+      },
+    });
+    fetchBars.mockImplementation((args) =>
+      Promise.resolve(page(100, { source: args.source ?? "binance" })),
+    );
+    renderWorkspace();
+    await screen.findByTestId("chart");
+    const coverageReads = () =>
+      apiCall.mock.calls.filter(
+        ([, path]) => path === "/instruments/{instrument_id}/coverage",
+      ).length;
+    const before = coverageReads();
+
+    const drawer = screen.getByRole("complementary", { name: "Evidence" });
+    await user.click(
+      within(drawer).getByRole("button", { name: /Source: binance/ }),
+    );
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: "import:btc.csv" }),
+    );
+
+    await waitFor(() => {
+      expect(apiCall).toHaveBeenCalledWith(
+        "put",
+        "/instruments/{instrument_id}/coverage/primary",
+        {
+          path: { instrument_id: 2 },
+          body: { source: "import:btc.csv", tf: "1h" },
+        },
+      );
+    });
+    // The chart reads the new primary, and coverage is read again (it now says Primary).
+    await waitFor(() => {
+      expect(fetchBars.mock.calls.at(-1)?.[0].source).toBe("import:btc.csv");
+    });
+    await waitFor(() => {
+      expect(coverageReads()).toBeGreaterThan(before);
+    });
+    expect(
+      await within(drawer).findByRole("button", {
+        name: /Source: import:btc.csv/,
+      }),
+    ).toBeTruthy();
+    await waitFor(() => {
+      expect(
+        within(
+          within(drawer).getByRole("button", {
+            name: /Source: import:btc.csv/,
+          }),
+        ).getByText("Primary"),
+      ).toBeTruthy();
+    });
+  });
+
+  it("a refused primary change keeps the chart and shows the engine's words", async () => {
+    const user = userEvent.setup();
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: twoSources() },
+      setPrimary: () => {
+        throw new Error("unused");
+      },
+    });
+    const real = apiCall.getMockImplementation();
+    apiCall.mockImplementation((method, path, opts) =>
+      method === "put" && path.endsWith("/coverage/primary")
+        ? Promise.reject(
+            new EngineApiError(
+              409,
+              "coverage.busy",
+              "A sync is running for this dataset.",
+              "Wait for it to finish.",
+            ),
+          )
+        : (real?.(method, path, opts) ?? Promise.reject(new Error(path))),
+    );
+    fetchBars.mockResolvedValue(page(100));
+    renderWorkspace();
+    await screen.findByTestId("chart");
+    const drawer = screen.getByRole("complementary", { name: "Evidence" });
+    await user.click(
+      within(drawer).getByRole("button", { name: /Source: binance/ }),
+    );
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: "import:btc.csv" }),
+    );
+    expect(
+      await within(drawer).findByText("A sync is running for this dataset."),
+    ).toBeTruthy();
+    expect(within(drawer).getByText("Wait for it to finish.")).toBeTruthy();
+    expect(
+      within(drawer).getByRole("button", { name: /Source: binance/ }),
+    ).toBeTruthy();
+    expect(fetchBars.mock.calls.every(([a]) => a.source === "binance")).toBe(
+      true,
+    );
+  });
+
+  it("splitter moves by keyboard", async () => {
+    const user = userEvent.setup();
+    engineAnswers({
+      instruments: [BTC, ETH],
+      coverage: { 2: [cov(2, "1h", "binance")], 3: [cov(3, "1h", "binance")] },
+    });
+    fetchBars.mockResolvedValue(page(100));
+    renderWorkspace();
+    await screen.findByTestId("chart");
+
+    const splitter = screen.getByRole("separator", {
+      name: "Resize evidence drawer",
+    });
+    expect(splitter.getAttribute("aria-orientation")).toBe("vertical");
+    expect(splitter.getAttribute("aria-valuenow")).toBe("360");
+    expect(splitter.getAttribute("aria-valuemin")).toBe("280");
+    expect(splitter.getAttribute("aria-valuemax")).toBe("520");
+    expect(splitter.tabIndex).toBe(0);
+
+    splitter.focus();
+    await user.keyboard("{ArrowLeft}");
+    expect(splitter.getAttribute("aria-valuenow")).toBe("376");
+    await user.keyboard("{ArrowRight}{ArrowRight}");
+    expect(splitter.getAttribute("aria-valuenow")).toBe("344");
+    await user.keyboard("{Home}");
+    expect(splitter.getAttribute("aria-valuenow")).toBe("280");
+    await user.keyboard("{ArrowRight}");
+    expect(splitter.getAttribute("aria-valuenow")).toBe("280");
+    await user.keyboard("{End}");
+    expect(splitter.getAttribute("aria-valuenow")).toBe("520");
+    await user.keyboard("{ArrowLeft}");
+    expect(splitter.getAttribute("aria-valuenow")).toBe("520");
+    await user.keyboard("{ArrowRight}");
+    expect(splitter.getAttribute("aria-valuenow")).toBe("504");
+
+    // Stored for this instrument only.
+    const stored = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "{}") as {
+      state: { byInstrument: Record<string, { drawerWidth: number }> };
+    };
+    expect(stored.state.byInstrument["2"]?.drawerWidth).toBe(504);
+    expect(stored.state.byInstrument["3"]).toBeUndefined();
+
+    await user.click(screen.getByRole("button", { name: /Instrument: BTC/ }));
+    await user.click(await screen.findByRole("menuitem", { name: /ETHUSDT/ }));
+    await waitFor(() => {
+      expect(
+        screen
+          .getByRole("separator", { name: "Resize evidence drawer" })
+          .getAttribute("aria-valuenow"),
+      ).toBe("360");
+    });
+  });
+
+  it("the drawer splitter follows a pointer drag", async () => {
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance")] },
+    });
+    fetchBars.mockResolvedValue(page(100));
+    const { container } = renderWorkspace();
+    await screen.findByTestId("chart");
+    const body = container.querySelector<HTMLElement>(".q-asset-body");
+    if (!body) throw new Error("no body");
+    body.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        right: 1000,
+        top: 0,
+        bottom: 600,
+        width: 1000,
+        height: 600,
+      }) as DOMRect;
+    const splitter = screen.getByRole("separator", {
+      name: "Resize evidence drawer",
+    });
+    fireEvent.pointerDown(splitter, {
+      clientX: 640,
+      clientY: 100,
+      pointerId: 1,
+    });
+    fireEvent.pointerMove(splitter, {
+      clientX: 580,
+      clientY: 100,
+      pointerId: 1,
+    });
+    expect(splitter.getAttribute("aria-valuenow")).toBe("420");
+    fireEvent.pointerMove(splitter, {
+      clientX: 100,
+      clientY: 100,
+      pointerId: 1,
+    });
+    expect(splitter.getAttribute("aria-valuenow")).toBe("520");
+    fireEvent.pointerUp(splitter, { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(splitter, {
+      clientX: 900,
+      clientY: 100,
+      pointerId: 1,
+    });
+    expect(splitter.getAttribute("aria-valuenow")).toBe("520");
+  });
+
+  it("closing the drawer is remembered for that instrument", async () => {
+    const user = userEvent.setup();
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance")] },
+    });
+    fetchBars.mockResolvedValue(page(100));
+    renderWorkspace();
+    await screen.findByTestId("chart");
+    await user.click(screen.getByRole("button", { name: "Close evidence" }));
+    cleanup();
+    renderWorkspace();
+    await screen.findByTestId("chart");
+    expect(
+      screen
+        .getByRole("button", { name: /^Evidence/ })
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
+  });
+
+  it("empty-state sync posts /sync; offline shows OfflineBlocked", async () => {
+    const user = userEvent.setup();
+    const sync = vi
+      .fn<(body: unknown) => Promise<unknown>>()
+      .mockRejectedValueOnce(
+        new EngineApiError(
+          409,
+          "network.blocked",
+          "Offline mode is on, so nothing was fetched.",
+          "Switch to Sync mode to fetch bars.",
+        ),
+      )
+      .mockResolvedValue({ task_ids: ["t1"], skipped: [] });
+    engineAnswers({ instruments: [BTC], coverage: {}, sync });
+    renderWorkspace();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Sync 1h for BTCUSDT" }),
+    );
+    expect(apiCall).toHaveBeenCalledWith("post", "/sync", {
+      body: { instrument_ids: [2], timeframes: ["1h"] },
+    });
+    // Offline: what blocked it, and the way out.
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(
+      "Offline mode is on, so nothing was fetched.",
+    );
+    expect(alert.textContent).toContain("Switch to Sync mode to fetch bars.");
+    await user.click(
+      screen.getByRole("button", { name: "Switch to Sync mode" }),
+    );
+    await waitFor(() => {
+      expect(sync).toHaveBeenCalledTimes(2);
+    });
+    expect(await screen.findByRole("status")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("Sync");
+  });
+
+  it("empty-state sync uses the timeframe on screen, not the settings default", async () => {
+    const user = userEvent.setup();
+    const sync = vi
+      .fn<(body: unknown) => Promise<unknown>>()
+      .mockResolvedValue({ task_ids: ["t1"], skipped: [] });
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1D", "binance", { bar_count: 0 })] },
+      settings: { default_tf: "1h" },
+      sync,
+    });
+    fetchBars.mockResolvedValue(page(0));
+    renderWorkspace();
+    await user.click(
+      await screen.findByRole("button", { name: "Sync 1D for BTCUSDT" }),
+    );
+    expect(sync).toHaveBeenCalledWith({
+      instrument_ids: [2],
+      timeframes: ["1D"],
+    });
+  });
+
+  it("empty-state import opens Data, Import with the instrument", async () => {
+    const user = userEvent.setup();
+    engineAnswers({ instruments: [BTC], coverage: {} });
+    renderWorkspace();
+    await user.click(
+      await screen.findByRole("button", { name: "Import a file" }),
+    );
+    expect(useUi.getState().screen).toBe("data");
+    expect(useDataTab.getState().tab).toBe("import");
+    expect(useDataTab.getState().preset).toEqual({ instrumentId: 2 });
+  });
+
+  it("an empty dataset loads its first page when the engine says it has bars", async () => {
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance", { bar_count: 0 })] },
+    });
+    fetchBars.mockResolvedValueOnce(page(0)).mockResolvedValue(page(10));
+    renderWorkspace();
+    await screen.findByText(
+      "No bars yet — Sync 1h for BTCUSDT or Import a file",
+    );
+    const qc = lastClient;
+    if (!qc) throw new Error("no client");
+    act(() => {
+      applyEvent(qc, {
+        type: "data.updated",
+        data: {
+          instrument_id: 2,
+          tf: "1h",
+          source: "binance",
+          start_ts: T0,
+          end_ts: T0 + 9 * HOUR,
+        },
+      });
+    });
+    expect((await screen.findByTestId("chart")).dataset.bars).toBe("10");
+  });
+
+  it("a dataset that appears after a sync loads its first page", async () => {
+    const answers: Answers = { instruments: [BTC], coverage: {} };
+    engineAnswers(answers);
+    fetchBars.mockResolvedValue(page(10));
+    renderWorkspace();
+    await screen.findByText(
+      "No bars yet — Sync 1h for BTCUSDT or Import a file",
+    );
+    answers.coverage[2] = [cov(2, "1h", "binance", { bar_count: 10 })];
+    const qc = lastClient;
+    if (!qc) throw new Error("no client");
+    act(() => {
+      applyEvent(qc, {
+        type: "data.updated",
+        data: {
+          instrument_id: 2,
+          tf: "1h",
+          source: "binance",
+          start_ts: T0,
+          end_ts: T0 + 9 * HOUR,
+        },
+      });
+    });
+    expect((await screen.findByTestId("chart")).dataset.bars).toBe("10");
+  });
+
+  it("another empty dataset after a sync gets a fresh, enabled Sync button", async () => {
+    const user = userEvent.setup();
+    engineAnswers({ instruments: [BTC, ETH], coverage: {} });
+    renderWorkspace();
+    await user.click(
+      await screen.findByRole("button", { name: "Sync 1h for BTCUSDT" }),
+    );
+    expect(await screen.findByRole("status")).toBeTruthy();
+    // Queued is not final: the button is usable again for another try.
+    expect(
+      screen
+        .getByRole("button", { name: "Sync 1h for BTCUSDT" })
+        .hasAttribute("disabled"),
+    ).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: /Instrument: BTC/ }));
+    await user.click(await screen.findByRole("menuitem", { name: /ETHUSDT/ }));
+    const eth = await screen.findByRole("button", {
+      name: "Sync 1h for ETHUSDT",
+    });
+    expect(eth.hasAttribute("disabled")).toBe(false);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("an offline refusal on one dataset does not show on another", async () => {
+    const user = userEvent.setup();
+    engineAnswers({
+      instruments: [BTC, ETH],
+      coverage: {},
+      sync: () =>
+        Promise.reject(
+          new EngineApiError(
+            409,
+            "network.blocked",
+            "Offline mode is on, so nothing was fetched.",
+            "Switch to Sync mode to fetch bars.",
+          ),
+        ),
+    });
+    renderWorkspace();
+    await user.click(
+      await screen.findByRole("button", { name: "Sync 1h for BTCUSDT" }),
+    );
+    await screen.findByRole("button", { name: "Switch to Sync mode" });
+
+    await user.click(screen.getByRole("button", { name: /Instrument: BTC/ }));
+    await user.click(await screen.findByRole("menuitem", { name: /ETHUSDT/ }));
+    await screen.findByRole("button", { name: "Sync 1h for ETHUSDT" });
+    expect(
+      screen.queryByRole("button", { name: "Switch to Sync mode" }),
+    ).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("selection survives leaving and returning to Asset", async () => {
+    const user = userEvent.setup();
+    engineAnswers({
+      instruments: [BTC, ETH],
+      coverage: {
+        2: [cov(2, "1h", "binance")],
+        3: [cov(3, "1h", "binance"), cov(3, "1D", "binance")],
+      },
+    });
+    fetchBars.mockResolvedValue(page(100));
+    renderWorkspace();
+    await screen.findByTestId("chart");
+    await user.click(screen.getByRole("button", { name: /Instrument: BTC/ }));
+    await user.click(await screen.findByRole("menuitem", { name: /ETHUSDT/ }));
+    await user.click(
+      await screen.findByRole("button", { name: "Timeframe: 1h" }),
+    );
+    await user.click(await screen.findByRole("menuitemradio", { name: "1D" }));
+    await screen.findByRole("button", { name: "Timeframe: 1D" });
+
+    // Leave the screen (it unmounts) and come back.
+    cleanup();
+    renderWorkspace();
+    expect(
+      await screen.findByRole("button", { name: /Instrument: ETHUSDT/ }),
+    ).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "Timeframe: 1D" }),
+    ).toBeTruthy();
+    expect(useUi.getState().assetInstrumentId).toBe(3);
+    expect(useUi.getState().assetTf).toBe("1D");
+  });
+});
+
+describe("AssetWorkspace opened from Data at a dataset and time", () => {
+  it("a non-primary source is viewed without PUT coverage/primary", async () => {
+    engineAnswers({
+      instruments: [BTC],
+      coverage: {
+        2: [
+          cov(2, "1h", "binance"),
+          cov(2, "1h", "import:btc.csv", { is_primary: false }),
+        ],
+      },
+    });
+    fetchBars.mockResolvedValue(page(100));
+    useUi
+      .getState()
+      .openAsset({ instrumentId: 2, tf: "1h", source: "import:btc.csv" });
+    renderWorkspace();
+    await screen.findByTestId("chart");
+    expect(fetchBars.mock.calls[0]?.[0]).toMatchObject({
+      instrumentId: 2,
+      tf: "1h",
+      source: "import:btc.csv",
+    });
+    expect(
+      (apiCall.mock.calls as [string, string][]).some(
+        ([m, p]) => m === "put" || p.endsWith("/coverage/primary"),
+      ),
+    ).toBe(false);
+  });
+
+  it("an old ts outside the latest 5000 bars lands centred with both edges loadable", async () => {
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance", { bar_count: 20_000 })] },
+    });
+    const calls = deferredBars();
+    const OLD = T0 - 10_000 * HOUR;
+    useUi
+      .getState()
+      .openAsset({ instrumentId: 2, tf: "1h", source: "binance", ts: OLD });
+    renderWorkspace();
+    await waitFor(() => {
+      expect(calls).toHaveLength(1);
+    });
+    // The latest page first (the request it is keyed under), then a read around the bar.
+    act(() => {
+      calls[0]?.resolve(page(5000, { hasMoreBefore: true }));
+    });
+    await waitFor(() => {
+      expect(calls).toHaveLength(2);
+    });
+    const around = calls[1];
+    expect(around?.args).toMatchObject({
+      instrumentId: 2,
+      tf: "1h",
+      source: "binance",
+      start: OLD - 2500 * HOUR,
+      limit: 5000,
+    });
+    expect(around?.args.end).toBeGreaterThan(OLD);
+    expect(around?.args.before).toBeUndefined();
+    act(() => {
+      around?.resolve(
+        page(
+          5000,
+          { hasMoreBefore: true, hasMoreAfter: true },
+          OLD - 2500 * HOUR,
+          900,
+        ),
+      );
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("chart").dataset.first).toBe(
+        String(OLD - 2500 * HOUR),
+      );
+    });
+    // The chart is asked to centre on the bar, once the window holds it.
+    await waitFor(() => {
+      expect(chartProps.current?.focus?.ts).toBe(OLD);
+    });
+    const win = chartProps.current?.win;
+    expect(win?.hasMoreBefore).toBe(true);
+    expect(win?.hasMoreAfter).toBe(true);
+    // R12: display times strictly increasing across the new window.
+    const shown = win?.tsDisplay ?? new Float64Array();
+    for (let i = 1; i < shown.length; i++)
+      expect(shown[i] ?? 0).toBeGreaterThan(shown[i - 1] ?? 0);
+    expect(useUi.getState().assetFocus).toBeNull();
+
+    // Both edges still load lazily.
+    act(() => {
+      chartProps.current?.onEdge("older");
+      chartProps.current?.onEdge("newer");
+    });
+    expect(calls).toHaveLength(4);
+    expect(calls[2]?.args).toMatchObject({ before: OLD - 2500 * HOUR });
+    expect(calls[3]?.args).toMatchObject({ after: OLD + 2499 * HOUR });
+    act(() => {
+      calls[3]?.resolve(
+        page(100, { hasMoreAfter: true }, OLD + 2500 * HOUR, 5000),
+      );
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("chart").dataset.bars).toBe("5100");
+    });
+  });
+
+  it("the read around a ts is dropped when another dataset opens first", async () => {
+    const user = userEvent.setup();
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance"), cov(2, "1D", "binance")] },
+    });
+    const calls = deferredBars();
+    const OLD = T0 - 10_000 * HOUR;
+    useUi
+      .getState()
+      .openAsset({ instrumentId: 2, tf: "1h", source: "binance", ts: OLD });
+    renderWorkspace();
+    await waitFor(() => {
+      expect(calls).toHaveLength(1);
+    });
+    act(() => {
+      calls[0]?.resolve(page(5000, { hasMoreBefore: true }));
+    });
+    await waitFor(() => {
+      expect(calls).toHaveLength(2);
+    });
+    const around = calls[1];
+    await user.click(screen.getByRole("button", { name: "Timeframe: 1h" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "1D" }));
+    await waitFor(() => {
+      expect(calls.some((c) => c.args.tf === "1D")).toBe(true);
+    });
+    act(() => {
+      calls.find((c) => c.args.tf === "1D")?.resolve(page(40));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("chart").dataset.tf).toBe("1D");
+    });
+    expect(around?.args.signal?.aborted).toBe(true);
+    await act(async () => {
+      around?.resolve(page(5000, { hasMoreBefore: true }, OLD - 2500 * HOUR));
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("chart").dataset.bars).toBe("40");
+    expect(chartProps.current?.focus ?? null).toBeNull();
+  });
+
+  it("an issue inside the window is focused without another read", async () => {
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance")] },
+    });
+    fetchBars.mockResolvedValue(page(100));
+    useUi.getState().openAsset({
+      instrumentId: 2,
+      tf: "1h",
+      source: "binance",
+      ts: T0 + 40 * HOUR,
+    });
+    renderWorkspace();
+    await waitFor(() => {
+      expect(chartProps.current?.focus?.ts).toBe(T0 + 40 * HOUR);
+    });
+    expect(fetchBars).toHaveBeenCalledTimes(1);
+  });
+
+  it("centres on the nearest bar when the read around the ts starts after it", async () => {
+    // An equity gap reported at Monday 09:30 viewed in regular hours: the weekend lies
+    // beyond the read's start, so its first bar is later than the ts.
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance", { bar_count: 20_000 })] },
+    });
+    const calls = deferredBars();
+    const OLD = T0 - 10_000 * HOUR;
+    useUi
+      .getState()
+      .openAsset({ instrumentId: 2, tf: "1h", source: "binance", ts: OLD });
+    renderWorkspace();
+    await waitFor(() => {
+      expect(calls).toHaveLength(1);
+    });
+    act(() => {
+      calls[0]?.resolve(page(5000, { hasMoreBefore: true }));
+    });
+    await waitFor(() => {
+      expect(calls).toHaveLength(2);
+    });
+    act(() => {
+      calls[1]?.resolve(
+        page(
+          5000,
+          { hasMoreBefore: true, hasMoreAfter: true },
+          OLD + 65 * HOUR,
+        ),
+      );
+    });
+    await waitFor(() => {
+      expect(chartProps.current?.focus?.ts).toBe(OLD);
+    });
+    expect(screen.getByTestId("chart").dataset.first).toBe(
+      String(OLD + 65 * HOUR),
+    );
+    expect(useUi.getState().assetFocus).toBeNull();
+    // Settled: no further reads around it.
+    expect(calls).toHaveLength(2);
+  });
+});

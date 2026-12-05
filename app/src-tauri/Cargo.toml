@@ -1,0 +1,35 @@
+[package]
+name = "quantora"
+version = "0.1.0"
+description = "Quantora: a private, local-first research terminal"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[lib]
+name = "quantora_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.0", features = [] }
+
+[dependencies]
+tauri = { version = "2.13.0", features = [] }
+tauri-plugin-dialog = "=2.9.0"
+tauri-plugin-single-instance = "=2.5.5"
+getrandom = "=0.4.3"
+hex = "=0.4.3"
+keyring = { version = "=3.6.3", features = ["apple-native"] }
+nix = { version = "=0.32.0", features = ["signal"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+tokio = { version = "=1.54.1", features = ["io-util", "process", "rt", "signal", "sync", "time"] }
+
+[dev-dependencies]
+tempfile = "=3.27.0"
+tokio = { version = "=1.54.1", features = ["macros", "rt", "rt-multi-thread"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

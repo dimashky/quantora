@@ -1,0 +1,809 @@
+/*
+ * Asset workspace. The chart is the hero; the toolbar and drawer stay quiet so the amber
+ * provenance marks are the only colour that is not price. Amber here means evidence or
+ * attention (marks, issue glyphs, the issue count), never decoration.
+ */
+
+.q-asset {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* ---- Toolbar ---- */
+.q-asset-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--q-space-1);
+  height: 44px;
+  padding: 0 var(--q-space-3) 0 var(--q-space-2);
+  border-bottom: 1px solid var(--q-hairline);
+}
+
+.q-instrument-trigger {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--q-space-2);
+  height: 32px;
+  padding: 6px var(--q-space-2) 0;
+  border: 0;
+  border-radius: var(--q-radius-s);
+  background: transparent;
+  color: var(--q-snow);
+  font: inherit;
+  cursor: default;
+  transition: background-color var(--q-duration-panel) var(--q-ease-out);
+}
+
+.q-instrument-trigger:hover,
+.q-instrument-trigger[data-state="open"] {
+  background: var(--q-hover);
+}
+
+.q-instrument-symbol {
+  font-size: var(--q-text-15);
+  line-height: var(--q-leading-15);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.q-instrument-name {
+  max-width: 28ch;
+  overflow: hidden;
+  color: var(--q-mist);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-chevron {
+  flex: none;
+  align-self: center;
+  color: var(--q-mist);
+}
+
+.q-instrument-menu {
+  min-width: 260px;
+}
+
+.q-instrument-menu .q-menu-item {
+  gap: var(--q-space-3);
+}
+
+.q-instrument-menu .q-menu-item[data-current] {
+  background: var(--q-raised);
+  box-shadow: inset 2px 0 0 var(--q-snow);
+}
+
+.q-instrument-item-symbol {
+  width: 9ch;
+  font-weight: 600;
+}
+
+.q-instrument-item-name {
+  color: var(--q-mist);
+}
+
+.q-toolbar-rule {
+  width: 1px;
+  height: 16px;
+  margin: 0 var(--q-space-2);
+  background: var(--q-hairline);
+}
+
+.q-toolbar-menu {
+  gap: 6px;
+  padding: 0 var(--q-space-2);
+  color: var(--q-snow);
+  font-family: var(--q-font-data);
+  font-size: var(--q-text-13);
+}
+
+.q-toolbar-menu[data-state="open"] {
+  background: var(--q-hover);
+}
+
+.q-toggle-wrap {
+  display: inline-flex;
+  border-radius: var(--q-radius-s);
+}
+
+/* The tooltip trigger is the wrapper; the button inside cannot take focus while disabled. */
+.q-toggle-wrap[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
+.q-toggle-wrap .q-toggle:disabled {
+  opacity: 0.5;
+}
+
+.q-toolbar-fill {
+  flex: 1;
+}
+
+.q-command-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--q-space-3);
+  height: var(--q-control-height);
+  padding: 0 var(--q-space-1) 0 var(--q-space-3);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-s);
+  background: transparent;
+  color: var(--q-mist);
+  font: inherit;
+  cursor: default;
+}
+
+.q-command-hint kbd {
+  padding: 0 6px;
+  border: 1px solid var(--q-hairline);
+  border-radius: 3px;
+  background: var(--q-deep-slate);
+  color: var(--q-mist);
+  font-family: var(--q-font-data);
+  font-size: var(--q-text-12);
+  line-height: 18px;
+}
+
+.q-evidence-toggle {
+  margin-left: var(--q-space-2);
+}
+
+.q-evidence-toggle[data-open] {
+  border-color: var(--q-hairline);
+  background: var(--q-raised);
+  color: var(--q-snow);
+}
+
+.q-evidence-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--q-amber) 45%, transparent);
+  border-radius: 9px;
+  color: var(--q-amber-text);
+  font-family: var(--q-font-data);
+  font-size: var(--q-text-12);
+  line-height: 16px;
+  text-align: center;
+}
+
+/* ---- Body: chart stage and drawer column ---- */
+.q-asset-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 0;
+  min-height: 0;
+}
+
+.q-asset-body[data-drawer="open"] {
+  grid-template-columns: minmax(0, 1fr) var(--q-drawer-w, 360px);
+}
+
+.q-asset-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  transition: opacity var(--q-duration-panel) var(--q-ease-out);
+}
+
+/* Another dataset is loading: the old chart stays, quieter. */
+.q-asset-stage[data-stale] {
+  opacity: 0.55;
+}
+
+/* ---- Chart ---- */
+.q-chart {
+  position: absolute;
+  inset: 0;
+}
+
+.q-chart-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.q-chart-legend {
+  position: absolute;
+  top: var(--q-space-2);
+  left: var(--q-space-3);
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--q-space-4);
+  max-width: calc(100% - 96px);
+  color: var(--q-snow);
+  font-family: var(--q-font-data);
+  font-size: var(--q-text-13);
+  line-height: var(--q-leading-13);
+  pointer-events: none;
+}
+
+.q-legend-time {
+  color: var(--q-mist);
+}
+
+.q-legend-ohlc {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.q-legend-key {
+  margin-left: 7px;
+  color: var(--q-mist);
+}
+
+.q-legend-key:first-child {
+  margin-left: 0;
+}
+
+.q-legend-chg {
+  margin-left: 7px;
+}
+
+.q-legend-chg[data-dir="rise"] {
+  color: var(--q-rise-text);
+}
+
+.q-legend-chg[data-dir="fall"] {
+  color: var(--q-fall-text);
+}
+
+.q-legend-flags {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--q-amber-text);
+}
+
+.q-legend-flags[hidden] {
+  display: none;
+}
+
+.q-legend-flags::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+/* ---- Stage messages: loading, empty, failure ---- */
+.q-stage-message {
+  display: grid;
+  height: 100%;
+  padding: var(--q-space-6);
+  place-items: center;
+}
+
+.q-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--q-space-4);
+  max-width: 52ch;
+  text-align: center;
+}
+
+.q-empty-art {
+  color: var(--q-mist);
+  opacity: 0.45;
+}
+
+.q-stage-title {
+  margin: 0;
+  font-size: var(--q-text-15);
+  line-height: var(--q-leading-15);
+  font-weight: 500;
+}
+
+.q-empty-actions {
+  display: flex;
+  gap: var(--q-space-2);
+}
+
+.q-stage-failure {
+  max-width: 60ch;
+  padding-left: var(--q-space-4);
+  border-left: 2px solid var(--q-amber);
+}
+
+.q-stage-hint {
+  margin: var(--q-space-2) 0 0;
+  color: var(--q-mist);
+}
+
+.q-stage-action {
+  margin-top: var(--q-space-4);
+}
+
+/* ---- Evidence drawer ---- */
+.q-drawer-slot {
+  position: relative;
+  min-width: 0;
+}
+
+.q-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  width: var(--q-drawer-w, 360px);
+  border-left: 1px solid var(--q-hairline);
+  background: var(--q-deep-slate);
+  transform: translateX(0);
+  transition:
+    transform var(--q-duration-drawer) var(--q-ease-spring),
+    visibility 0s linear 0s;
+}
+
+.q-drawer[data-state="closed"] {
+  visibility: hidden;
+  transform: translateX(100%);
+  transition:
+    transform var(--q-duration-drawer) var(--q-ease-out),
+    visibility 0s linear var(--q-duration-drawer);
+}
+
+.q-drawer:focus-visible {
+  outline-offset: -2px;
+}
+
+.q-drawer-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 var(--q-space-2) 0 var(--q-space-4);
+  border-bottom: 1px solid var(--q-hairline);
+}
+
+.q-drawer-title {
+  margin: 0;
+  font-size: var(--q-text-13);
+  line-height: var(--q-leading-13);
+  font-weight: 600;
+}
+
+.q-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.q-ev-section {
+  padding: var(--q-space-3) var(--q-space-4) var(--q-space-4);
+  border-bottom: 1px solid var(--q-hairline);
+}
+
+.q-ev-section:last-child {
+  border-bottom: 0;
+}
+
+.q-ev-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 0 var(--q-space-2);
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+  font-weight: 500;
+}
+
+.q-ev-heading-count {
+  color: var(--q-amber-text);
+  font-family: var(--q-font-data);
+}
+
+.q-ev-heading-count[data-zero] {
+  color: var(--q-mist);
+}
+
+.q-badge {
+  flex: none;
+  margin-left: var(--q-space-2);
+  padding: 0 6px;
+  border: 1px solid var(--q-hairline);
+  border-radius: 9px;
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: 16px;
+  font-weight: 400;
+}
+
+.q-source-trigger {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 36px;
+  margin: 0 0 var(--q-space-3);
+  padding: 0 var(--q-space-3);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-m);
+  background: var(--q-night);
+  color: var(--q-snow);
+  font: inherit;
+  text-align: left;
+  cursor: default;
+  transition: border-color var(--q-duration-panel) var(--q-ease-out);
+}
+
+.q-source-trigger:hover,
+.q-source-trigger[data-state="open"] {
+  border-color: var(--q-mist);
+}
+
+.q-source-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--q-text-15);
+  line-height: var(--q-leading-15);
+  font-weight: 600;
+}
+
+.q-source-count {
+  flex: none;
+  padding-left: var(--q-space-3);
+  white-space: nowrap;
+  margin-left: auto;
+  padding-right: var(--q-space-2);
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+}
+
+.q-radio-item {
+  justify-content: space-between;
+  gap: var(--q-space-4);
+}
+
+.q-radio-label {
+  display: inline-flex;
+  align-items: center;
+}
+
+.q-radio-check {
+  display: inline-flex;
+  color: var(--q-snow);
+}
+
+.q-ev-facts {
+  display: grid;
+  gap: var(--q-space-2);
+  margin: 0;
+}
+
+.q-ev-fact {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: var(--q-space-3);
+}
+
+.q-ev-fact dt {
+  color: var(--q-mist);
+}
+
+.q-ev-fact dd {
+  display: grid;
+  margin: 0;
+}
+
+.q-ev-value {
+  font-weight: 500;
+}
+
+.q-ev-detail {
+  display: block;
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-ev-range {
+  margin: 0;
+  font-size: var(--q-text-15);
+  line-height: var(--q-leading-15);
+  font-weight: 500;
+}
+
+.q-ev-count {
+  margin: 0 0 var(--q-space-2);
+  color: var(--q-mist);
+  font-family: var(--q-font-data);
+}
+
+/* Coverage strip: the stored range, the part on the chart, and where issues sit. */
+.q-strip {
+  position: relative;
+  height: 18px;
+  margin: var(--q-space-1) 0 2px;
+}
+
+.q-strip-track,
+.q-strip-window {
+  position: absolute;
+  top: 7px;
+  height: 4px;
+  border-radius: 2px;
+}
+
+.q-strip-track {
+  right: 0;
+  left: 0;
+  background: var(--q-hairline);
+}
+
+.q-strip-window {
+  min-width: 2px;
+  background: var(--q-mist);
+}
+
+.q-strip-tick {
+  position: absolute;
+  top: 1px;
+  width: 1.5px;
+  height: 16px;
+  margin-left: -0.75px;
+  border-radius: 1px;
+  background: var(--q-amber);
+}
+
+.q-strip-legend {
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-ev-note {
+  margin: var(--q-space-2) 0 0;
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-ev-empty {
+  margin: 0;
+  color: var(--q-mist);
+}
+
+.q-ev-error p {
+  margin: 0;
+}
+
+/* Marks key: the chart's own glyphs, with how many bars on the chart carry each. */
+.q-marks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px var(--q-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-mark {
+  display: flex;
+  align-items: center;
+  gap: var(--q-space-2);
+  min-height: 26px;
+  color: var(--q-mist);
+}
+
+.q-mark .q-mark-glyph {
+  flex: none;
+  color: var(--q-mist);
+  opacity: 0.6;
+}
+
+.q-mark[data-active] {
+  color: var(--q-snow);
+}
+
+.q-mark[data-active] .q-mark-glyph {
+  color: var(--q-amber);
+  opacity: 1;
+}
+
+.q-mark-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.q-mark-label .q-ev-detail {
+  display: none;
+}
+
+.q-mark-count {
+  font-family: var(--q-font-data);
+}
+
+.q-actions {
+  display: grid;
+  gap: var(--q-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Issues: a virtualised list; a row brings its bar into view. */
+.q-issues-scroll {
+  max-height: 312px;
+  margin: 0 calc(-1 * var(--q-space-2));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.q-issues {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-issue {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  padding: 2px 0;
+}
+
+.q-issue-button {
+  justify-content: flex-start;
+  align-items: flex-start;
+  width: 100%;
+  height: 100%;
+  padding: 7px var(--q-space-2);
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+}
+
+.q-issue-button .q-mark-glyph {
+  flex: none;
+  margin-top: 2px;
+  color: var(--q-amber);
+}
+
+.q-issue-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.q-issue-line {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--q-space-2);
+}
+
+.q-issue-kind {
+  color: var(--q-snow);
+  font-weight: 500;
+}
+
+.q-issue-time {
+  color: var(--q-mist);
+  font-family: var(--q-font-data);
+  font-size: var(--q-text-12);
+}
+
+.q-issue-detail {
+  overflow: hidden;
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- First-load skeleton: the chart's shape, still (motion only answers the user) ---- */
+.q-chart-skeleton {
+  display: grid;
+  grid-template-columns: 1fr 64px;
+  grid-template-rows: 78fr 22fr;
+  height: 100%;
+  padding: var(--q-space-6) 0 var(--q-space-6) var(--q-space-6);
+  background: var(--q-night);
+}
+
+.q-skeleton-price,
+.q-skeleton-volume {
+  width: 100%;
+  height: 100%;
+  stroke: var(--q-hairline);
+  fill: var(--q-hairline);
+}
+
+.q-skeleton-price {
+  grid-column: 1;
+  grid-row: 1;
+  padding: 12% 0 6%;
+}
+
+.q-skeleton-volume {
+  grid-column: 1;
+  grid-row: 2;
+  border-top: 1px solid var(--q-hairline);
+  padding-top: var(--q-space-2);
+  fill: var(--q-deep-slate);
+}
+
+.q-skeleton-gutter {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  border-left: 1px solid var(--q-hairline);
+}
+
+/* ---- Splitters (drawer width, volume pane share) ---- */
+.q-splitter {
+  position: absolute;
+  z-index: 5;
+  background: transparent;
+  touch-action: none;
+}
+
+.q-splitter::after {
+  content: "";
+  position: absolute;
+  background: var(--q-mist);
+  opacity: 0;
+  transition: opacity var(--q-duration-panel) var(--q-ease-out);
+}
+
+.q-splitter:hover::after,
+.q-splitter:focus-visible::after {
+  opacity: 0.35;
+}
+
+.q-splitter:focus-visible {
+  outline-offset: -2px;
+}
+
+.q-splitter[data-orientation="vertical"] {
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 8px;
+  cursor: col-resize;
+}
+
+.q-splitter[data-orientation="vertical"]::after {
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+}
+
+.q-splitter[data-orientation="horizontal"] {
+  right: 0;
+  left: 0;
+  height: 8px;
+  cursor: row-resize;
+}
+
+.q-splitter[data-orientation="horizontal"]::after {
+  right: 0;
+  left: 0;
+  top: 3px;
+  height: 2px;
+}
+
+.q-volume-splitter {
+  /* The border sits above the time axis, at the volume pane's share of what is left. */
+  bottom: calc(28px + (100% - 28px) * var(--q-volume-ratio, 0.22) - 4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-splitter::after {
+    transition: none;
+  }
+}

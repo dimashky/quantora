@@ -1,6 +1,6 @@
 /**
- * Dashboard: one reading column (the first watchlist, the ETFs you follow) and a narrow side
- * column (data that needs a sync, the latest tasks, memory pressure). Rows open the asset;
+ * Dashboard: one reading column (the first watchlist, the ETFs you follow) and a status
+ * column (data that needs a sync, the latest tasks, memory pressure), each section a card. Rows open the asset;
  * hovering one warms its first chart page. Stale means older than twice the dataset's
  * timeframe (the Watchlists rule); imported datasets are never stale by sync time; the words say so and amber only marks the dot.
  */
@@ -8,7 +8,7 @@
 import "./dashboard.css";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { type CSSProperties, useMemo, useState } from "react";
 
 import { Button } from "../../design/primitives";
 import { useInstruments } from "../../shared/instruments";
@@ -124,6 +124,12 @@ function ChangeText({ pct }: { pct: number | null }) {
   );
 }
 
+/** The rows' symbol column: as wide as the list's longest symbol plus one character of air. */
+function symbolColumn(symbols: string[]): CSSProperties {
+  const longest = Math.max(5, ...symbols.map((s) => s.length));
+  return { "--q-dash-symbol-w": `${String(longest + 1)}ch` } as CSSProperties;
+}
+
 /** Rows that open an asset on click, and warm its bars after a short hover. */
 function useRowHandlers() {
   const qc = useQueryClient();
@@ -173,7 +179,10 @@ function ListSummary({
           This list is empty. Add a symbol in Watchlists.
         </p>
       ) : (
-        <ul className="q-dash-rows">
+        <ul
+          className="q-dash-rows"
+          style={symbolColumn(items.map((i) => i.symbol))}
+        >
           {items.map((item) => {
             const close = item.last_close;
             const text =
@@ -235,7 +244,10 @@ function Markets({ items }: { items: WatchlistItem[] }) {
           Add SPY or a sector ETF to see markets here
         </p>
       ) : (
-        <ul className="q-dash-rows">
+        <ul
+          className="q-dash-rows"
+          style={symbolColumn(followed.map((f) => f.instrument.symbol))}
+        >
           {followed.map(({ instrument, stats }) => {
             const close = stats?.last_close ?? null;
             return (
@@ -382,7 +394,7 @@ function RecentTasks() {
         </ul>
       )}
       {tasks.data !== undefined && (
-        <p className="q-dash-sub">{plural(tasks.data.total, "task")} in all</p>
+        <p className="q-dash-foot">{plural(tasks.data.total, "task")} in all</p>
       )}
     </section>
   );

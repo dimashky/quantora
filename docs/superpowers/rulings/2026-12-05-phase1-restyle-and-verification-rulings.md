@@ -47,3 +47,7 @@ This document lists every decision made on the owner's behalf while executing [P
 - **R12.** The press dip applies to buttons, toggles, icon buttons, rail items, dashboard rows and watchlist picks. Table rows and the chart are excluded. *Cost if wrong:* none.
 - **R13.** Dialogs (and the ⌘K palette) arrive with Steady's motion: slow on the spring curve when opening, fast when closing. The animation composes with each dialog's own placement. *Cost if wrong:* none.
 - **R14.** The loading shimmer sweeps across the chart's first-load skeleton. *Cost if wrong:* none.
+
+### Owner look feedback (first pass)
+- **R15.** Menus, tooltips and dialogs get one layer token, `--q-layer-float: 100`, above every in-page z-index (the chart legend 3, the drawer 4, the splitters 5). Radix copies the content's z-index onto its portal wrapper; at `auto` the chart legend painted over the timeframe menu, so the menu looked cropped. A test keeps every in-page z-index below the token. *Cost if wrong:* none.
+- **R16.** The dashboard's sections become Steady cards (deep slate, card radius, hairline border, card elevation) in two columns with gaps. This revises R8's "no cards" for this screen only, because the owner asked for a fuller dashboard. Rows are 44 px tall with centred text; the symbol column is as wide as the list's longest symbol. The status column moves under the reading column below 900 px. *Cost if wrong:* the dashboard reads differently from Watchlists, which keeps its hairline table.

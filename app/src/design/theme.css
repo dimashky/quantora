@@ -108,6 +108,9 @@
   --q-radius-sheet: 20px;
   --q-radius-pill: 9999px;
 
+  /* Menus, tooltips and dialogs (portalled to <body>) sit above every in-page layer. */
+  --q-layer-float: 100;
+
   /* Elevation: a faint top highlight for panels; the same plus a deep soft drop for things
      that float (menus, dialogs, the palette, banners). */
   --q-elev-card: inset 0 1px 0 var(--q-highlight);

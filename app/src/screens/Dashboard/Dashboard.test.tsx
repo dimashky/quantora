@@ -435,4 +435,17 @@ describe("Dashboard", () => {
     expect(await within(tasks).findByText("Sync")).toBeTruthy();
     expect(await screen.findByText(/Memory pressure is normal/)).toBeTruthy();
   });
+  it("a list's symbol column is as wide as its longest symbol", async () => {
+    const items = [item(10, "AAPL"), item(11, "BTCUSDC", "crypto")];
+    install({
+      lists: [{ id: 1, name: "Core", sort: 0, items }],
+      instruments: items,
+      coverage: [],
+    });
+    renderScreen();
+    const list = await screen.findByRole("region", { name: "Core" });
+    const rows = await within(list).findByRole("list");
+    // Seven characters and one of air, so a long crypto pair never crowds its name.
+    expect(rows.style.getPropertyValue("--q-dash-symbol-w")).toBe("8ch");
+  });
 });

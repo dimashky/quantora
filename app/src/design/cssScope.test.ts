@@ -136,4 +136,38 @@ describe("stylesheet scope", () => {
     );
     expect(offenders.map((f) => relative(SRC, f))).toEqual([]);
   });
+  it("menus, tooltips and dialogs float above every layer on the page", () => {
+    // Radix portals these to <body> and copies the content's z-index onto its wrapper; at
+    // `auto` the chart legend (3), the drawer (4) and the splitters (5) painted over the
+    // timeframe menu.
+    const theme = readFileSync(join(SRC, "design/theme.css"), "utf8");
+    const token = /--q-layer-float:\s*(\d+);/.exec(theme);
+    expect(token, "--q-layer-float in theme.css").not.toBeNull();
+    const float = Number(token?.[1]);
+    const inPage = stylesheets(SRC).flatMap((f) =>
+      [...readFileSync(f, "utf8").matchAll(/z-index:\s*(\d+)/g)].map((m) =>
+        Number(m[1]),
+      ),
+    );
+    expect(Math.max(...inPage)).toBeLessThan(float);
+    const primitives = readFileSync(
+      join(SRC, "design/primitives/primitives.css"),
+      "utf8",
+    );
+    for (const selector of [
+      ".q-menu",
+      ".q-tooltip",
+      ".q-dialog-overlay",
+      ".q-dialog",
+    ] as const) {
+      const bodies = primitives
+        .split(`${selector} {`)
+        .slice(1)
+        .map((rest) => rest.slice(0, rest.indexOf("}")));
+      expect(
+        bodies.some((b) => b.includes("z-index: var(--q-layer-float)")),
+        selector,
+      ).toBe(true);
+    }
+  });
 });

@@ -1,93 +1,113 @@
 /*
- * Dashboard. One reading column and a narrow side column, hairline-divided: no cards.
- * Numbers are Geist with tabular figures; Rise/Fall colour only the signed
+ * Dashboard. A reading column (your first list, the markets you follow) and a status
+ * column (data that needs a sync, recent tasks, memory pressure), each section on a
+ * Steady card. Numbers are Geist with tabular figures; Rise/Fall colour only the signed
  * change; amber marks only the dot beside a stale dataset (the words say stale).
  */
 
 .q-dash {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--q-space-4);
   height: 100%;
   min-height: 0;
+  padding: var(--q-space-4);
+  overflow-y: auto;
 }
 
 .q-dash-whole {
   padding: var(--q-space-4);
 }
 
-.q-dash-main {
+.q-dash-main,
+.q-dash-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-4);
   min-width: 0;
-  overflow-y: auto;
-  padding: var(--q-space-3) var(--q-space-4);
 }
 
-.q-dash-side {
-  min-width: 0;
-  overflow-y: auto;
-  border-left: 1px solid var(--q-hairline);
+.q-dash-main {
+  width: 100%;
+  max-width: 960px;
+  justify-self: center;
+}
+
+.q-dash-section {
+  padding: var(--q-space-4);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-card);
   background: var(--q-deep-slate);
   box-shadow: var(--q-elev-card);
 }
 
-.q-dash-section {
-  padding: var(--q-space-3) 0 var(--q-space-4);
-  border-bottom: 1px solid var(--q-hairline);
-}
-
-.q-dash-side .q-dash-section {
-  padding: var(--q-space-3) var(--q-space-4) var(--q-space-4);
-}
-
-.q-dash-section:last-child {
-  border-bottom: 0;
-}
-
 .q-dash-heading {
-  margin: 0 0 var(--q-space-2);
+  margin: 0;
+  color: var(--q-snow);
+  font-size: var(--q-text-14);
+  line-height: var(--q-leading-14);
+  font-weight: 600;
+}
+
+.q-dash-sub {
+  margin: var(--q-space-1) 0 0;
   color: var(--q-mist);
   font-size: var(--q-text-12);
   line-height: var(--q-leading-12);
-  font-weight: 500;
 }
 
-.q-dash-sub,
 .q-dash-quiet {
-  margin: 0 0 var(--q-space-2);
+  margin: var(--q-space-3) 0 0;
   color: var(--q-mist);
   font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
 }
 
 .q-dash-rows {
-  margin: 0;
+  margin: var(--q-space-3) calc(-1 * var(--q-space-2)) 0;
   padding: 0;
   list-style: none;
 }
 
+.q-dash-rows > li + li {
+  border-top: 1px solid var(--q-hairline);
+}
+
 .q-dash-row {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) 96px 72px;
+  grid-template-columns:
+    var(--q-dash-symbol-w, 10ch) minmax(0, 1fr) minmax(96px, auto)
+    minmax(72px, auto);
   gap: var(--q-space-3);
-  align-items: baseline;
+  align-items: center;
   width: 100%;
-  min-height: 32px;
-  padding: 0 var(--q-space-2);
+  min-height: 44px;
+  padding: var(--q-space-2);
   border: 0;
-  border-bottom: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-control);
   background: none;
   color: var(--q-snow);
   font: inherit;
+  line-height: var(--q-leading-14);
   font-variant-numeric: tabular-nums;
   text-align: left;
   cursor: pointer;
 }
 
 .q-dash-row:hover {
-  background: var(--q-deep-slate);
+  background: var(--q-hover);
+}
+
+.q-dash-row:focus-visible {
+  outline-offset: -2px;
 }
 
 .q-dash-symbol {
+  overflow: hidden;
   color: var(--q-snow);
-  font-weight: 500;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .q-dash-name {
@@ -100,6 +120,7 @@
 .q-dash-num,
 .q-dash-change {
   text-align: right;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
@@ -116,9 +137,13 @@
   grid-template-columns: auto auto 1fr;
   gap: var(--q-space-1) var(--q-space-2);
   align-items: center;
-  padding: var(--q-space-2) 0;
-  border-bottom: 1px solid var(--q-hairline);
+  padding: var(--q-space-2);
   font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-dash-stale > .q-button {
+  justify-self: end;
 }
 
 .q-dash-stale .q-dash-fresh {
@@ -146,7 +171,29 @@
 
 .q-dash-task {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  padding: var(--q-space-1) 0;
+  gap: var(--q-space-3);
+  min-height: 36px;
+  padding: 0 var(--q-space-2);
   font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-dash-task .q-dash-quiet {
+  margin: 0;
+}
+
+.q-dash-foot {
+  margin: var(--q-space-3) 0 0;
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+/* Narrow windows: the status column moves under the reading column. */
+@media (max-width: 900px) {
+  .q-dash {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

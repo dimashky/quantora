@@ -303,6 +303,11 @@ export function AssetWorkspace() {
       )}
       focus={w.key === key ? focus : null}
       onEdge={loadEdge}
+      onLatest={() => {
+        // The window was scrolled or trimmed away from the end: read the latest bars.
+        rebuildWindow();
+        void bars.refetch();
+      }}
       volumeRatio={volumeRatio}
       onVolumeRatio={(ratio) => {
         layout.set({ volumeRatio: ratio });

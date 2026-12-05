@@ -27,7 +27,13 @@ import {
   type UTCTimestamp,
   createChart,
 } from "lightweight-charts";
-import { type CSSProperties, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  type CSSProperties,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { Splitter } from "./Splitter";
 import {
@@ -95,6 +101,11 @@ export interface ChartProps {
   volumeRatio?: number;
   /** Shows the volume splitter; called with the new share. */
   onVolumeRatio?: (ratio: number) => void;
+  /**
+   * Jump to now, when the window stops short of the dataset's latest bar: load the
+   * latest bars (the window is rebuilt); the view moves there once they arrive.
+   */
+  onLatest?: () => void;
 }
 
 interface Handles {
@@ -242,6 +253,30 @@ function paintLegend(root: HTMLElement, state: LegendState, idx: number): void {
   if (flags) flags.hidden = names.length === 0;
 }
 
+/** The latest bar in view, at the current zoom, with the usual room on its right. */
+function showLatest(h: Handles, n: number) {
+  const ts = h.chart.timeScale();
+  const range = ts.getVisibleLogicalRange();
+  const width = range ? range.to - range.from : INITIAL_BARS;
+  ts.setVisibleLogicalRange({ from: n + 6 - width, to: n + 6 });
+}
+
+/** Two chevrons pointing right: to the latest bar. */
+function NowGlyph() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+      <path
+        d="M2.5 3l3 3-3 3M6.5 3l3 3-3 3"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function Chart({
   win,
   precision,
@@ -249,6 +284,7 @@ export function Chart({
   onEdge,
   volumeRatio = LAYOUT_DEFAULTS.volumeRatio,
   onVolumeRatio,
+  onLatest,
 }: ChartProps) {
   const colors = useChartColors();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -271,6 +307,14 @@ export function Chart({
   // the last one is in view); those are not the user moving toward an edge, and asking
   // for another page on them would chain reads until the dataset ran out.
   const applying = useRef(false);
+  // The latest bar is out of view (or not in the window): offer Jump to now.
+  const [away, setAway] = useState(false);
+  // Jump to now asked for while the latest bars were still loading.
+  const pendingNow = useRef(false);
+  const latestOnLatest = useRef(onLatest);
+  useLayoutEffect(() => {
+    latestOnLatest.current = onLatest;
+  });
 
   // Create once.
   useLayoutEffect(() => {
@@ -331,6 +375,7 @@ export function Chart({
       // The first bar in view (UTC ms), for the e2e check that scrolling back moves it.
       const first = Math.min(n - 1, Math.max(0, Math.ceil(range.from)));
       host.dataset.firstVisibleTs = String(w.ts[first] ?? "");
+      setAway(w.hasMoreAfter || range.to < n - 1);
       if (applying.current) return;
       if (w.hasMoreBefore && range.from < EDGE_BARS) ask("older");
       if (w.hasMoreAfter && range.to > n - 1 - EDGE_BARS) ask("newer");
@@ -409,6 +454,16 @@ export function Chart({
           });
         }
       }
+      if (pendingNow.current && !win.hasMoreAfter) {
+        pendingNow.current = false;
+        showLatest(h, win.ts.length);
+        setAway(false);
+      } else {
+        const now = h.chart.timeScale().getVisibleLogicalRange();
+        setAway(
+          win.hasMoreAfter || (now !== null && now.to < win.ts.length - 1),
+        );
+      }
     } finally {
       applying.current = false;
     }
@@ -440,6 +495,8 @@ export function Chart({
       from: n - slots,
       to: n + 6,
     });
+    // The chart reports a range set from code lazily; the latest bar is in view now.
+    setAway(latest.current.win.hasMoreAfter);
   }, [datasetKey]);
 
   // Bring a bar into view (an issue chosen in the Evidence drawer).
@@ -463,6 +520,18 @@ export function Chart({
     paint(idx);
     // Only a new focus request moves the view.
   }, [focus]);
+
+  const jumpToNow = () => {
+    const h = handles.current;
+    if (!h) return;
+    if (latest.current.win.hasMoreAfter) {
+      pendingNow.current = true;
+      latestOnLatest.current?.();
+      return;
+    }
+    showLatest(h, latest.current.win.ts.length);
+    setAway(false);
+  };
 
   return (
     <div
@@ -493,6 +562,16 @@ export function Chart({
         role="img"
         aria-label={`Price chart, ${String(win.ts.length)} bars`}
       />
+      {away && (
+        <button
+          type="button"
+          className="q-chart-now q-press"
+          onClick={jumpToNow}
+        >
+          Jump to now
+          <NowGlyph />
+        </button>
+      )}
       {onVolumeRatio && (
         <Splitter
           label="Resize volume pane"

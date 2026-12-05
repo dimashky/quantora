@@ -28,6 +28,9 @@ const lwc = vi.hoisted(() => {
     listeners: new Set<(r: { from: number; to: number } | null) => void>(),
     stretch: {} as { price?: number; volume?: number },
     options: null as unknown,
+    // Real Lightweight Charts works the visible range out lazily, so a range set from
+    // code is not always reported to subscribers at once. Quiet models that.
+    quiet: false,
   };
   const fire = () => {
     for (const l of state.listeners) l(state.range);
@@ -35,7 +38,7 @@ const lwc = vi.hoisted(() => {
   const setRange = (r: { from: number; to: number }) => {
     const prev = state.range;
     state.range = r;
-    if (prev?.from !== r.from || prev.to !== r.to) fire();
+    if (!state.quiet && (prev?.from !== r.from || prev.to !== r.to)) fire();
   };
   const series = (main: boolean) => ({
     applyOptions: () => undefined,
@@ -93,6 +96,7 @@ const lwc = vi.hoisted(() => {
       state.listeners.clear();
       state.stretch = {};
       state.options = null;
+      state.quiet = false;
       made = 0;
     },
     module: {
@@ -328,5 +332,97 @@ describe("Chart focus", () => {
       );
     });
     expect(centre()).toBe(0);
+  });
+});
+
+function fullWindow(n: number): BarWindow {
+  return windowFromPage(page(T0, n, false), {
+    key: "2|1h|binance|all|UTC",
+    instrumentId: 2,
+    tf: "1h",
+    source: "binance",
+    zone: "UTC",
+  });
+}
+
+const scrollTo = (from: number, to: number) => {
+  act(() => {
+    lwc.state.range = { from, to };
+    for (const l of lwc.state.listeners) l({ from, to });
+  });
+};
+
+describe("Chart jump to now", () => {
+  it("is hidden while the latest bar is in view", () => {
+    render(<Chart win={fullWindow(500)} precision={2} onEdge={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Jump to now" })).toBeNull();
+  });
+
+  it("appears after scrolling back and brings the latest bar into view", () => {
+    render(<Chart win={fullWindow(500)} precision={2} onEdge={vi.fn()} />);
+    scrollTo(100, 220);
+    fireEvent.click(screen.getByRole("button", { name: "Jump to now" }));
+    // The same zoom, ending just past the latest bar.
+    expect(lwc.state.range).toEqual({ from: 506 - 120, to: 506 });
+    expect(screen.queryByRole("button", { name: "Jump to now" })).toBeNull();
+  });
+
+  it("is hidden when another dataset opens on its latest bars", () => {
+    const view = render(
+      <Chart win={fullWindow(500)} precision={2} onEdge={vi.fn()} />,
+    );
+    scrollTo(100, 220);
+    expect(screen.getByRole("button", { name: "Jump to now" })).toBeTruthy();
+    lwc.state.quiet = true;
+    act(() => {
+      view.rerender(
+        <Chart
+          win={windowFromPage(page(T0, 300, false), {
+            key: "2|1D|binance|all|UTC",
+            instrumentId: 2,
+            tf: "1D",
+            source: "binance",
+            zone: "UTC",
+          })}
+          precision={2}
+          onEdge={vi.fn()}
+        />,
+      );
+    });
+    expect(lwc.state.range).toEqual({ from: 300 - 160, to: 306 });
+    expect(screen.queryByRole("button", { name: "Jump to now" })).toBeNull();
+  });
+
+  it("a window that stops short of the latest bar loads it, then moves there", () => {
+    const onLatest = vi.fn();
+    const view = render(
+      <Chart
+        win={trimmedWindow(500)}
+        precision={2}
+        onEdge={vi.fn()}
+        onLatest={onLatest}
+      />,
+    );
+    scrollTo(100, 220);
+    fireEvent.click(screen.getByRole("button", { name: "Jump to now" }));
+    expect(onLatest).toHaveBeenCalledTimes(1);
+    // The latest page arrives: a window that reaches the dataset's end.
+    act(() => {
+      view.rerender(
+        <Chart
+          win={windowFromPage(page(T0 + 5000 * HOUR, 300, false), {
+            key: "2|1h|binance|all|UTC",
+            instrumentId: 2,
+            tf: "1h",
+            source: "binance",
+            zone: "UTC",
+          })}
+          precision={2}
+          onEdge={vi.fn()}
+          onLatest={onLatest}
+        />,
+      );
+    });
+    expect(lwc.state.range).toEqual({ from: 306 - 120, to: 306 });
   });
 });

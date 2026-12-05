@@ -104,6 +104,33 @@
   background: var(--q-hover);
 }
 
+/* Jump to now: floats over the chart's lower right, left of the price scale, while the
+   latest bar is out of view. */
+.q-chart-now {
+  position: absolute;
+  right: 88px;
+  bottom: 40px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 var(--q-space-3);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-pill);
+  background: var(--q-raised);
+  box-shadow: var(--q-elev-pop);
+  color: var(--q-snow);
+  font: inherit;
+  font-size: var(--q-text-12);
+  font-weight: 500;
+  cursor: default;
+}
+
+.q-chart-now:hover {
+  background: var(--q-hover);
+}
+
 /* Reload chart: an icon button; its glyph turns while the read is under way. */
 .q-reload {
   width: var(--q-control-height);

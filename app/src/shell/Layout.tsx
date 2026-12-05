@@ -21,6 +21,7 @@ import { ErrorState } from "../shared/states";
 import { SCREEN_LABELS, useUi } from "../state/ui";
 import { EngineGate } from "./EngineGate";
 import { afterPaint, markLaunch } from "./launchTiming";
+import { PressureBanner } from "./PressureBanner";
 import { Rail } from "./Rail";
 import { StatusBar } from "./StatusBar";
 
@@ -65,6 +66,7 @@ export function Layout() {
           </h1>
         </header>
         <div className="q-shell-content">
+          <PressureBanner />
           <EngineGate>
             {checking ? null : failed ? (
               <ErrorState

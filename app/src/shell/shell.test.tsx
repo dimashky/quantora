@@ -606,3 +606,52 @@ describe("Layout when settings cannot be read", () => {
     ).toBeTruthy();
   });
 });
+
+describe("Pressure banner", () => {
+  const banner = () => screen.queryByText(/Memory is tight/);
+
+  it("appears in the window while pressure is critical, and goes when it eases", async () => {
+    ready();
+    act(() => {
+      useEngineStatus.getState().setStream("open");
+    });
+    wrap(<Layout />);
+    await screen.findByText("Pressure: normal");
+    expect(banner()).toBeNull();
+
+    act(() => {
+      useSystem.getState().setPressure({ state: "elevated" });
+    });
+    expect(banner()).toBeNull();
+
+    act(() => {
+      useSystem.getState().setPressure({ state: "critical" });
+    });
+    expect(banner()).not.toBeNull();
+    expect(banner()?.closest('[role="status"]')).not.toBeNull();
+    expect(banner()?.textContent).toBe(
+      "Memory is tight. Background work is on hold until it eases.",
+    );
+
+    act(() => {
+      useSystem.getState().setPressure({ state: "normal" });
+    });
+    expect(banner()).toBeNull();
+  });
+
+  it("does not show a critical pressure that is only last known", async () => {
+    const qc = new QueryClient();
+    qc.setQueryData(
+      ["system", "status"],
+      {
+        profile: { name: "balanced", override: false },
+        pressure: { state: "critical" },
+      },
+      { updatedAt: 1 },
+    );
+    ready();
+    wrap(<Layout />, qc);
+    await screen.findByText("Pressure: critical");
+    expect(banner()).toBeNull();
+  });
+});

@@ -14,6 +14,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { CANVAS_FONT } from "../../design/tokens";
 import type { BarsPage } from "../../engine/bars";
 import { Chart } from "./Chart";
 import { type BarWindow, mergeNewer, windowFromPage } from "./window";
@@ -26,6 +27,7 @@ const lwc = vi.hoisted(() => {
     range: null as { from: number; to: number } | null,
     listeners: new Set<(r: { from: number; to: number } | null) => void>(),
     stretch: {} as { price?: number; volume?: number },
+    options: null as unknown,
   };
   const fire = () => {
     for (const l of state.listeners) l(state.range);
@@ -90,10 +92,14 @@ const lwc = vi.hoisted(() => {
       state.range = null;
       state.listeners.clear();
       state.stretch = {};
+      state.options = null;
       made = 0;
     },
     module: {
-      createChart: () => chart,
+      createChart: (_el: unknown, options: unknown) => {
+        state.options = options;
+        return chart;
+      },
       CandlestickSeries: {},
       HistogramSeries: {},
       ColorType: { Solid: "solid" },
@@ -175,6 +181,14 @@ function trimmedWindow(n: number): BarWindow {
     zone: "UTC",
   });
 }
+
+describe("Chart fonts", () => {
+  it("the price chart draws its axes in Geist", () => {
+    render(<Chart win={trimmedWindow(100)} precision={2} onEdge={vi.fn()} />);
+    const options = lwc.state.options as { layout: { fontFamily: string } };
+    expect(options.layout.fontFamily).toBe(CANVAS_FONT);
+  });
+});
 
 describe("Chart edge requests", () => {
   it("one forward load asks for one newer page, not a chain", () => {

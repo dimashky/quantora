@@ -52,8 +52,7 @@ Exact versions are pinned in `app/package.json` (no ranges); `app/pnpm-lock.yaml
 | react | 19.3.1 | MIT |
 | react-dom | 19.3.1 | MIT |
 | @tauri-apps/api | 2.13.0 | Apache-2.0 OR MIT (Task 10: `invoke`, `isTauri`, `listen` for `engine://state`) |
-| @fontsource/ibm-plex-sans | 5.3.0 | OFL-1.1 (weights 400/500/600 imported) |
-| @fontsource/ibm-plex-sans-condensed | 5.3.0 | OFL-1.1 (weights 400/500/600 imported) |
+| @fontsource-variable/geist | 5.3.0 | OFL-1.1 (variable weight axis, upright only; Steady's typeface, replaced IBM Plex on 2026-12-05) |
 | @radix-ui/react-dialog | 1.3.1 | MIT (Task 9: Dialog primitive) |
 | @radix-ui/react-tabs | 1.2.1 | MIT (Task 9) |
 | @radix-ui/react-dropdown-menu | 2.2.1 | MIT (Task 9) |

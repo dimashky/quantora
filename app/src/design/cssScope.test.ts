@@ -48,4 +48,12 @@ describe("stylesheet scope", () => {
     const theme = readFileSync(join(SRC, "design/theme.css"), "utf8");
     expect(definedClasses(theme).has("q-visually-hidden")).toBe(true);
   });
+
+  it("no old type tokens remain", () => {
+    const old = /--q-text-(13|15|18|24)\b|--q-leading-(13|15|18|24)\b/;
+    const offenders = stylesheets(SRC).filter((f) =>
+      old.test(readFileSync(f, "utf8")),
+    );
+    expect(offenders.map((f) => relative(SRC, f))).toEqual([]);
+  });
 });

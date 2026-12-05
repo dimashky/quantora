@@ -123,8 +123,8 @@
 /* The row takes the drag; the title lets the pointer through to it. */
 .q-titlebar-title {
   margin: 0;
-  font-size: var(--q-text-13);
-  line-height: var(--q-leading-13);
+  font-size: var(--q-text-14);
+  line-height: var(--q-leading-14);
   font-weight: 600;
   pointer-events: none;
 }
@@ -193,8 +193,8 @@
 
 .q-gate-title {
   margin: 0 0 var(--q-space-2);
-  font-size: var(--q-text-15);
-  line-height: var(--q-leading-15);
+  font-size: var(--q-text-16);
+  line-height: var(--q-leading-16);
   font-weight: 600;
 }
 

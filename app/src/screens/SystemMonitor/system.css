@@ -53,8 +53,8 @@
 }
 
 .q-readout-value {
-  font-size: var(--q-text-15);
-  line-height: var(--q-leading-15);
+  font-size: var(--q-text-16);
+  line-height: var(--q-leading-16);
   font-weight: 500;
 }
 
@@ -182,8 +182,8 @@
   gap: var(--q-space-4);
   color: var(--q-snow);
   font-family: var(--q-font-data);
-  font-size: var(--q-text-13);
-  line-height: var(--q-leading-13);
+  font-size: var(--q-text-14);
+  line-height: var(--q-leading-14);
   pointer-events: none;
 }
 
@@ -274,8 +274,8 @@
 }
 
 .q-pressure-name {
-  font-size: var(--q-text-18);
-  line-height: var(--q-leading-18);
+  font-size: var(--q-text-20);
+  line-height: var(--q-leading-20);
   font-weight: 600;
 }
 
@@ -528,8 +528,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--q-space-2);
-  font-size: var(--q-text-15);
-  line-height: var(--q-leading-15);
+  font-size: var(--q-text-16);
+  line-height: var(--q-leading-16);
   font-weight: 600;
 }
 
@@ -587,8 +587,8 @@
 /* ---- Side column ---- */
 .q-mac-chip {
   margin: 0;
-  font-size: var(--q-text-15);
-  line-height: var(--q-leading-15);
+  font-size: var(--q-text-16);
+  line-height: var(--q-leading-16);
   font-weight: 600;
 }
 

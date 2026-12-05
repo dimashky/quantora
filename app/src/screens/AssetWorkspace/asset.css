@@ -43,8 +43,8 @@
 }
 
 .q-instrument-symbol {
-  font-size: var(--q-text-15);
-  line-height: var(--q-leading-15);
+  font-size: var(--q-text-16);
+  line-height: var(--q-leading-16);
   font-weight: 600;
   letter-spacing: 0.01em;
 }
@@ -97,7 +97,7 @@
   padding: 0 var(--q-space-2);
   color: var(--q-snow);
   font-family: var(--q-font-data);
-  font-size: var(--q-text-13);
+  font-size: var(--q-text-14);
 }
 
 .q-toolbar-menu[data-state="open"] {
@@ -216,8 +216,8 @@
   max-width: calc(100% - 96px);
   color: var(--q-snow);
   font-family: var(--q-font-data);
-  font-size: var(--q-text-13);
-  line-height: var(--q-leading-13);
+  font-size: var(--q-text-14);
+  line-height: var(--q-leading-14);
   pointer-events: none;
 }
 
@@ -294,8 +294,8 @@
 
 .q-stage-title {
   margin: 0;
-  font-size: var(--q-text-15);
-  line-height: var(--q-leading-15);
+  font-size: var(--q-text-16);
+  line-height: var(--q-leading-16);
   font-weight: 500;
 }
 
@@ -366,8 +366,8 @@
 
 .q-drawer-title {
   margin: 0;
-  font-size: var(--q-text-13);
-  line-height: var(--q-leading-13);
+  font-size: var(--q-text-14);
+  line-height: var(--q-leading-14);
   font-weight: 600;
 }
 
@@ -446,8 +446,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--q-text-15);
-  line-height: var(--q-leading-15);
+  font-size: var(--q-text-16);
+  line-height: var(--q-leading-16);
   font-weight: 600;
 }
 
@@ -510,8 +510,8 @@
 
 .q-ev-range {
   margin: 0;
-  font-size: var(--q-text-15);
-  line-height: var(--q-leading-15);
+  font-size: var(--q-text-16);
+  line-height: var(--q-leading-16);
   font-weight: 500;
 }
 

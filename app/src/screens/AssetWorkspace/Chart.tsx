@@ -38,7 +38,7 @@ import {
   clampVolumeRatio,
 } from "./layout";
 
-import type { ColorTokens } from "../../design/tokens";
+import { CANVAS_FONT, type ColorTokens } from "../../design/tokens";
 import {
   FLAG_GAP,
   FLAG_MISSING_VOLUME,
@@ -68,8 +68,6 @@ const INITIAL_BARS = 160;
 const MIN_SLOTS = 60;
 /** The time axis under the panes, in px: the panes share the height above it. */
 const TIME_AXIS_PX = 28;
-const AXIS_FONT =
-  '"IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif';
 
 const FLAG_NAMES: readonly (readonly [number, string])[] = [
   [FLAG_GAP, "gap"],
@@ -113,7 +111,7 @@ function chartOptions(c: ColorTokens) {
     layout: {
       background: { type: ColorType.Solid, color: c.night },
       textColor: c.mist,
-      fontFamily: AXIS_FONT,
+      fontFamily: CANVAS_FONT,
       fontSize: 12,
       attributionLogo: true,
       panes: {
@@ -339,10 +337,10 @@ export function Chart({
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
 
-    // Plex arrives from the bundle; repaint the axes once it has.
+    // Geist arrives from the bundle; repaint the axes once it has.
     let alive = true;
     void document.fonts.ready.then(() => {
-      if (alive) chart.applyOptions({ layout: { fontFamily: AXIS_FONT } });
+      if (alive) chart.applyOptions({ layout: { fontFamily: CANVAS_FONT } });
     });
 
     return () => {

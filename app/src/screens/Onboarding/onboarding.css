@@ -23,8 +23,8 @@
 .q-ob-title {
   margin: 0 0 var(--q-space-3);
   color: var(--q-snow);
-  font-size: var(--q-text-24);
-  line-height: var(--q-leading-24);
+  font-size: var(--q-text-28);
+  line-height: var(--q-leading-28);
   font-weight: 600;
   border-radius: var(--q-radius-s);
 }
@@ -46,8 +46,8 @@
 
 .q-ob-lead {
   color: var(--q-snow);
-  font-size: var(--q-text-15);
-  line-height: var(--q-leading-15);
+  font-size: var(--q-text-16);
+  line-height: var(--q-leading-16);
 }
 
 .q-ob-note {

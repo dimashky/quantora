@@ -1,6 +1,6 @@
 /*
  * Watchlists. Lists on the left, the open list's rows on the right: hairline-divided, no
- * cards. Rows are Plex Condensed with tabular figures. Rise and Fall colour only the change
+ * cards. Rows are Geist with tabular figures. Rise and Fall colour only the change
  * (and always with a sign); amber marks a row whose data is stale or never synced, and says
  * so in words too.
  */
@@ -179,8 +179,8 @@
 
 .q-wl-title {
   margin: 0;
-  font-size: var(--q-text-15);
-  line-height: var(--q-leading-15);
+  font-size: var(--q-text-16);
+  line-height: var(--q-leading-16);
   font-weight: 600;
 }
 

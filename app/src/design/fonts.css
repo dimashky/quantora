@@ -1,7 +1,2 @@
-/* Bundled IBM Plex (OFL-1.1) from @fontsource; served from 'self', never a CDN. */
-@import "@fontsource/ibm-plex-sans/400.css";
-@import "@fontsource/ibm-plex-sans/500.css";
-@import "@fontsource/ibm-plex-sans/600.css";
-@import "@fontsource/ibm-plex-sans-condensed/400.css";
-@import "@fontsource/ibm-plex-sans-condensed/500.css";
-@import "@fontsource/ibm-plex-sans-condensed/600.css";
+/* Bundled Geist (OFL-1.1), Steady's typeface, from @fontsource; served from 'self', never a CDN. */
+@import "@fontsource-variable/geist/wght.css";

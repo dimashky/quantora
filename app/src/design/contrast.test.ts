@@ -6,6 +6,8 @@ import {
   CHART_SURFACES,
   TEXT_SURFACES,
   THEMES,
+  CANVAS_FONT,
+  TYPE_SCALE,
   cbSafe,
   cssVarName,
   resolveColors,
@@ -362,10 +364,38 @@ describe("theme.css stays in step with tokens.ts", () => {
     }
   });
 
-  it("declares the type scale and tabular figures on :root", () => {
-    for (const size of [12, 13, 15, 18, 24]) {
-      expect(css).toContain(`--q-text-${String(size)}: ${String(size)}px`);
-    }
+  it("type scale is Steady's", () => {
+    expect(TYPE_SCALE).toEqual([12, 14, 16, 20, 28]);
+    const declared = [...css.matchAll(/--q-text-(\d+):/g)].map((m) =>
+      Number(m[1]),
+    );
+    expect(declared).toEqual([12, 14, 16, 20, 28]);
+    const leading = [...css.matchAll(/--q-leading-(\d+):\s*(\d+)px/g)].map(
+      (m) => [Number(m[1]), Number(m[2])],
+    );
+    expect(leading).toEqual([
+      [12, 16],
+      [14, 20],
+      [16, 24],
+      [20, 28],
+      [28, 34],
+    ]);
+  });
+
+  it("the UI and data fonts are Geist, bundled", () => {
+    const geist = /"Geist Variable", -apple-system, system-ui, sans-serif/;
+    expect(css).toMatch(new RegExp(`--q-font-ui:\\s*${geist.source}`));
+    expect(css).toMatch(new RegExp(`--q-font-data:\\s*${geist.source}`));
+    const fonts = readFileSync(new URL("./fonts.css", import.meta.url), "utf8");
+    expect(fonts).toContain('@import "@fontsource-variable/geist/wght.css"');
+    expect(fonts).not.toMatch(/plex/i);
+  });
+
+  it("canvas font is Geist", () => {
+    expect(CANVAS_FONT.startsWith('"Geist Variable"')).toBe(true);
+  });
+
+  it("declares tabular figures on :root", () => {
     expect(css).toMatch(/:root\s*\{[^}]*font-variant-numeric:\s*tabular-nums/);
   });
 

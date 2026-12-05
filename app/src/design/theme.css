@@ -81,21 +81,21 @@
 
 /* ---- Type, space, shape, motion ---- */
 :root {
-  --q-font-ui: "IBM Plex Sans", -apple-system, system-ui, sans-serif;
-  --q-font-data:
-    "IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif;
+  /* Geist everywhere, as in Steady; tables and axes keep the 12 and 14 sizes for density. */
+  --q-font-ui: "Geist Variable", -apple-system, system-ui, sans-serif;
+  --q-font-data: "Geist Variable", -apple-system, system-ui, sans-serif;
   --q-font-raw: ui-monospace, "SF Mono", Menlo, monospace;
 
   --q-text-12: 12px;
-  --q-text-13: 13px;
-  --q-text-15: 15px;
-  --q-text-18: 18px;
-  --q-text-24: 24px;
+  --q-text-14: 14px;
+  --q-text-16: 16px;
+  --q-text-20: 20px;
+  --q-text-28: 28px;
   --q-leading-12: 16px;
-  --q-leading-13: 18px;
-  --q-leading-15: 20px;
-  --q-leading-18: 24px;
-  --q-leading-24: 32px;
+  --q-leading-14: 20px;
+  --q-leading-16: 24px;
+  --q-leading-20: 28px;
+  --q-leading-28: 34px;
 
   /* 8 px grid with a 4 px half-step for dense rows. */
   --q-space-1: 4px;
@@ -118,8 +118,8 @@
   --q-duration-drawer: 320ms;
 
   font-family: var(--q-font-ui);
-  font-size: var(--q-text-13);
-  line-height: var(--q-leading-13);
+  font-size: var(--q-text-14);
+  line-height: var(--q-leading-14);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   font-synthesis: none;

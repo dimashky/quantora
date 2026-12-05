@@ -27,7 +27,7 @@ import {
 } from "lightweight-charts";
 import { memo, useEffect, useLayoutEffect, useRef } from "react";
 
-import type { ColorTokens } from "../../design/tokens";
+import { CANVAS_FONT, type ColorTokens } from "../../design/tokens";
 import {
   type MemorySample,
   metricsHistory,
@@ -49,8 +49,6 @@ function axisBytes(n: number): string {
 const SAMPLE_MS = 2000;
 const WINDOW_SLOTS = WINDOW_MS / SAMPLE_MS;
 const ENGINE_SHARE = 0.34;
-const AXIS_FONT =
-  '"IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif';
 
 interface Handles {
   chart: IChartApi;
@@ -66,7 +64,7 @@ function chartOptions(c: ColorTokens) {
     layout: {
       background: { type: ColorType.Solid, color: c.night },
       textColor: c.mist,
-      fontFamily: AXIS_FONT,
+      fontFamily: CANVAS_FONT,
       fontSize: 12,
       attributionLogo: true,
       panes: {
@@ -248,7 +246,7 @@ export const MemoryChart = memo(function MemoryChart() {
 
     let alive = true;
     void document.fonts.ready.then(() => {
-      if (alive) chart.applyOptions({ layout: { fontFamily: AXIS_FONT } });
+      if (alive) chart.applyOptions({ layout: { fontFamily: CANVAS_FONT } });
     });
 
     return () => {

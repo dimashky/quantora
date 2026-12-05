@@ -30,7 +30,7 @@
   background: transparent;
   color: var(--q-snow);
   font: inherit;
-  font-size: var(--q-text-15);
+  font-size: var(--q-text-16);
 }
 
 .q-palette-input::placeholder {

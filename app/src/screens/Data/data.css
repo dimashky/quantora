@@ -1,9 +1,9 @@
 /*
  * Data: a tab row under the title, then the open tab. Providers are stacked sections
  * divided by hairlines (no cards); Sync jobs is the form above a virtual task list.
- * Figures in Plex Condensed with tabular numbers; amber only for tasks that need the eye.
+ * Figures in Geist with tabular numbers; amber only for tasks that need the eye.
  * Import is a stepped wizard (a quiet step row, one step at a time); Export is one form.
- * Coverage and Issues are virtual grids in Plex Condensed: hairline rows, the head fixed,
+ * Coverage and Issues are virtual grids in Geist: hairline rows, the head fixed,
  * amber only on issue glyphs (marks) and on a dataset's last error (text-safe amber).
  */
 
@@ -48,8 +48,8 @@
 
 .q-data-heading {
   margin: 0;
-  font-size: var(--q-text-13);
-  line-height: var(--q-leading-13);
+  font-size: var(--q-text-14);
+  line-height: var(--q-leading-14);
   font-weight: 600;
 }
 
@@ -88,8 +88,8 @@
 
 .q-provider-name {
   margin: 0;
-  font-size: var(--q-text-15);
-  line-height: var(--q-leading-15);
+  font-size: var(--q-text-16);
+  line-height: var(--q-leading-16);
   font-weight: 600;
 }
 
@@ -454,8 +454,8 @@
 
 .q-import-heading {
   margin: 0;
-  font-size: var(--q-text-15);
-  line-height: var(--q-leading-15);
+  font-size: var(--q-text-16);
+  line-height: var(--q-leading-16);
   font-weight: 600;
 }
 

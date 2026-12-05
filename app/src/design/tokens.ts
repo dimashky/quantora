@@ -141,7 +141,12 @@ export function cssVarName(token: ColorToken): string {
   return `--q-${token.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 }
 
-export const TYPE_SCALE = [12, 13, 15, 18, 24] as const;
+/** Steady's type scale: caption, small body, body, title, display. */
+export const TYPE_SCALE = [12, 14, 16, 20, 28] as const;
+
+/** The font canvases draw with (chart axes), the same Geist the UI uses. */
+export const CANVAS_FONT =
+  '"Geist Variable", -apple-system, system-ui, sans-serif';
 
 /** Panel open; the drawer uses a spring of the same length. */
 export const MOTION = { panelMs: 140, drawerMs: 320 } as const;

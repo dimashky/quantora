@@ -149,8 +149,8 @@
 
 .q-dialog-title {
   margin: 0 var(--q-space-6) var(--q-space-2) 0;
-  font-size: var(--q-text-15);
-  line-height: var(--q-leading-15);
+  font-size: var(--q-text-16);
+  line-height: var(--q-leading-16);
   font-weight: 600;
 }
 

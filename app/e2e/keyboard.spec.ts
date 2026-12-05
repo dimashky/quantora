@@ -136,37 +136,40 @@ test("gap band and missing-volume band render on DEMO", async ({ page }) => {
   await expect(chart).toHaveAttribute("aria-label", "Price chart, 38 bars");
 
   // The bands are canvas paint: find amber-tinted columns along the top of the price pane
-  // (above the candles), where the background is otherwise plain Night.
-  const bands = await chart.evaluate((host) => {
-    const canvases = [...host.querySelectorAll("canvas")];
-    const pane = canvases
-      .filter((c) => c.width > 0 && c.height > 0)
-      .sort((a, b) => b.width * b.height - a.width * a.height)[0];
-    if (!pane) return [];
-    const ctx = pane.getContext("2d");
-    if (!ctx) return [];
-    const row = ctx.getImageData(0, 4, pane.width, 1).data;
-    const scale = pane.width / pane.getBoundingClientRect().width;
-    const runs: { from: number; to: number }[] = [];
-    let from = -1;
-    for (let x = 0; x <= pane.width; x++) {
-      const i = x * 4;
-      const r = row[i] ?? 0;
-      const g = row[i + 1] ?? 0;
-      const b = row[i + 2] ?? 0;
-      const amber = x < pane.width && r > b + 6 && g > b + 3;
-      if (amber && from < 0) from = x;
-      else if (!amber && from >= 0) {
-        runs.push({ from: from / scale, to: (x - 1) / scale });
-        from = -1;
+  // (above the candles), where the background is otherwise plain Night. The chart repaints
+  // once the bundled font has loaded, so look until the paint has settled.
+  const findBands = () =>
+    chart.evaluate((host) => {
+      const canvases = [...host.querySelectorAll("canvas")];
+      const pane = canvases
+        .filter((c) => c.width > 0 && c.height > 0)
+        .sort((a, b) => b.width * b.height - a.width * a.height)[0];
+      if (!pane) return [];
+      const ctx = pane.getContext("2d");
+      if (!ctx) return [];
+      const row = ctx.getImageData(0, 4, pane.width, 1).data;
+      const scale = pane.width / pane.getBoundingClientRect().width;
+      const runs: { from: number; to: number }[] = [];
+      let from = -1;
+      for (let x = 0; x <= pane.width; x++) {
+        const i = x * 4;
+        const r = row[i] ?? 0;
+        const g = row[i + 1] ?? 0;
+        const b = row[i + 2] ?? 0;
+        const amber = x < pane.width && r > b + 6 && g > b + 3;
+        if (amber && from < 0) from = x;
+        else if (!amber && from >= 0) {
+          runs.push({ from: from / scale, to: (x - 1) / scale });
+          from = -1;
+        }
       }
-    }
-    const box = pane.getBoundingClientRect();
-    return runs
-      .filter((r) => r.to - r.from >= 2) // a band is a bar wide; a dash is a hairline
-      .map((r) => ({ x: box.left + (r.from + r.to) / 2, y: box.top + 40 }));
-  });
-  expect(bands.length).toBe(2);
+      const box = pane.getBoundingClientRect();
+      return runs
+        .filter((r) => r.to - r.from >= 2) // a band is a bar wide; a dash is a hairline
+        .map((r) => ({ x: box.left + (r.from + r.to) / 2, y: box.top + 40 }));
+    });
+  await expect.poll(async () => (await findBands()).length).toBe(2);
+  const bands = await findBands();
 
   // Hovering each band names its flag in the legend.
   const flags = page.locator(".q-legend-flags");

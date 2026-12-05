@@ -1,0 +1,111 @@
+import pytest
+
+from quantora_engine.analysis.errors import BadParams
+from quantora_engine.analysis.registry import REGISTRY, Spec, column_names, validate_specs
+
+
+def one(id_: str, params: dict[str, float] | None = None, tf: str = "1D"):  # type: ignore[no-untyped-def]
+    return validate_specs([Spec(id=id_, params=params or {})], tf=tf)[0]
+
+
+def test_defaults_fill_and_canonical_key() -> None:
+    rs = one("sma")
+    assert rs.key == "sma(n=50)"
+    assert rs.prefix == "sma_50"
+    assert rs.params == {"n": 50}
+    assert column_names(rs) == ["sma_50.value"]
+
+
+def test_registry_content() -> None:
+    assert set(REGISTRY) == {"sma", "ema", "bbands", "rsi", "macd", "atr", "obv", "vwap", "relvol"}
+    assert one("macd").key == "macd(fast=12,signal=9,slow=26)"
+    assert column_names(one("macd")) == [
+        "macd_12_26_9.macd",
+        "macd_12_26_9.signal",
+        "macd_12_26_9.hist",
+    ]
+    assert column_names(one("obv")) == ["obv.value", "obv.restart"]
+    assert column_names(one("bbands")) == [
+        "bbands_20_2p0.mid",
+        "bbands_20_2p0.upper",
+        "bbands_20_2p0.lower",
+    ]
+    assert one("vwap", tf="1h").key == "vwap()"
+    assert one("relvol").params == {"n": 20}
+
+
+def test_params_order_independent() -> None:
+    a = one("bbands", {"k": 2, "n": 20})
+    b = one("bbands", {"n": 20, "k": 2.0})
+    assert a.key == b.key == "bbands(k=2.0,n=20)"
+    assert a.params == b.params
+
+
+def test_integral_float_accepted_for_int_param() -> None:
+    assert one("rsi", {"n": 14.0}).key == "rsi(n=14)"
+
+
+def test_unknown_id_or_param_rejected() -> None:
+    with pytest.raises(BadParams) as e:
+        one("zigzag")
+    assert e.value.code == "analysis.bad_params"
+    assert e.value.status == 422
+    assert "zigzag" in e.value.message
+    with pytest.raises(BadParams) as e2:
+        one("sma", {"period": 5})
+    assert e2.value.code == "analysis.bad_params"
+    assert "period" in e2.value.message
+    assert e2.value.hint
+
+
+def test_bounds() -> None:
+    for n in (1, 1001):
+        with pytest.raises(BadParams):
+            one("sma", {"n": n})
+    one("sma", {"n": 2})
+    one("sma", {"n": 1000})
+    with pytest.raises(BadParams):
+        one("bbands", {"k": 0.05})
+    with pytest.raises(BadParams):
+        one("bbands", {"k": 10.5})
+    one("bbands", {"k": 0.1})
+    with pytest.raises(BadParams):
+        one("sma", {"n": 14.5})
+    with pytest.raises(BadParams):
+        one("rsi", {"n": float("nan")})
+
+
+def test_macd_fast_must_be_below_slow() -> None:
+    with pytest.raises(BadParams) as e:
+        one("macd", {"fast": 26, "slow": 26})
+    assert "fast" in e.value.message
+    with pytest.raises(BadParams):
+        one("macd", {"fast": 30, "slow": 12})
+    one("macd", {"fast": 5, "slow": 6})
+
+
+def test_more_than_8_specs_rejected() -> None:
+    specs = [Spec(id="sma", params={"n": n}) for n in range(2, 11)]
+    with pytest.raises(BadParams):
+        validate_specs(specs, tf="1D")
+    assert len(validate_specs(specs[:8], tf="1D")) == 8
+
+
+def test_duplicate_spec_rejected() -> None:
+    with pytest.raises(BadParams) as e:
+        validate_specs([Spec(id="sma"), Spec(id="sma", params={"n": 50})], tf="1D")
+    assert "sma" in e.value.message
+
+
+def test_empty_specs_rejected() -> None:
+    with pytest.raises(BadParams):
+        validate_specs([], tf="1D")
+
+
+def test_vwap_refused_above_4h() -> None:
+    for tf in ("1D", "1W", "1M"):
+        with pytest.raises(BadParams) as e:
+            one("vwap", tf=tf)
+        assert "intraday" in (e.value.hint or "")
+    for tf in ("1m", "1h", "4h"):
+        assert one("vwap", tf=tf).id == "vwap"

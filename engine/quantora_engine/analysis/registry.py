@@ -1,0 +1,267 @@
+"""Indicator definitions, parameter validation and canonical keys."""
+
+import math
+from dataclasses import dataclass
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from quantora_engine.analysis.errors import BadParams
+
+MAX_SPECS = 8
+INTRADAY_TFS: frozenset[str] = frozenset({"1m", "5m", "15m", "30m", "1h", "4h"})
+
+Number = int | float
+
+
+class ParamSpec(BaseModel):
+    name: str
+    kind: Literal["int", "float"]
+    default: float
+    min: float
+    max: float
+
+
+class OutputDef(BaseModel):
+    name: str
+    kind: Literal["float", "flag"]
+
+
+class IndicatorDef(BaseModel):
+    id: str
+    label: str
+    family: Literal["trend", "momentum", "volatility", "volume"]
+    inputs: tuple[str, ...]
+    outputs: tuple[OutputDef, ...]
+    params: tuple[ParamSpec, ...]
+    recursive: bool
+    needs_volume: bool
+    intraday_only: bool
+
+
+class Spec(BaseModel):
+    id: str
+    params: dict[str, float] = Field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ResolvedSpec:
+    id: str
+    params: dict[str, Number]
+    key: str  # canonical, e.g. "sma(n=50)"
+    prefix: str  # column prefix, e.g. "sma_50"
+
+
+def _period(name: str, default: int) -> ParamSpec:
+    return ParamSpec(name=name, kind="int", default=default, min=2, max=1000)
+
+
+def _out(*names: str, flag: tuple[str, ...] = ()) -> tuple[OutputDef, ...]:
+    return tuple(OutputDef(name=n, kind="flag" if n in flag else "float") for n in names)
+
+
+def _def(
+    id_: str,
+    label: str,
+    family: Literal["trend", "momentum", "volatility", "volume"],
+    inputs: tuple[str, ...],
+    outputs: tuple[OutputDef, ...],
+    params: tuple[ParamSpec, ...],
+    *,
+    recursive: bool,
+    needs_volume: bool = False,
+    intraday_only: bool = False,
+) -> IndicatorDef:
+    return IndicatorDef(
+        id=id_,
+        label=label,
+        family=family,
+        inputs=inputs,
+        outputs=outputs,
+        params=params,
+        recursive=recursive,
+        needs_volume=needs_volume,
+        intraday_only=intraday_only,
+    )
+
+
+REGISTRY: dict[str, IndicatorDef] = {
+    d.id: d
+    for d in (
+        _def(
+            "sma",
+            "Simple moving average",
+            "trend",
+            ("close",),
+            _out("value"),
+            (_period("n", 50),),
+            recursive=False,
+        ),
+        _def(
+            "ema",
+            "Exponential moving average",
+            "trend",
+            ("close",),
+            _out("value"),
+            (_period("n", 20),),
+            recursive=True,
+        ),
+        _def(
+            "bbands",
+            "Bollinger bands",
+            "volatility",
+            ("close",),
+            _out("mid", "upper", "lower"),
+            (_period("n", 20), ParamSpec(name="k", kind="float", default=2.0, min=0.1, max=10.0)),
+            recursive=False,
+        ),
+        _def(
+            "rsi",
+            "Relative strength index",
+            "momentum",
+            ("close",),
+            _out("value"),
+            (_period("n", 14),),
+            recursive=True,
+        ),
+        _def(
+            "macd",
+            "MACD",
+            "momentum",
+            ("close",),
+            _out("macd", "signal", "hist"),
+            (_period("fast", 12), _period("slow", 26), _period("signal", 9)),
+            recursive=True,
+        ),
+        _def(
+            "atr",
+            "Average true range",
+            "volatility",
+            ("high", "low", "close"),
+            _out("value"),
+            (_period("n", 14),),
+            recursive=True,
+        ),
+        _def(
+            "obv",
+            "On-balance volume",
+            "volume",
+            ("close", "volume"),
+            _out("value", "restart", flag=("restart",)),
+            (),
+            recursive=True,
+            needs_volume=True,
+        ),
+        _def(
+            "vwap",
+            "Volume-weighted average price",
+            "volume",
+            ("high", "low", "close", "volume"),
+            _out("value"),
+            (),
+            recursive=False,
+            needs_volume=True,
+            intraday_only=True,
+        ),
+        _def(
+            "relvol",
+            "Relative volume",
+            "volume",
+            ("volume",),
+            _out("value"),
+            (_period("n", 20),),
+            recursive=False,
+            needs_volume=True,
+        ),
+    )
+}
+
+
+def _bad(message: str, hint: str) -> BadParams:
+    return BadParams(message, hint)
+
+
+def _fmt(value: Number) -> str:
+    return str(value) if isinstance(value, int) else repr(value)
+
+
+def _resolve_param(ind: IndicatorDef, p: ParamSpec, raw: float) -> Number:
+    label = f"{p.name} for {ind.id}"
+    if isinstance(raw, bool) or not math.isfinite(raw):
+        raise _bad(f"The value of {label} is not a usable number.", "Use a plain number.")
+    if p.kind == "int":
+        if raw != int(raw):
+            raise _bad(
+                f"The {label} must be a whole number, not {raw}.",
+                f"Use a whole number from {int(p.min)} to {int(p.max)}.",
+            )
+        value: Number = int(raw)
+    else:
+        value = float(raw)
+    if not p.min <= value <= p.max:
+        lo, hi = (int(p.min), int(p.max)) if p.kind == "int" else (p.min, p.max)
+        raise _bad(
+            f"The {label} is {_fmt(value)}, outside the allowed range.",
+            f"Use a value from {lo} to {hi}.",
+        )
+    return value
+
+
+def _resolve(spec: Spec, tf: str) -> ResolvedSpec:
+    ind = REGISTRY.get(spec.id)
+    if ind is None:
+        raise _bad(
+            f"There is no indicator called '{spec.id}'.",
+            "Choose one of: " + ", ".join(REGISTRY) + ".",
+        )
+    names = {p.name for p in ind.params}
+    for name in spec.params:
+        if name not in names:
+            allowed = ", ".join(sorted(names)) or "none"
+            raise _bad(
+                f"The indicator '{ind.id}' has no parameter called '{name}'.",
+                f"Its parameters are: {allowed}.",
+            )
+    if ind.intraday_only and tf not in INTRADAY_TFS:
+        raise _bad(
+            f"{ind.label} cannot be calculated on {tf} bars.",
+            "VWAP needs intraday bars (4h or shorter) because it restarts each session.",
+        )
+    values: dict[str, Number] = {
+        p.name: _resolve_param(ind, p, spec.params.get(p.name, p.default)) for p in ind.params
+    }
+    if ind.id == "macd" and not values["fast"] < values["slow"]:
+        raise _bad(
+            "For MACD the fast period must be smaller than the slow period.",
+            f"You gave fast={values['fast']} and slow={values['slow']}.",
+        )
+    key = f"{ind.id}({','.join(f'{n}={_fmt(values[n])}' for n in sorted(values))})"
+    parts = [_fmt(values[p.name]).replace(".", "p") for p in ind.params]
+    prefix = "_".join([ind.id, *parts])
+    return ResolvedSpec(id=ind.id, params=values, key=key, prefix=prefix)
+
+
+def validate_specs(specs: list[Spec], *, tf: str) -> list[ResolvedSpec]:
+    if not specs:
+        raise _bad("No indicators were requested.", "Name at least one indicator.")
+    if len(specs) > MAX_SPECS:
+        raise _bad(
+            f"{len(specs)} indicators were requested; the limit is {MAX_SPECS}.",
+            "Remove some indicators and try again.",
+        )
+    out: list[ResolvedSpec] = []
+    seen: set[str] = set()
+    for spec in specs:
+        rs = _resolve(spec, tf)
+        if rs.key in seen:
+            raise _bad(
+                f"The indicator {rs.key} was requested twice.",
+                "Ask for each indicator and parameter set once.",
+            )
+        seen.add(rs.key)
+        out.append(rs)
+    return out
+
+
+def column_names(rs: ResolvedSpec) -> list[str]:
+    return [f"{rs.prefix}.{o.name}" for o in REGISTRY[rs.id].outputs]

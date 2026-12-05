@@ -13,13 +13,27 @@ One section per check in design §12 (`docs/superpowers/specs/2026-12-02-quantor
   - cargo test: 32 passed, 3 ignored.
   - Playwright e2e: 30 passed, plus 2 screenshot specs.
 
-## Check 2: end to end
+## Check 2: end to end (2026-12-05, `00db296`)
 
-Pending: an owner-run check (Task 10).
+- **How:** the debug build, launched on an emptied `.dev-data-onboarding`. The owner went through onboarding, entered their Alpaca key in the app's form (the agent never saw it), switched to Sync, added AAPL and SPY (Alpaca) and BTCUSDT (Binance), and synced.
+- **What the engine stored** (read from `app.sqlite`'s task table afterwards): 13 tasks, all completed, none failed.
+
+  | Dataset | Bars stored | From |
+  |---|---|---|
+  | AAPL 1D | 2,747 | 2016-01-04 (Alpaca's start) |
+  | AAPL 1h (and 4h), derived from 30m | 44,866 1h, 40,562 4h | 2016-01-01 |
+  | SPY 1D | 2,747 | 2016-01-04 |
+  | BTCUSDT 1D | 3,397 | 2017-08-17 (Binance's listing) |
+  | BTCUSDT 1h | 81,415 | 2018-01-11 |
+
+  Follow syncs for the open chart ran with nothing new to add, as expected.
+- **Network:** 509 audited requests, all to allowlisted hosts (`data.alpaca.markets` 415, `data-api.binance.vision` 90, `paper-api.alpaca.markets` 4). One `egress_blocked`: the key check, made while the app was still Offline, refused with `network.blocked`, as designed.
+- **The owner saw:** charts render, scrolling back loads older bars, and the Evidence drawer shows source, volume scope and issues.
+- **1m** was not synced in this session; the 5-year BTCUSDT 1m sync is covered by checks 4 and 5.
 
 ## Check 3: offline
 
-Pending: an owner-run check (Task 10).
+**Pending, owner-run.** The owner chose to move on after check 2 (2026-12-05). What exists so far: the offline `lsof` picture of the debug build in `docs/HARDWARE.md` (loopback only, 2026-12-04), the gateway's offline tests (`engine/tests/net/`), and check 2's one `egress_blocked` refusal while Offline. Still to do: Offline plus relaunch with charts, watchlists, search, import and export; the egress log at 0 since the switch; `nettop`/`lsof` on the app, engine and WebKit processes.
 
 ## Check 4: memory
 
@@ -98,7 +112,7 @@ Pending: this needs the app on a tmp data folder. The app is single-instance, an
 
 ## Check 9: UI smoothness
 
-Pending: an owner-run check (Task 10).
+**Pending, owner-run** (Safari Timelines while panning, zooming and switching timeframe and symbol). The launch-to-chart timings from 2026-12-04 are in `docs/HARDWARE.md` (chart interactive 1.61 to 1.88 s, budget 3 s); they were not retaken on the restyled build.
 
 ## Check 10: security (2026-12-05, `2b1d5df`)
 
@@ -132,3 +146,7 @@ Run against the owner's debug build, with its engine on `.dev-data-tauri` (pid 8
 - **CSP:** `app/src-tauri/tauri.conf.json` sets `default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* ws://127.0.0.1:*`, so no remote origin is allowed. Two parts are left for Task 10:
   - The Web Inspector check (`fetch("https://example.com")` refused) is an owner step.
   - The OS-level offline check (`nettop`, `lsof`) belongs with check 3. In Sync mode, `lsof` showed the engine's loopback listener and one HTTPS connection to Binance, as expected.
+
+## VoiceOver and eye checks
+
+**Pending, owner-run:** VoiceOver on Asset, Watchlists and the import wizard; the app-side looks of 8.1 (relaunch), 8.2 (engine-down banner), 8.3 (migration screen) and the pressure banner; and the Web Inspector CSP `fetch` (check 10). Each has tests (named in its section); only the eye check is missing.

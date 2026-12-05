@@ -68,7 +68,7 @@
 .q-choices {
   display: inline-flex;
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-s);
+  border-radius: var(--q-radius-control);
   overflow: hidden;
 }
 
@@ -146,7 +146,7 @@
   height: var(--q-control-height);
   padding: 0 var(--q-space-2);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-s);
+  border-radius: var(--q-radius-control);
   background: var(--q-night);
   color: var(--q-snow);
   font: inherit;

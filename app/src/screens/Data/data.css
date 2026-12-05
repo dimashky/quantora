@@ -64,7 +64,7 @@
   height: var(--q-control-height);
   padding: 0 var(--q-space-2);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-s);
+  border-radius: var(--q-radius-control);
   background: var(--q-night);
   color: var(--q-snow);
   font: inherit;
@@ -217,7 +217,7 @@
   gap: var(--q-space-2);
   height: 28px;
   padding: 0 var(--q-space-1);
-  border-radius: var(--q-radius-s);
+  border-radius: var(--q-radius-control);
 }
 
 .q-sync-check:hover {
@@ -344,7 +344,7 @@
 
 .q-sync-row[aria-current="true"] {
   background: var(--q-hover);
-  box-shadow: inset 2px 0 0 var(--q-snow);
+  box-shadow: inset 3px 0 0 var(--q-primary);
 }
 
 .q-sync-note {
@@ -802,7 +802,7 @@
   margin-left: var(--q-space-2);
   padding: 0 6px;
   border: 1px solid var(--q-hairline);
-  border-radius: 9px;
+  border-radius: var(--q-radius-pill);
   color: var(--q-mist);
   font-size: var(--q-text-12);
   line-height: 16px;

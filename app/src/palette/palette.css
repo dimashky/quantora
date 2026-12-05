@@ -81,7 +81,7 @@
 
 .q-palette-item[data-selected="true"] {
   background: var(--q-raised);
-  box-shadow: inset 2px 0 0 var(--q-primary);
+  box-shadow: inset 3px 0 0 var(--q-primary);
 }
 
 .q-palette-hint {

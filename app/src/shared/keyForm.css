@@ -8,7 +8,7 @@
   flex-direction: column;
   gap: var(--q-space-3);
   max-width: 420px;
-  border-radius: var(--q-radius-s);
+  border-radius: var(--q-radius-card);
 }
 
 .q-key-form:focus-visible {
@@ -47,7 +47,7 @@
   height: var(--q-control-height);
   padding: 0 var(--q-space-2);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-s);
+  border-radius: var(--q-radius-control);
   background: var(--q-night);
   color: var(--q-snow);
   font: inherit;

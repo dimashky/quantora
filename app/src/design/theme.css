@@ -30,8 +30,6 @@
   --q-highlight: rgb(255 255 255 / 0.06);
   --q-shadow: rgb(0 0 0 / 0.8);
   --q-scrim: rgb(0 0 0 / 0.65);
-  --q-shadow-overlay:
-    inset 0 1px 0 var(--q-highlight), 0 16px 40px -20px var(--q-shadow);
 }
 
 /* ---- Colour: Daylight, Steady's light palette (same roles) ---- */
@@ -59,8 +57,6 @@
   --q-highlight: rgb(255 255 255 / 0.7);
   --q-shadow: rgb(16 16 20 / 0.14);
   --q-scrim: rgb(16 16 20 / 0.45);
-  --q-shadow-overlay:
-    inset 0 1px 0 var(--q-highlight), 0 16px 40px -20px var(--q-shadow);
 }
 
 /* ---- Colour-blind-safe up/down: blue rises, orange falls ---- */
@@ -106,10 +102,17 @@
   --q-space-6: 32px;
   --q-space-7: 48px;
 
-  /* Radius grows with the size of the surface. */
-  --q-radius-s: 4px;
-  --q-radius-m: 6px;
-  --q-radius-l: 10px;
+  /* Steady's radii: controls 10, cards and panels 12, sheets and dialogs 20, pills round. */
+  --q-radius-control: 10px;
+  --q-radius-card: 12px;
+  --q-radius-sheet: 20px;
+  --q-radius-pill: 9999px;
+
+  /* Elevation: a faint top highlight for panels; the same plus a deep soft drop for things
+     that float (menus, dialogs, the palette, banners). */
+  --q-elev-card: inset 0 1px 0 var(--q-highlight);
+  --q-elev-pop:
+    inset 0 1px 0 var(--q-highlight), 0 16px 40px -20px var(--q-shadow);
   --q-control-height: 28px;
 
   --q-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);

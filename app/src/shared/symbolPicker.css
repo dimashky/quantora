@@ -11,7 +11,7 @@
   box-sizing: border-box;
   padding: 0 var(--q-space-2);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-s);
+  border-radius: var(--q-radius-control);
   background: var(--q-night);
   color: var(--q-snow);
   font: inherit;
@@ -54,6 +54,7 @@
 
 .q-sym-hit[aria-selected="true"] {
   background: var(--q-hover);
+  box-shadow: inset 3px 0 0 var(--q-primary);
 }
 
 .q-sym-hit[aria-disabled="true"] {

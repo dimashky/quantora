@@ -16,7 +16,7 @@
   height: var(--q-control-height);
   padding: 0 var(--q-space-3);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-s);
+  border-radius: var(--q-radius-control);
   background: var(--q-raised);
   color: var(--q-snow);
   font: inherit;
@@ -117,7 +117,7 @@
 
 .q-tabs-trigger:focus-visible {
   outline-offset: -2px;
-  border-radius: var(--q-radius-s);
+  border-radius: var(--q-radius-control);
 }
 
 .q-tabs-content:focus-visible {
@@ -140,9 +140,9 @@
   overflow: auto;
   padding: var(--q-space-5);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-l);
+  border-radius: var(--q-radius-sheet);
   background: var(--q-deep-slate);
-  box-shadow: var(--q-shadow-overlay);
+  box-shadow: var(--q-elev-pop);
   color: var(--q-snow);
   transform: translate(-50%, -50%);
 }
@@ -181,7 +181,7 @@
 .q-tooltip {
   border: 1px solid var(--q-hairline);
   background: var(--q-raised);
-  box-shadow: var(--q-shadow-overlay);
+  box-shadow: var(--q-elev-pop);
   color: var(--q-snow);
   transform-origin: var(--radix-popper-transform-origin);
 }
@@ -189,7 +189,7 @@
 .q-menu {
   min-width: 180px;
   padding: var(--q-space-1);
-  border-radius: var(--q-radius-m);
+  border-radius: var(--q-radius-card);
 }
 
 .q-menu-item {
@@ -197,7 +197,7 @@
   align-items: center;
   height: 26px;
   padding: 0 var(--q-space-2);
-  border-radius: var(--q-radius-s);
+  border-radius: var(--q-radius-control);
   cursor: default;
   user-select: none;
 }
@@ -230,7 +230,7 @@
 .q-tooltip {
   max-width: 280px;
   padding: var(--q-space-1) var(--q-space-2);
-  border-radius: var(--q-radius-m);
+  border-radius: var(--q-radius-control);
   font-size: var(--q-text-12);
   line-height: var(--q-leading-12);
 }

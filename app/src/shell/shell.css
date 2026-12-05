@@ -1,10 +1,11 @@
 /*
  * The window frame. Quiet chrome: one title row across the top (the traffic lights on the
- * left, the screen title after the rail), the rail on Deep slate below it, the screen on
- * Night, the status bar on Deep slate. Amber appears only for attention (a restart in
- * progress, a failure, elevated pressure) and as the focus ring.
+ * left, the screen title after the rail), the rail on Steady graphite below it, the screen
+ * on Night under a faint mint glow, the status bar on graphite. Mint marks the current
+ * screen and focus; amber appears only for attention (a restart in progress, a failure,
+ * elevated pressure).
  *
- * The rail is always dark navy, in both themes and whatever the system appearance: its
+ * The rail is always dark graphite, in both themes and whatever the system appearance: its
  * body carries data-theme="dark", so Daylight doesn't repaint it or its icons. The
  * traffic lights' strip above it belongs to the title row and follows the page's theme.
  */
@@ -68,7 +69,7 @@
   height: 40px;
   padding: 0;
   border: 0;
-  border-radius: var(--q-radius-m);
+  border-radius: var(--q-radius-control);
   background: transparent;
   color: var(--q-mist);
   cursor: default;
@@ -87,7 +88,7 @@
   color: var(--q-snow);
 }
 
-/* The current screen: a short Snow rule on the rail's outer edge. */
+/* The current screen: a short mint rule on the rail's outer edge. */
 .q-rail-item[aria-current="page"]::before {
   content: "";
   position: absolute;
@@ -96,7 +97,7 @@
   left: -16px;
   width: 2px;
   border-radius: 0 1px 1px 0;
-  background: var(--q-snow);
+  background: var(--q-primary);
 }
 
 /* ---- Screen ---- */
@@ -107,7 +108,12 @@
   grid-column: 2;
   min-width: 0;
   min-height: 0;
-  background: var(--q-night);
+  /* Steady's faint mint glow at the top, behind the title and toolbars. The chart paints
+     its own opaque Night, so the glow never sits behind the plot. */
+  background:
+    radial-gradient(60rem 26rem at 50% -10rem, var(--q-glow), transparent 70%)
+      top / 100% 36rem no-repeat,
+    var(--q-night);
 }
 
 .q-titlebar {
@@ -172,9 +178,9 @@
   gap: var(--q-space-2);
   padding: var(--q-space-1) var(--q-space-3);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-m);
+  border-radius: var(--q-radius-card);
   background: var(--q-raised);
-  box-shadow: var(--q-shadow-overlay);
+  box-shadow: var(--q-elev-pop);
   color: var(--q-snow);
 }
 

@@ -56,4 +56,76 @@ describe("stylesheet scope", () => {
     );
     expect(offenders.map((f) => relative(SRC, f))).toEqual([]);
   });
+
+  it("radii are tokens", () => {
+    const allowed =
+      /^(0|1px|2px|3px|50%|inherit|0 1px 1px 0|var\(--q-radius-(control|card|sheet|pill)\))$/;
+    const offenders: string[] = [];
+    for (const file of stylesheets(SRC)) {
+      const css = readFileSync(file, "utf8");
+      for (const [, value] of css.matchAll(/border-radius:\s*([^;]+);/g)) {
+        if (!allowed.test((value ?? "").trim()))
+          offenders.push(`${relative(SRC, file)}: ${value ?? ""}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+    const theme = readFileSync(join(SRC, "design/theme.css"), "utf8");
+    expect(theme).not.toMatch(/--q-radius-(s|m|l):/);
+    for (const [name, px] of [
+      ["control", "10px"],
+      ["card", "12px"],
+      ["sheet", "20px"],
+      ["pill", "9999px"],
+    ] as const)
+      expect(theme).toContain(`--q-radius-${name}: ${px};`);
+  });
+
+  it("floating surfaces use the pop elevation", () => {
+    const primitives = readFileSync(
+      join(SRC, "design/primitives/primitives.css"),
+      "utf8",
+    );
+    const shell = readFileSync(join(SRC, "shell/shell.css"), "utf8");
+    for (const [css, selector] of [
+      [primitives, ".q-dialog"],
+      [primitives, ".q-menu,\n.q-tooltip"],
+      [shell, ".q-gate-banner"],
+    ] as const) {
+      const rule = new RegExp(
+        `${selector.replace(/[.]/g, "\\.")} \\{[^}]*box-shadow: var\\(--q-elev-pop\\)`,
+      );
+      expect(css, selector).toMatch(rule);
+    }
+    expect(primitives + shell).not.toContain("--q-shadow-overlay");
+  });
+
+  it("selected rows carry the mint start bar", () => {
+    const rules: [string, string][] = [
+      ["screens/Watchlists/watchlists.css", ".q-wl-list[data-selected]"],
+      ["screens/Data/data.css", '.q-sync-row[aria-current="true"]'],
+      ["palette/palette.css", '.q-palette-item[data-selected="true"]'],
+      ["shared/symbolPicker.css", '.q-sym-hit[aria-selected="true"]'],
+    ];
+    for (const [file, selector] of rules) {
+      const css = readFileSync(join(SRC, file), "utf8");
+      const at = css.indexOf(`${selector} {`);
+      expect(at, selector).toBeGreaterThanOrEqual(0);
+      const body = css.slice(at, css.indexOf("}", at));
+      expect(body, selector).toContain(
+        "box-shadow: inset 3px 0 0 var(--q-primary)",
+      );
+    }
+  });
+
+  it("the glow sits behind the header, never the chart", () => {
+    const shell = readFileSync(join(SRC, "shell/shell.css"), "utf8");
+    expect(shell).toMatch(
+      /radial-gradient\(60rem 26rem at 50% -10rem, var\(--q-glow\), transparent 70%\)/,
+    );
+    const asset = readFileSync(
+      join(SRC, "screens/AssetWorkspace/asset.css"),
+      "utf8",
+    );
+    expect(asset).not.toContain("--q-glow");
+  });
 });

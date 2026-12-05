@@ -24,6 +24,7 @@
   overflow-y: auto;
   border-right: 1px solid var(--q-hairline);
   background: var(--q-deep-slate);
+  box-shadow: var(--q-elev-card);
 }
 
 .q-wl-side-head {
@@ -55,11 +56,12 @@
   display: flex;
   align-items: center;
   min-height: 32px;
-  border-radius: var(--q-radius-s);
+  border-radius: var(--q-radius-card);
 }
 
 .q-wl-list[data-selected] {
   background: var(--q-selection);
+  box-shadow: inset 3px 0 0 var(--q-primary);
 }
 
 .q-wl-list[data-dragging] {
@@ -83,7 +85,7 @@
   padding: 0 var(--q-space-2);
   overflow: hidden;
   border: 0;
-  border-radius: var(--q-radius-s);
+  border-radius: var(--q-radius-control);
   background: transparent;
   color: var(--q-mist);
   font: inherit;
@@ -143,7 +145,7 @@
   height: var(--q-control-height);
   padding: 0 var(--q-space-2);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-s);
+  border-radius: var(--q-radius-control);
   background: var(--q-night);
   color: var(--q-snow);
   font: inherit;

@@ -26,7 +26,7 @@
   font-size: var(--q-text-28);
   line-height: var(--q-leading-28);
   font-weight: 600;
-  border-radius: var(--q-radius-s);
+  border-radius: var(--q-radius-control);
 }
 
 .q-ob-body {

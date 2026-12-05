@@ -26,6 +26,7 @@
   overflow-y: auto;
   border-left: 1px solid var(--q-hairline);
   background: var(--q-deep-slate);
+  box-shadow: var(--q-elev-card);
 }
 
 .q-dash-section {

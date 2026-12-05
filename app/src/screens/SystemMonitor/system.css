@@ -27,6 +27,7 @@
   overscroll-behavior: contain;
   border-left: 1px solid var(--q-hairline);
   background: var(--q-deep-slate);
+  box-shadow: var(--q-elev-card);
 }
 
 /* ---- Readout line: like the Asset toolbar, a single quiet row ---- */

@@ -6,7 +6,15 @@ The desktop app is a Tauri 2 shell (Rust) around a React UI. The shell starts a 
 
 ## Status
 
-Phase 1 through the screens (milestones M0–M6) is done: the engine, the shell, and the Onboarding, Dashboard, Asset, Watchlists, Data, System and Settings screens. Final verification (M7) is not started. Forecasting models and OpenAI reasoning are later phases. See [docs/PROGRESS.md](docs/PROGRESS.md).
+Phase 1 through the screens (milestones M0–M6) is done: the engine, the shell, and the Onboarding, Dashboard, Asset, Watchlists, Data, System and Settings screens. See [docs/PROGRESS.md](docs/PROGRESS.md).
+
+| Phase | What it builds |
+|---|---|
+| 1 (current) | App foundation, data, charts and hardware-aware resource management. Only M7 verification is left. |
+| 2 | Analysis engines: indicators, volume, statistics, multi-timeframe, patterns, market regime, scanner. |
+| 3 — Kronos | Official Kronos-base in its own model-worker process. It runs on the CPU first as a reference, then on the Apple GPU (MPS). This phase also adds the scheduler that loads and unloads models, the Forecast Lab screen, statistical baselines, and one alternative model. |
+| 4 — LLM | OpenAI integration: routing between cheaper and stronger models, the Research Manager and its agents, a validator, reports, and a Cost Manager for API spend. |
+| 5–8 | Fundamentals and sentiment, advanced intelligence, model evaluation, then hardening, packaging and backup. |
 
 ## Requirements
 

@@ -106,7 +106,18 @@ export function AssetWorkspace() {
 
   const coverage = useCoverage(instrument?.id);
   const timeframes = datasetTimeframes(coverage.data ?? []);
-  const tf = pickTimeframe(timeframes, tfChoice, settings.data?.default_tf);
+  // A timeframe picked although it has no data yet: shown (with its sync) for that symbol
+  // only, so it does not follow to the next symbol.
+  const [unsynced, setUnsynced] = useState<{
+    instrumentId: number;
+    tf: Timeframe;
+  } | null>(null);
+  const tf =
+    instrument !== undefined &&
+    unsynced?.instrumentId === instrument.id &&
+    unsynced.tf === tfChoice
+      ? tfChoice
+      : pickTimeframe(timeframes, tfChoice, settings.data?.default_tf);
   const sources = sourcesFor(coverage.data ?? [], tf);
   const source =
     sources.find((s) => s.source === sourceChoice)?.source ??
@@ -343,6 +354,11 @@ export function AssetWorkspace() {
         timeframes={timeframes}
         tf={tf}
         onTimeframe={(t) => {
+          setUnsynced(
+            instrument && !timeframes.includes(t)
+              ? { instrumentId: instrument.id, tf: t }
+              : null,
+          );
           startSwitch(() => {
             setAssetTf(t); // the source and any asked-for bar go with it
             setFocus(null);

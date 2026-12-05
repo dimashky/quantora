@@ -472,6 +472,18 @@
   align-items: center;
 }
 
+/* The label fills the row, so hints line up on its right edge. */
+.q-radio-item .q-radio-label {
+  flex: 1;
+}
+
+.q-radio-hint {
+  margin-left: auto;
+  padding-left: var(--q-space-4);
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+}
+
 .q-radio-check {
   display: inline-flex;
   color: var(--q-snow);

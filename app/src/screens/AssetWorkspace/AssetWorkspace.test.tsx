@@ -1342,6 +1342,75 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("the timeframe menu lists every timeframe and marks the ones not synced", async () => {
+    const user = userEvent.setup();
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance"), cov(2, "1D", "binance")] },
+    });
+    fetchBars.mockResolvedValue(page(100));
+    renderWorkspace();
+    await screen.findByTestId("chart");
+    await user.click(screen.getByRole("button", { name: "Timeframe: 1h" }));
+    const menu = await screen.findByRole("menu");
+    const items = within(menu).getAllByRole("menuitemradio");
+    expect(items.map((i) => i.textContent)).toEqual([
+      "1mNot synced",
+      "5mNot synced",
+      "15mNot synced",
+      "30mNot synced",
+      "1h",
+      "4hNot synced",
+      "1D",
+      "1WNot synced",
+      "1MNot synced",
+    ]);
+  });
+
+  it("picking a timeframe with no data offers to sync it", async () => {
+    const user = userEvent.setup();
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance")] },
+    });
+    fetchBars.mockResolvedValue(page(100));
+    renderWorkspace();
+    await screen.findByTestId("chart");
+    await user.click(screen.getByRole("button", { name: "Timeframe: 1h" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /^4h/ }));
+    expect(
+      await screen.findByRole("button", { name: "Timeframe: 4h" }),
+    ).toBeTruthy();
+    await user.click(
+      await screen.findByRole("button", { name: "Sync 4h for BTCUSDT" }),
+    );
+    expect(apiCall).toHaveBeenCalledWith("post", "/sync", {
+      body: { instrument_ids: [2], timeframes: ["4h"] },
+    });
+  });
+
+  it("an unsynced timeframe picked for one symbol does not follow to the next", async () => {
+    const user = userEvent.setup();
+    engineAnswers({
+      instruments: [BTC, ETH],
+      coverage: {
+        2: [cov(2, "1h", "binance")],
+        3: [cov(3, "1h", "binance")],
+      },
+    });
+    fetchBars.mockResolvedValue(page(100));
+    renderWorkspace();
+    await screen.findByTestId("chart");
+    await user.click(screen.getByRole("button", { name: "Timeframe: 1h" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /^4h/ }));
+    await screen.findByRole("button", { name: "Sync 4h for BTCUSDT" });
+    await user.click(screen.getByRole("button", { name: /Instrument: BTC/ }));
+    await user.click(await screen.findByRole("menuitem", { name: /ETHUSDT/ }));
+    expect(
+      await screen.findByRole("button", { name: "Timeframe: 1h" }),
+    ).toBeTruthy();
+  });
+
   it("selection survives leaving and returning to Asset", async () => {
     const user = userEvent.setup();
     engineAnswers({

@@ -12,6 +12,8 @@ import { Check } from "./icons";
 export interface RadioOption<T extends string> {
   value: T;
   label: ReactNode;
+  /** Quiet words after the label, such as "Not synced". */
+  hint?: string | undefined;
 }
 
 export interface RadioMenuProps<T extends string> {
@@ -50,7 +52,12 @@ export function RadioMenu<T extends string>({
               value={o.value}
               className="q-menu-item q-radio-item"
             >
-              <span className="q-radio-label">{o.label}</span>
+              <span className="q-radio-label">
+                {o.label}
+                {o.hint !== undefined && (
+                  <span className="q-radio-hint">{o.hint}</span>
+                )}
+              </span>
               <MenuPrimitive.ItemIndicator className="q-radio-check">
                 <Check />
               </MenuPrimitive.ItemIndicator>

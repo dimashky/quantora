@@ -22,7 +22,7 @@ import type { Timeframe } from "../../engine/bars";
 import { usePalette } from "../../palette/store";
 import { Chevron } from "../../shared/icons";
 import { RadioMenu } from "../../shared/RadioMenu";
-import type { Instrument, Sessions } from "./data";
+import { type Instrument, type Sessions, TIMEFRAMES } from "./data";
 import { instrumentName, plural } from "./format";
 import { EvidenceGlyph } from "./icons";
 
@@ -112,7 +112,12 @@ export function Toolbar(props: ToolbarProps) {
       <RadioMenu
         label="Timeframe"
         value={tf}
-        options={timeframes.map((t) => ({ value: t, label: t }))}
+        // Every timeframe: one with no data yet says so, and picking it offers its sync.
+        options={TIMEFRAMES.map((t) => ({
+          value: t,
+          label: t,
+          hint: timeframes.includes(t) ? undefined : "Not synced",
+        }))}
         onChange={(t) => {
           props.onTimeframe(t);
         }}

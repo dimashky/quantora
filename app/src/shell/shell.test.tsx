@@ -280,6 +280,14 @@ describe("Rail", () => {
     }
   });
 
+  it("rail items dip when pressed", () => {
+    ready();
+    wrap(<Layout />);
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    for (const item of within(nav).getAllByRole("button"))
+      expect(item.classList.contains("q-press")).toBe(true);
+  });
+
   it("rail fully keyboard navigable", async () => {
     const user = userEvent.setup();
     ready();

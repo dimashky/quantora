@@ -150,7 +150,7 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
         <h2 className="q-drawer-title">Evidence</h2>
         <button
           type="button"
-          className="q-icon-button"
+          className="q-icon-button q-press"
           aria-label="Close evidence"
           onClick={props.onClose}
         >

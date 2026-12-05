@@ -128,4 +128,12 @@ describe("stylesheet scope", () => {
     );
     expect(asset).not.toContain("--q-glow");
   });
+
+  it("old motion tokens are gone", () => {
+    const old = /--q-ease-out\b|--q-duration-(panel|drawer)\b/;
+    const offenders = stylesheets(SRC).filter((f) =>
+      old.test(readFileSync(f, "utf8")),
+    );
+    expect(offenders.map((f) => relative(SRC, f))).toEqual([]);
+  });
 });

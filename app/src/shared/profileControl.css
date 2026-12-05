@@ -16,7 +16,7 @@
   font: inherit;
   text-align: left;
   cursor: default;
-  transition: border-color var(--q-duration-panel) var(--q-ease-out);
+  transition: border-color var(--q-dur-base) var(--q-ease-settle);
 }
 
 .q-profile-trigger:hover:not(:disabled),

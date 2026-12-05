@@ -21,6 +21,7 @@ export function Button({
       type={type}
       className={cx(
         "q-button",
+        "q-press",
         variant === "quiet" && "q-button--quiet",
         variant === "destructive" && "q-button--destructive",
         className,

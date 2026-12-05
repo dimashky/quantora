@@ -73,9 +73,6 @@
   background: transparent;
   color: var(--q-mist);
   cursor: default;
-  transition:
-    background-color var(--q-duration-panel) var(--q-ease-out),
-    color var(--q-duration-panel) var(--q-ease-out);
 }
 
 .q-rail-item:hover {

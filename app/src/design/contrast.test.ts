@@ -7,6 +7,7 @@ import {
   TEXT_SURFACES,
   THEMES,
   CANVAS_FONT,
+  MOTION,
   TYPE_SCALE,
   cbSafe,
   cssVarName,
@@ -399,14 +400,48 @@ describe("theme.css stays in step with tokens.ts", () => {
     expect(css).toMatch(/:root\s*\{[^}]*font-variant-numeric:\s*tabular-nums/);
   });
 
+  const STEADY_SPRING =
+    "linear(0, 0.065, 0.213, 0.39, 0.563, 0.712, 0.83, 0.917, 0.976, 1.012, 1.031, 1.038, 1.037, 1.033, 1.026, 1.019, 1.013, 1.008, 1.004, 1.002, 1, 0.999, 0.999, 0.999, 0.999, 0.999, 0.999, 0.999, 1, 1, 1)";
+  const STEADY_POP =
+    "linear(0, 0.08, 0.269, 0.501, 0.726, 0.913, 1.047, 1.127, 1.16, 1.158, 1.133, 1.097, 1.059, 1.025, 1, 0.983, 0.975, 0.974, 0.976, 0.982, 0.988, 0.994, 0.999, 1.002, 1.004, 1.004, 1.004, 1.003, 1.002, 1.001, 1.001, 1)";
+  const flat = (v: string | undefined) =>
+    (v ?? "").replace(/\s+/g, " ").replace(/\( /g, "(").replace(/,? \)/g, ")");
+
+  it("curves and durations are Steady's", () => {
+    const root = new Map<string, string>();
+    for (const m of css.matchAll(/(--q-(?:ease|dur)-[a-z]+):\s*([^;]+);/g))
+      if (m[1] && !root.has(m[1])) root.set(m[1], m[2] ?? "");
+    expect(root.get("--q-ease-settle")).toBe("cubic-bezier(0.23, 1, 0.32, 1)");
+    expect(root.get("--q-ease-sheet")).toBe("cubic-bezier(0.32, 0.72, 0, 1)");
+    expect(flat(root.get("--q-ease-spring"))).toBe(STEADY_SPRING);
+    expect(flat(root.get("--q-ease-pop"))).toBe(STEADY_POP);
+    expect(root.get("--q-dur-fast")).toBe("100ms");
+    expect(root.get("--q-dur-base")).toBe("160ms");
+    expect(root.get("--q-dur-slow")).toBe("320ms");
+    expect(root.get("--q-dur-sheet")).toBe("520ms");
+    expect(MOTION).toEqual({
+      fastMs: 100,
+      baseMs: 160,
+      slowMs: 320,
+      sheetMs: 520,
+    });
+  });
+
+  it("press dips to 0.97 and springs back", () => {
+    const press = block(".q-press");
+    expect(press.get("transition-timing-function")).toMatch(
+      /^var\(--q-ease-spring\),/,
+    );
+    expect(block(".q-press:active").get("scale")).toBe("0.97");
+  });
+
   it("switches motion off under prefers-reduced-motion", () => {
     const reduced =
       /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/.exec(css);
     expect(reduced, "reduced-motion block").not.toBeNull();
-    expect(reduced?.[1]).toMatch(/--q-duration-panel:\s*0ms/);
-    expect(reduced?.[1]).toMatch(/--q-duration-drawer:\s*0ms/);
     expect(reduced?.[1]).toMatch(/animation-duration:\s*0\.01ms !important/);
     expect(reduced?.[1]).toMatch(/transition-duration:\s*0\.01ms !important/);
+    expect(reduced?.[1]).toMatch(/\.q-press:active\s*\{\s*scale:\s*none/);
   });
 
   it("references no remote origin", () => {

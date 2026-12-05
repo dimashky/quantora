@@ -148,5 +148,10 @@ export const TYPE_SCALE = [12, 14, 16, 20, 28] as const;
 export const CANVAS_FONT =
   '"Geist Variable", -apple-system, system-ui, sans-serif';
 
-/** Panel open; the drawer uses a spring of the same length. */
-export const MOTION = { panelMs: 140, drawerMs: 320 } as const;
+/** Steady's durations: a response to a press, panels, the drawer, sheets. */
+export const MOTION = {
+  fastMs: 100,
+  baseMs: 160,
+  slowMs: 320,
+  sheetMs: 520,
+} as const;

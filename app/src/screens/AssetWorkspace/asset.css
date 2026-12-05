@@ -34,7 +34,7 @@
   color: var(--q-snow);
   font: inherit;
   cursor: default;
-  transition: background-color var(--q-duration-panel) var(--q-ease-out);
+  transition: background-color var(--q-dur-base) var(--q-ease-settle);
 }
 
 .q-instrument-trigger:hover,
@@ -185,7 +185,7 @@
   position: relative;
   min-width: 0;
   min-height: 0;
-  transition: opacity var(--q-duration-panel) var(--q-ease-out);
+  transition: opacity var(--q-dur-base) var(--q-ease-settle);
 }
 
 /* Another dataset is loading: the old chart stays, quieter. */
@@ -338,7 +338,7 @@
   background: var(--q-deep-slate);
   transform: translateX(0);
   transition:
-    transform var(--q-duration-drawer) var(--q-ease-spring),
+    transform var(--q-dur-slow) var(--q-ease-sheet),
     visibility 0s linear 0s;
   box-shadow: var(--q-elev-card);
 }
@@ -347,8 +347,8 @@
   visibility: hidden;
   transform: translateX(100%);
   transition:
-    transform var(--q-duration-drawer) var(--q-ease-out),
-    visibility 0s linear var(--q-duration-drawer);
+    transform var(--q-dur-slow) var(--q-ease-settle),
+    visibility 0s linear var(--q-dur-slow);
 }
 
 .q-drawer:focus-visible {
@@ -434,7 +434,7 @@
   font: inherit;
   text-align: left;
   cursor: default;
-  transition: border-color var(--q-duration-panel) var(--q-ease-out);
+  transition: border-color var(--q-dur-base) var(--q-ease-settle);
 }
 
 .q-source-trigger:hover,
@@ -706,14 +706,30 @@
   white-space: nowrap;
 }
 
-/* ---- First-load skeleton: the chart's shape, still (motion only answers the user) ---- */
+/* ---- First-load skeleton: the chart's shape, with Steady's shimmer ---- */
 .q-chart-skeleton {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 64px;
   grid-template-rows: 78fr 22fr;
   height: 100%;
   padding: var(--q-space-6) 0 var(--q-space-6) var(--q-space-6);
   background: var(--q-night);
+}
+
+.q-chart-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 35%,
+    color-mix(in srgb, var(--q-snow) 5%, transparent) 50%,
+    transparent 65%
+  );
+  background-size: 200% 100%;
+  animation: q-shimmer 1.8s ease-in-out infinite;
+  pointer-events: none;
 }
 
 .q-skeleton-price,
@@ -757,7 +773,7 @@
   position: absolute;
   background: var(--q-mist);
   opacity: 0;
-  transition: opacity var(--q-duration-panel) var(--q-ease-out);
+  transition: opacity var(--q-dur-base) var(--q-ease-settle);
 }
 
 .q-splitter:hover::after,

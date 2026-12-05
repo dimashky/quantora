@@ -211,7 +211,7 @@ export function WatchlistTable({
               <span role="gridcell" className="q-wl-row-actions">
                 <Button
                   variant="quiet"
-                  className="q-icon-button"
+                  className="q-icon-button q-press"
                   tabIndex={-1}
                   aria-label={`Remove ${item.symbol} from ${list.name}`}
                   onClick={() => {

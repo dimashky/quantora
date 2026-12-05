@@ -8,6 +8,9 @@ export function Toggle({
   ...props
 }: ComponentPropsWithRef<typeof TogglePrimitive.Root>) {
   return (
-    <TogglePrimitive.Root className={cx("q-toggle", className)} {...props} />
+    <TogglePrimitive.Root
+      className={cx("q-toggle q-press", className)}
+      {...props}
+    />
   );
 }

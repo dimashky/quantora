@@ -187,7 +187,7 @@ function ListSummary({
               <li key={item.instrument_id}>
                 <button
                   type="button"
-                  className="q-dash-row"
+                  className="q-dash-row q-press"
                   {...rowProps(item.instrument_id)}
                 >
                   <span className="q-dash-symbol">{item.symbol}</span>
@@ -242,7 +242,7 @@ function Markets({ items }: { items: WatchlistItem[] }) {
               <li key={instrument.id}>
                 <button
                   type="button"
-                  className="q-dash-row"
+                  className="q-dash-row q-press"
                   {...rowProps(instrument.id)}
                 >
                   <span className="q-dash-symbol">{instrument.symbol}</span>

@@ -167,7 +167,7 @@ export function ListColumn({
               <>
                 <button
                   type="button"
-                  className="q-wl-pick"
+                  className="q-wl-pick q-press"
                   aria-current={list.id === selectedId ? "true" : undefined}
                   tabIndex={list.id === tabStop ? 0 : -1}
                   onClick={() => {

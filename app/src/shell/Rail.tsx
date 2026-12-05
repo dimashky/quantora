@@ -64,7 +64,7 @@ export function Rail() {
                     buttons.current[index] = el;
                   }}
                   type="button"
-                  className="q-rail-item"
+                  className="q-rail-item q-press"
                   aria-label={label}
                   aria-current={id === screen ? "page" : undefined}
                   tabIndex={index === stop ? 0 : -1}

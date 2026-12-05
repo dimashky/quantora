@@ -1,6 +1,6 @@
 /*
- * Primitive styling. Quiet chrome: 1 px hairlines, small radii, one soft shadow
- * only on floating surfaces. Amber appears here only as the focus ring.
+ * Primitive styling in Steady's shapes: 1 px hairlines, rounded controls, the deep soft
+ * shadow only on floating surfaces. Controls carry .q-press (theme.css) for their motion.
  * The ring itself comes from the global :focus-visible rule in theme.css; rules
  * below only move it inside where an outer ring would be clipped.
  */
@@ -24,10 +24,6 @@
   white-space: nowrap;
   cursor: default;
   user-select: none;
-  transition:
-    background-color var(--q-duration-panel) var(--q-ease-out),
-    color var(--q-duration-panel) var(--q-ease-out),
-    border-color var(--q-duration-panel) var(--q-ease-out);
 }
 
 .q-button:hover:not(:disabled),
@@ -88,7 +84,7 @@
   font: inherit;
   font-weight: 500;
   cursor: default;
-  transition: color var(--q-duration-panel) var(--q-ease-out);
+  transition: color var(--q-dur-base) var(--q-ease-settle);
 }
 
 .q-tabs-trigger:hover {
@@ -104,7 +100,7 @@
   height: 2px;
   border-radius: 1px;
   background: transparent;
-  transition: background-color var(--q-duration-panel) var(--q-ease-out);
+  transition: background-color var(--q-dur-base) var(--q-ease-settle);
 }
 
 .q-tabs-trigger[data-state="active"] {
@@ -235,27 +231,27 @@
   line-height: var(--q-leading-12);
 }
 
-/* Panels open in 140 ms ease-out; nothing animates on its own. */
+/* Panels arrive on Steady's curves; nothing animates on its own. */
 .q-dialog-overlay[data-state="open"],
 .q-tooltip[data-state="delayed-open"],
 .q-tooltip[data-state="instant-open"] {
-  animation: q-fade-in var(--q-duration-panel) var(--q-ease-out);
+  animation: q-fade-in var(--q-dur-base) var(--q-ease-settle);
 }
 
 .q-dialog[data-state="open"] {
-  animation: q-dialog-in var(--q-duration-panel) var(--q-ease-out);
+  animation: q-dialog-in var(--q-dur-slow) var(--q-ease-spring);
 }
 
 .q-menu[data-state="open"] {
-  animation: q-pop-in var(--q-duration-panel) var(--q-ease-out);
+  animation: q-pop-in var(--q-dur-base) var(--q-ease-settle);
 }
 
 .q-dialog-overlay[data-state="closed"] {
-  animation: q-fade-out var(--q-duration-panel) var(--q-ease-out);
+  animation: q-fade-out var(--q-dur-base) var(--q-ease-settle);
 }
 
 .q-dialog[data-state="closed"] {
-  animation: q-dialog-out var(--q-duration-panel) var(--q-ease-out);
+  animation: q-dialog-out var(--q-dur-fast) ease-in;
 }
 
 @keyframes q-fade-in {
@@ -277,17 +273,21 @@
   }
 }
 
+/* Steady's dialog-in and dialog-out, on the individual translate and scale properties so
+   they compose with each dialog's own centring transform (the palette sits higher). */
 @keyframes q-dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, calc(-50% + 4px)) scale(0.98);
+    translate: 0 16px;
+    scale: 0.96;
   }
 }
 
 @keyframes q-dialog-out {
   to {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.98);
+    translate: 0 8px;
+    scale: 0.98;
   }
 }
 
@@ -328,7 +328,7 @@
   flex: 1;
   border-radius: 3px;
   background: var(--q-hairline);
-  transition: background-color var(--q-duration-panel) var(--q-ease-out);
+  transition: background-color var(--q-dur-base) var(--q-ease-settle);
 }
 
 .q-scroll-thumb:hover {

@@ -262,7 +262,7 @@ export function AssetWorkspace() {
         () => {
           setClosing(false);
         },
-        reducedMotion() ? 0 : MOTION.drawerMs,
+        reducedMotion() ? 0 : MOTION.slowMs,
       );
     }
   };

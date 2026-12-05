@@ -196,3 +196,24 @@ describe("focus ring visible on every primitive", () => {
     expectFocusRing(screen.getByRole("region", { name: "Egress log" }));
   });
 });
+
+describe("press", () => {
+  it("Button and Toggle dip when pressed", () => {
+    render(
+      <>
+        <Button>Sync now</Button>
+        <Toggle aria-label="Extended hours">Extended hours</Toggle>
+      </>,
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "Sync now" })
+        .classList.contains("q-press"),
+    ).toBe(true);
+    expect(
+      screen
+        .getByRole("button", { name: "Extended hours" })
+        .classList.contains("q-press"),
+    ).toBe(true);
+  });
+});

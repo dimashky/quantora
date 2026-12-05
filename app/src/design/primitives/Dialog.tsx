@@ -45,7 +45,7 @@ export function DialogContent({
         )}
         {children}
         <DialogPrimitive.Close
-          className="q-icon-button q-dialog-close"
+          className="q-icon-button q-press q-dialog-close"
           aria-label="Close"
         >
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">

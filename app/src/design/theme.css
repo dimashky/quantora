@@ -115,10 +115,82 @@
     inset 0 1px 0 var(--q-highlight), 0 16px 40px -20px var(--q-shadow);
   --q-control-height: 28px;
 
-  --q-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --q-ease-spring: cubic-bezier(0.32, 1.12, 0.52, 1);
-  --q-duration-panel: 140ms;
-  --q-duration-drawer: 320ms;
+  /* Steady's motion: quick for a response to a press, slower for something arriving.
+     settle decelerates and stops without overshoot (the default); sheet is the iOS-style
+     slide; pop overshoots a little; spring overshoots about 4 % and settles. */
+  --q-dur-fast: 100ms;
+  --q-dur-base: 160ms;
+  --q-dur-slow: 320ms;
+  --q-dur-sheet: 520ms;
+  --q-ease-settle: cubic-bezier(0.23, 1, 0.32, 1);
+  --q-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --q-ease-pop: linear(
+    0,
+    0.08,
+    0.269,
+    0.501,
+    0.726,
+    0.913,
+    1.047,
+    1.127,
+    1.16,
+    1.158,
+    1.133,
+    1.097,
+    1.059,
+    1.025,
+    1,
+    0.983,
+    0.975,
+    0.974,
+    0.976,
+    0.982,
+    0.988,
+    0.994,
+    0.999,
+    1.002,
+    1.004,
+    1.004,
+    1.004,
+    1.003,
+    1.002,
+    1.001,
+    1.001,
+    1
+  );
+  --q-ease-spring: linear(
+    0,
+    0.065,
+    0.213,
+    0.39,
+    0.563,
+    0.712,
+    0.83,
+    0.917,
+    0.976,
+    1.012,
+    1.031,
+    1.038,
+    1.037,
+    1.033,
+    1.026,
+    1.019,
+    1.013,
+    1.008,
+    1.004,
+    1.002,
+    1,
+    0.999,
+    0.999,
+    0.999,
+    0.999,
+    0.999,
+    0.999,
+    0.999,
+    1,
+    1,
+    1
+  );
 
   font-family: var(--q-font-ui);
   font-size: var(--q-text-14);
@@ -130,35 +202,6 @@
   background: var(--q-night);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-}
-
-/* A sampled spring (3.8 % overshoot, settles within the drawer duration). */
-@supports (transition-timing-function: linear(0, 1)) {
-  :root {
-    --q-ease-spring: linear(
-      0,
-      0.052,
-      0.175,
-      0.328,
-      0.485,
-      0.629,
-      0.752,
-      0.849,
-      0.923,
-      0.974,
-      1.008,
-      1.027,
-      1.036,
-      1.038,
-      1.036,
-      1.031,
-      1.025,
-      1.019,
-      1.014,
-      1.009,
-      1
-    );
-  }
 }
 
 *,
@@ -190,13 +233,40 @@ body,
   outline: none;
 }
 
-/* ---- Motion only answers the user, and not at all if they ask for less ---- */
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --q-duration-panel: 0ms;
-    --q-duration-drawer: 0ms;
+/*
+ * ---- Press: Steady's dip under the pointer ----
+ * Pressable things dip a little fast, then spring back when let go (the spring is on
+ * scale; colours and shadows use settle so they never overshoot). Never on the chart.
+ */
+.q-press {
+  transition-property:
+    scale, translate, background-color, color, border-color, opacity,
+    box-shadow, filter;
+  transition-duration: 450ms, 200ms, 150ms, 150ms, 150ms, 150ms, 200ms, 150ms;
+  transition-timing-function:
+    var(--q-ease-spring), var(--q-ease-settle), var(--q-ease-settle),
+    var(--q-ease-settle), var(--q-ease-settle), var(--q-ease-settle),
+    var(--q-ease-settle), var(--q-ease-settle);
+}
+
+.q-press:active {
+  scale: 0.97;
+  transition-duration: 70ms, 200ms, 70ms, 70ms, 70ms, 70ms, 200ms, 70ms;
+}
+
+/* ---- Loading placeholders: a soft light sweeping across (Steady's shimmer) ---- */
+@keyframes q-shimmer {
+  0% {
+    background-position: 100% 0;
   }
 
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+/* ---- Motion only answers the user, and not at all if they ask for less ---- */
+@media (prefers-reduced-motion: reduce) {
   *,
   ::before,
   ::after {
@@ -204,6 +274,10 @@ body,
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .q-press:active {
+    scale: none;
   }
 }
 

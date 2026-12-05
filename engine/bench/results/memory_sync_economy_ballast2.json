@@ -1,0 +1,22 @@
+{
+  "machine": "Apple M3 Pro, 18 GB",
+  "macos": "27.2.1",
+  "profile": "economy",
+  "engine_budget_mb": 2560,
+  "commit": "62b93da",
+  "dirty": false,
+  "symbol": "BTCUSDT",
+  "timeframe": "1m",
+  "years": 5.0,
+  "task_state": "completed",
+  "task_error": null,
+  "rows": 2629719,
+  "duration_s": 729.7,
+  "baseline_footprint_mb": 72.4,
+  "peak_footprint_mb": 302.0,
+  "peak_duckdb_mb": 97.2,
+  "samples": 2819,
+  "sample_interval_ms": 250,
+  "within_budget": true,
+  "finished_at": "2026-12-05T17:53:25+00:00"
+}

@@ -4,6 +4,10 @@ Results from `engine/bench/` are recorded here with machine, macOS version, prof
 
 ## Measurements
 - Economy profile, 5 years of BTCUSDT 1m (`engine/bench/memory_sync.py`, result in `engine/bench/results/memory_sync_economy.json`): measured on this Mac (Apple M3 Pro, 18 GB, macOS 27.2.1, commit f5e0418, **not** a 16 GB machine; 16 GB still pending). 2,629,719 rows in 673.8 s. Peak `phys_footprint` 264.0 MB (budget 2,560 MB), DuckDB peak 91.2 MB (limit 1,024 MB). Sampled every 250 ms.
+- **Approximated 16 GB** (M7 checks 4 and 6, result in `engine/bench/results/memory_sync_economy_ballast2.json`): the same sync on Economy while `engine/bench/ballast.py --gb 2` held 2 GB of re-touched random bytes, so the 18 GB Mac had about 16 GB left. Commit 62b93da (newest-first sync), 2026-12-05. 2,629,719 rows in 729.7 s. Peak `phys_footprint` 302.0 MB (budget 2,560 MB), DuckDB peak 97.2 MB (limit 1,024 MB), baseline 72.4 MB. Within budget. This is an approximation, not a run on a 16 GB machine.
+
+## Memory pressure (M7 check 5)
+On the reference machine (2026-12-05, commit 62b93da), Economy with a background 1m sync and re-touched ballast added in steps: **elevated** at 7 GB of ballast (level 2, compressed Δ 3.8 GB/60 s), **critical** at 8 GB (swap Δ 1.26 GB/60 s). 6 GB added at once went straight to critical (swap Δ 3.8 GB). Pageouts stayed at 0/s. Critical cleared about a minute later even with the ballast still held, once macOS had finished swapping. No threshold changed. Details in `docs/VERIFICATION.md`, check 5.
 
 ## App shell (debug build)
 Measured on the reference machine (Apple M3 Pro, 18 GB, macOS 27.2.1) on 2026-12-04, commit 2e58767, with `pnpm -C app tauri build --debug` (about 20 s after the frontend build; the bundle is 36 MB). Each run started the binary inside `Quantora.app` directly with `QUANTORA_DATA_DIR` set to a dev folder (`.dev-data-tauri`, or a scratch copy of `.dev-data` for the chart runs), offline. The engine's log in that folder confirmed it was used.
@@ -44,8 +48,8 @@ The first run (where the Asset screen was opened by hand) had the same picture w
 ## Tier status
 | Tier | Status |
 |---|---|
-| Economy (16 GB) | Unverified. Approximated on the 18 GB Mac by holding 2 GB of re-touched ballast |
-| Balanced (< 24 GB) | Measured on the reference machine once M7 completes |
+| Economy (16 GB) | Approximated on the 18 GB Mac by holding 2 GB of re-touched ballast (within budget); a real 16 GB machine is still pending |
+| Balanced (< 24 GB) | Measured on the reference machine (M7) |
 | Performance (>= 24 GB) | Unverified. Not tested on real hardware |
 
-Planned measurement: sync about 5 years of BTCUSDT 1m bars (about 2.6M rows) on Economy, with peak engine `phys_footprint` at or below 2.5 GB and DuckDB at or below 1 GB. Results are labelled "approximated" until run on a real 16 GB machine.
+The measurement: sync about 5 years of BTCUSDT 1m bars (about 2.6M rows) on Economy, with peak engine `phys_footprint` at or below 2.5 GB and DuckDB at or below 1 GB. Results are labelled "approximated" until run on a real 16 GB machine.

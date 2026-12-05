@@ -23,15 +23,34 @@ Pending: an owner-run check (Task 10).
 
 ## Check 4: memory
 
-Pending (Task 9).
+- **Command:** `cd engine && uv run python bench/memory_sync.py --profile economy --symbol BTCUSDT --tf 1m --years 5 --data-dir <tmp>`, with `bench/ballast.py --gb 2` held (check 6).
+- **Date and commit:** 2026-12-05, `62b93da`. Apple M3 Pro, 18 GB, macOS 27.2.1.
+- **Result:** 2,629,719 rows in 729.7 s. Engine peak `phys_footprint` **302.0 MB** (budget 2,560 MB); DuckDB peak **97.2 MB** (limit 1,024 MB). Within budget. The earlier run without ballast (`f5e0418`, oldest-first sync) peaked at 264.0 MB and 91.2 MB. Details in `docs/HARDWARE.md`.
 
 ## Check 5: pressure
 
-Pending (Task 9).
+- **How:** a standalone engine on a tmp data folder, Economy profile, Sync mode, running a background BTCUSDT 1m sync over 5 years. `engine/bench/ballast.py` processes added memory in steps while a script read `GET /system/status` and `GET /tasks/{id}` every 3 s. Commit `62b93da`, 2026-12-05, the 18 GB reference Mac. Two runs:
+  - **Run 1:** 6 GB at once. Normal went **straight to critical** within 60 s (swap Δ 3,822 MB/60 s, compressed Δ 3,279 MB, level 2).
+  - **Run 2:** 2 GB, then +1 GB every 45 s, to see each band.
+
+| Run 2 time | Ballast | State | Trigger seen | Task |
+|---|---|---|---|---|
+| 3 s | none | normal | level 1, no deltas | running |
+| 295 s | 7 GB | **elevated** | level 2 (warn), compressed Δ 3,847 MB, swap Δ 498 MB | running, note "batches halved due to memory pressure" |
+| 316 s | 7 GB | normal | calm for 8 samples | running |
+| 345 s | 8 GB | **critical** | swap Δ 1,261 MB/60 s (over the 1 GB line) | `waiting_resources`, held |
+| 417 s | 8 GB still held | normal | swap Δ fell once macOS finished swapping | running; note "held for 73s due to memory pressure" |
+| 465–583 s | released | normal | no deltas | running, progress 48% → 72% |
+
+- **Result:** background work slowed (halved batches) at elevated, held at critical, and the task notes say so. Work resumed on its own both times, and the state returned to Normal and stayed there after the release (the rate-based triggers did not stick). Run 1 held for 79 s and resumed the same way. Both engines shut down cleanly (exit 0).
+- **Pageouts** stayed at 0/s throughout: on this Mac swap and compression carried the load, so the pageout trigger was not exercised here (it is pinned by `engine/tests/resources/test_pressure.py`).
+- **Calibration:** every threshold that the machine could reach fired and cleared, so none changed.
+- **The banner:** the app had no pressure banner, only the red "Pressure: critical" in the status bar (seen in the owner's app during run 1). Design §3 asks for a banner at critical, so one was added: `app/src/shell/PressureBanner.tsx`, tested in `shell.test.tsx` ("Pressure banner"). Its eye check in the app runs with Task 10.
+- `memory_pressure -l critical` was not used: the ballast drove both states, and that tool squeezes every app on the owner's machine.
 
 ## Check 6: approximating 16 GB
 
-Pending (Task 9).
+The check 4 run held 2 GB of ballast (`engine/bench/ballast.py`: random bytes, every 16 KB page re-written each second, so macOS can neither compress nor quietly swap it), leaving about 16 GB on the 18 GB Mac. The result is labelled "approximated 16 GB"; a real 16 GB machine is still pending (`docs/KNOWN_LIMITATIONS.md`).
 
 ## Check 7: data integrity
 

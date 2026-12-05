@@ -107,7 +107,7 @@ export function Issues({ preset }: { preset?: DataPreset | undefined }) {
           i.ts_start,
           i.ts_end ?? i.ts_start,
           i.timeframe,
-          zoneOf(i.instrument_id),
+          zoneOf(i.instrument_id, undefined, i.timeframe),
         );
 
   return (

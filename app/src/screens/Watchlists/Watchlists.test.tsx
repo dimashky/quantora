@@ -376,13 +376,38 @@ describe("Watchlists", () => {
     ).toBeTruthy();
   });
 
-  it("after a delete, focus moves to the neighbouring list, or the lists heading", async () => {
+  it("deleting an unselected list keeps one roving tab stop", async () => {
+    installEngine(LISTS);
+    const user = userEvent.setup();
+    renderScreen();
+    const lists = await screen.findByRole("list", { name: "Watchlists" });
+    // Core is selected; Coins is not.
+    await user.click(screen.getByRole("button", { name: "Delete list Coins" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Delete Coins" }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+    const core = within(lists).getByRole("button", { name: "Core" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(core);
+    });
+    const stops = within(lists)
+      .getAllByRole("button")
+      .filter((b) => b.classList.contains("q-wl-pick") && b.tabIndex === 0);
+    expect(stops).toEqual([core]);
+  });
+
+  it("after deleting the selected list, focus moves to the neighbouring list, or the lists heading", async () => {
     installEngine(LISTS);
     const user = userEvent.setup();
     renderScreen();
     const lists = await screen.findByRole("list", { name: "Watchlists" });
 
     // The middle list: focus goes to the list that took its place.
+    await user.click(within(lists).getByRole("button", { name: "Coins" }));
     await user.click(screen.getByRole("button", { name: "Delete list Coins" }));
     let dialog = await screen.findByRole("alertdialog");
     await user.click(

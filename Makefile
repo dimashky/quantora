@@ -13,7 +13,7 @@ setup:
 test:
 	cd engine && uv run pytest -q -m "not live"
 	pnpm -C app test
-	$(CARGO) test --locked --manifest-path $(TAURI_MANIFEST)
+	CARGO_TARGET_DIR=app/src-tauri/target/test $(CARGO) test --locked --manifest-path $(TAURI_MANIFEST)
 
 lint: typegen-check
 	cd engine && uv run ruff check . && uv run ruff format --check . && uv run mypy quantora_engine

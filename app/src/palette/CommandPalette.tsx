@@ -11,7 +11,7 @@
 import "./palette.css";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { Command } from "cmdk";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 
@@ -251,7 +251,8 @@ const ROW_HEIGHT = 32;
  * a search can return a hundred hits. The engine has already matched them, so they are
  * always mounted for cmdk's filter (`forceMount`). cmdk moves its selection through the
  * rows in the document; the selected row is scrolled into view and the overscan keeps
- * the rows either side of it rendered.
+ * the rows either side of it rendered. The first and last rows stay mounted too, so Home
+ * and End reach the real ends of the list.
  */
 function SymbolItems({
   items,
@@ -283,6 +284,13 @@ function SymbolItems({
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 8,
+    rangeExtractor: (range) => {
+      const rows = defaultRangeExtractor(range);
+      const last = range.count - 1;
+      if (range.count > 0 && rows[0] !== 0) rows.unshift(0);
+      if (last > 0 && rows[rows.length - 1] !== last) rows.push(last);
+      return rows;
+    },
     scrollMargin: margin,
     initialRect: { width: 560, height: 380 },
   });

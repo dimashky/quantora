@@ -47,5 +47,5 @@ This document lists every decision made on the owner's behalf while executing [t
 - **Display zones.** `Data/when.ts` `zonesFor` still calls `zoneFor` without a timeframe. That is harmless today, because daily bars format through `formatDayMs`. *Carried to M7.*
 - **Screenshots.** The onboarding screenshots in `docs/design/` may be slightly stale after the SymbolPicker change. *Re-shoot in M7.*
 - **Offline sockets.** The owner `lsof` check found an idle provider keep-alive socket that survived the switch to offline. Fixed in d1aa345: going offline now drops the connection pool.
-- **Launching the debug app.** After `make test`, launch the `.app` bundle's binary. `cargo test` rewrites `target/debug/quantora` as a dev binary that loads `localhost:1420`, and shows a blank window without a dev server. *M7: give cargo test its own target dir.*
+- **Launching the debug app.** ~~After `make test`, launch the `.app` bundle's binary.~~ Resolved in M7: `cargo test` builds into `app/src-tauri/target/test`, so `make test` no longer rewrites `target/debug/quantora`.
 - **Open owner checks.** The VoiceOver pass and the first-chart timing were deferred by the owner. M6 stays "owner checks pending" until they're done.

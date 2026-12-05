@@ -30,7 +30,7 @@
   - Debug build (`pnpm -C app tauri build --debug`, `.dev-data-tauri`, launched from the `.app` bundle's binary): shell visible 559 ms and engine ready 1240 ms after app start (Keychain already allowed); before the Keychain was allowed, the shell was visible in 0.40 to 0.97 s and the shell process held no sockets. Owner-run, 2026-12-05.
   - Offline `lsof` with the engine running: loopback sockets only after Sync → Test connection → Offline, and the next test is audited `egress_blocked`. The first run found an idle provider keep-alive socket surviving the switch to offline; fixed (going offline now drops the connection pool).
   - The attribution logo's navigation is refused by the shell (owner clicked it; nothing opened).
-  - `make test` rebuilds `app/src-tauri/target/debug/quantora` as a dev binary that loads `localhost:1420`, so launch the bundle's binary after running tests (M7: give cargo test its own target dir).
+  - `cargo test` builds into `app/src-tauri/target/test` (M7), so `make test` no longer rewrites the debug binary.
   - In the browser harness, choosing "Switch to Offline mode" from ⌘K while a sync runs puts focus in the "Go offline?" dialog (on Cancel).
   - VoiceOver pass over Asset, Watchlists and the import wizard: deferred by the owner to M7.
   - Dev signing: `make app-debug` signs with the owner's Apple Development certificate; after one "Always Allow", a rebuilt binary started the engine with no Keychain prompt (2026-12-05).

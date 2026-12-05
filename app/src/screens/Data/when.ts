@@ -41,19 +41,20 @@ export function formatSpan(
 
 /**
  * The display zone for an instrument's rows: the setting, resolved with the instrument's
- * own zone ("exchange") or asset class.
+ * own zone ("exchange") or asset class. Given a daily or longer timeframe, the zone its
+ * bars are keyed in.
  */
 export function zonesFor(
   displayTz: string | undefined,
   instruments: readonly Instrument[] | undefined,
-): (instrumentId: number, assetClass?: string) => string {
+): (instrumentId: number, assetClass?: string, tf?: string) => string {
   const tz: DisplayTz =
     displayTz !== undefined && DISPLAY_TZ.has(displayTz)
       ? (displayTz as DisplayTz)
       : "exchange";
   const byId = new Map((instruments ?? []).map((i) => [i.id, i]));
-  return (instrumentId, assetClass) => {
+  return (instrumentId, assetClass, tf) => {
     const i = byId.get(instrumentId);
-    return zoneFor(tz, assetClass ?? i?.asset_class ?? "", i?.tz);
+    return zoneFor(tz, assetClass ?? i?.asset_class ?? "", i?.tz, tf);
   };
 }

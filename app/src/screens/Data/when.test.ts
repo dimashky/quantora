@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatBarIn, formatSpan } from "./when";
+import { formatBarIn, formatSpan, zonesFor } from "./when";
 
 describe("daily bars are named by their session date", () => {
   it("equity daily bars are keyed to 00:00 New York: the NY date, in any zone", () => {
@@ -26,5 +26,16 @@ describe("daily bars are named by their session date", () => {
     expect(
       formatBarIn(Date.UTC(2026, 0, 5, 14, 30), "1m", "America/New_York"),
     ).toBe("5 Jan 2026, 09:30 EST");
+  });
+});
+
+describe("zonesFor", () => {
+  it("zonesFor passes the timeframe", () => {
+    const zoneOf = zonesFor("utc", [
+      { id: 7, asset_class: "equity", tz: "America/New_York" },
+    ] as unknown as Parameters<typeof zonesFor>[1]);
+    expect(zoneOf(7, "equity")).toBe("UTC"); // a moment: the display setting
+    // Daily and longer bars are keyed in the instrument's own zone, whatever the setting.
+    expect(zoneOf(7, "equity", "1D")).toBe("America/New_York");
   });
 });

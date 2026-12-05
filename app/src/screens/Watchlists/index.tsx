@@ -47,8 +47,9 @@ export function Watchlists() {
   const setWatchlistId = useUi((s) => s.setWatchlistId);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<Watchlist | null>(null);
-  // After a delete, focus goes to the list that took its place, or the one before it; the
-  // lists heading when none is left.
+  // After deleting the selected list, focus goes to the list that took its place, or the
+  // one before it; the lists heading when none is left. After deleting another list, it
+  // goes back to the selected one.
   const neighbour = useRef<number | null>(null);
   const sectionRef = useRef<HTMLElement>(null);
 
@@ -146,10 +147,11 @@ export function Watchlists() {
           const ids = data.map((l) => l.id);
           const at = ids.indexOf(deleting.id);
           const next = ids[at + 1] ?? ids[at - 1] ?? null;
+          const wasSelected = selected?.id === deleting.id;
           await del.mutateAsync(deleting.id);
-          neighbour.current = next;
-          if (next !== null && selected?.id === deleting.id)
-            setWatchlistId(next);
+          // Focus stays on the roving tab stop: the selected list, or its replacement.
+          neighbour.current = wasSelected ? next : (selected?.id ?? next);
+          if (next !== null && wasSelected) setWatchlistId(next);
         }}
         focusAfterConfirm={() => {
           const root = sectionRef.current;

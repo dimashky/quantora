@@ -97,7 +97,12 @@ export function Coverage() {
             evidenceOf(r.source),
             r.start_ts !== null && r.end_ts !== null ? (
               <span className="q-grid-ellipsis">
-                {formatSpan(r.start_ts, r.end_ts, r.timeframe, zone)}
+                {formatSpan(
+                  r.start_ts,
+                  r.end_ts,
+                  r.timeframe,
+                  zoneOf(r.instrument_id, r.asset_class, r.timeframe),
+                )}
               </span>
             ) : (
               "—"

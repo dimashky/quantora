@@ -402,4 +402,34 @@ describe("the palette's symbol list", () => {
     expect(rows[0]?.getAttribute("aria-setsize")).toBe("100");
     expect(rows[0]?.textContent).toBe("C0USDT");
   });
+
+  it("End reaches the last symbol", async () => {
+    apiCall.mockImplementation((method, path) => {
+      if (method === "get" && path === "/settings")
+        return Promise.resolve({ ...current });
+      if (method === "get" && path === "/instruments/search")
+        return Promise.resolve(
+          Array.from({ length: 500 }, (_, i) => ({
+            asset_class: "crypto",
+            provider: "binance",
+            provider_symbol: `C${String(i)}USDT`,
+            symbol: `C${String(i)}USDT`,
+            name: null,
+            instrument_id: i + 1,
+          })),
+        );
+      return Promise.resolve({});
+    });
+    const user = userEvent.setup();
+    show();
+    usePalette.getState().show();
+    await user.type(await screen.findByRole("combobox"), "zzusdt");
+    const group = await screen.findByRole("group", { name: "Symbols" });
+    await within(group).findAllByRole("option");
+    await user.keyboard("{End}");
+    const selected = within(group)
+      .getAllByRole("option")
+      .filter((o) => o.getAttribute("aria-selected") === "true");
+    expect(selected.map((o) => o.textContent)).toEqual(["C499USDT"]);
+  });
 });

@@ -370,7 +370,10 @@ function CoverageSection({
       <p className="q-ev-note">
         {current.last_synced_at !== null
           ? `Last synced ${formatDateTime(current.last_synced_at)} UTC`
-          : "Imported from a file; never synced"}
+          : current.source.startsWith("import:") ||
+              current.source.startsWith("derived:import:")
+            ? "Imported from a file; never synced"
+            : "Not synced yet"}
       </p>
     </Section>
   );

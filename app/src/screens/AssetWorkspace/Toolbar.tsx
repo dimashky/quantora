@@ -1,6 +1,6 @@
 /**
  * The workspace toolbar: which instrument, which timeframe, regular or extended hours,
- * whether the chart is kept current, the ⌘K hint, and the Evidence drawer's toggle.
+ * reloading the chart, whether it is kept current, the ⌘K hint, and the Evidence drawer's toggle.
  *
  * The hours toggle is disabled where it cannot change the bars, and says why: in the
  * engine's own words when the engine refused extended hours (`bars.rth_only`).
@@ -24,7 +24,7 @@ import { Chevron } from "../../shared/icons";
 import { RadioMenu } from "../../shared/RadioMenu";
 import { type Instrument, type Sessions, TIMEFRAMES } from "./data";
 import { instrumentName, plural } from "./format";
-import { EvidenceGlyph } from "./icons";
+import { EvidenceGlyph, ReloadGlyph } from "./icons";
 
 export interface ToolbarProps {
   instruments: readonly Instrument[];
@@ -43,6 +43,9 @@ export interface ToolbarProps {
   issueCount: number | undefined;
   /** The chart is kept current by catch-up syncs as candles close. */
   following: boolean;
+  /** Read the chart again from local data; undefined while there is no chart. */
+  onReload: (() => void) | undefined;
+  reloading: boolean;
 }
 
 export function Toolbar(props: ToolbarProps) {
@@ -56,6 +59,8 @@ export function Toolbar(props: ToolbarProps) {
     drawerOpen,
     issueCount,
     following,
+    onReload,
+    reloading,
   } = props;
   const reasonId = useId();
   const locked = sessionsLockedReason !== null;
@@ -185,6 +190,20 @@ export function Toolbar(props: ToolbarProps) {
       )}
 
       <span className="q-toolbar-fill" />
+
+      {onReload !== undefined && (
+        <Tooltip content="Reload the chart from local data">
+          <button
+            type="button"
+            className="q-icon-button q-press q-reload"
+            aria-label="Reload chart"
+            aria-busy={reloading}
+            onClick={onReload}
+          >
+            <ReloadGlyph />
+          </button>
+        </Tooltip>
+      )}
 
       {following && (
         <Tooltip content="New candles appear shortly after they close.">

@@ -160,11 +160,12 @@ export function AssetWorkspace() {
   const current = dataset && bars.data?.key === key ? bars.data : undefined;
   const lockedReason = fixedReason ?? current?.rthOnlyHint ?? null;
   // The chart's window: the previous request's until this one's first page arrives.
-  const { win, loadEdge, loadAround } = useBarWindow(
-    dataset ? bars.data : undefined,
-    key,
-    display,
-  );
+  const {
+    win,
+    loadEdge,
+    loadAround,
+    reload: rebuildWindow,
+  } = useBarWindow(dataset ? bars.data : undefined, key, display);
   const shown = win && win.ts.length > 0 ? win : null;
   const stale = switching || (shown !== null && shown.key !== key);
 
@@ -375,6 +376,19 @@ export function AssetWorkspace() {
         drawerId={drawerId}
         issueCount={dataset ? issues.data?.total : undefined}
         following={following}
+        onReload={
+          dataset
+            ? () => {
+                // Local data only: the chart, its coverage and its issues read again.
+                rebuildWindow();
+                void coverage.refetch();
+                void bars.refetch();
+                void issues.refetch();
+                void actions.refetch();
+              }
+            : undefined
+        }
+        reloading={bars.isFetching}
       />
       <div
         className="q-asset-body"

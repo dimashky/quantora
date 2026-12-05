@@ -416,6 +416,7 @@ function isAbort(err: unknown): boolean {
  * `loadAround` swaps the window for one `start`/`end` read centred on a ts, keeping the
  * engine's has-more flags so both edges stay loadable; it resolves true once that window
  * is in place for the current request (false if the read failed, was empty or went stale).
+ * `reload` cancels the reads in flight and has the next latest page rebuild the window.
  */
 export function useBarWindow(
   loaded: LoadedBars | undefined,
@@ -425,8 +426,11 @@ export function useBarWindow(
   win: BarWindow | null;
   loadEdge: (edge: Edge) => void;
   loadAround: (ts: number) => Promise<boolean>;
+  reload: () => void;
 } {
   const [state, setState] = useState<WindowState | null>(null);
+  // Reload asked for: the next latest page builds a fresh window instead of being patched in.
+  const [rebuild, setRebuild] = useState(false);
 
   // A latest page for the current request: the first one builds the window; a refetch of
   // it (focus, reconnect) is patched in, unless the window was trimmed away from the end.
@@ -435,7 +439,7 @@ export function useBarWindow(
   if (fresh && state?.firstPage !== fresh.page) {
     const same = state?.win.key === fresh.key;
     let win: BarWindow;
-    if (state && same) {
+    if (state && same && !rebuild) {
       win = state.win.hasMoreAfter
         ? state.win
         : replaceRange(state.win, fresh.page);
@@ -450,6 +454,7 @@ export function useBarWindow(
     }
     current = { win, sessions: fresh.sessions, firstPage: fresh.page };
     setState(current);
+    if (rebuild) setRebuild(false);
   }
 
   const stateRef = useRef(current);
@@ -467,19 +472,24 @@ export function useBarWindow(
   const rangeChain = useRef<Promise<void>>(Promise.resolve());
   const around = useRef<AbortController | null>(null);
 
+  const cancelReads = useCallback(() => {
+    for (const c of inflight.current.values()) c.abort();
+    inflight.current.clear();
+    retryAt.current.clear();
+    around.current?.abort();
+    around.current = null;
+    for (const c of ranges.current) c.abort();
+    ranges.current.clear();
+  }, []);
+
   // Another request: whatever is still being read for the old one is cancelled.
-  useEffect(
-    () => () => {
-      for (const c of inflight.current.values()) c.abort();
-      inflight.current.clear();
-      retryAt.current.clear();
-      around.current?.abort();
-      around.current = null;
-      for (const c of ranges.current) c.abort();
-      ranges.current.clear();
-    },
-    [currentKey],
-  );
+  useEffect(() => cancelReads, [currentKey, cancelReads]);
+
+  /** Drop the reads in flight; the next latest page then builds a fresh window. */
+  const reload = useCallback(() => {
+    cancelReads();
+    setRebuild(true);
+  }, [cancelReads]);
 
   /** Apply `update` to the window if it still belongs to `key`. */
   const apply = useCallback(
@@ -659,5 +669,5 @@ export function useBarWindow(
     [apply],
   );
 
-  return { win: current?.win ?? null, loadEdge, loadAround };
+  return { win: current?.win ?? null, loadEdge, loadAround, reload };
 }

@@ -1442,6 +1442,71 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
     ).toBe(false);
   });
 
+  it("Reload chart reads the chart again from local data and rebuilds it", async () => {
+    const user = userEvent.setup();
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance")] },
+    });
+    const calls = deferredBars();
+    renderWorkspace();
+    await waitFor(() => {
+      expect(calls).toHaveLength(1);
+    });
+    act(() => {
+      calls[0]?.resolve(page(100, { hasMoreBefore: true }));
+    });
+    await screen.findByTestId("chart");
+    // Scroll back once: the window grows to 150 bars.
+    act(() => {
+      chartProps.current?.onEdge("older");
+    });
+    act(() => {
+      calls[1]?.resolve(page(50, { hasMoreBefore: true }, T0 - 50 * HOUR));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("chart").dataset.bars).toBe("150");
+    });
+    const coverageReads = () =>
+      apiCall.mock.calls.filter(
+        ([, path]) => path === "/instruments/{instrument_id}/coverage",
+      ).length;
+    const before = coverageReads();
+
+    await user.click(screen.getByRole("button", { name: "Reload chart" }));
+    await waitFor(() => {
+      expect(calls).toHaveLength(3);
+    });
+    expect(calls[2]?.args).toMatchObject({
+      instrumentId: 2,
+      tf: "1h",
+      source: "binance",
+    });
+    expect(calls[2]?.args.before).toBeUndefined();
+    // The old chart stays up until the fresh read lands.
+    expect(screen.getByTestId("chart").dataset.bars).toBe("150");
+    act(() => {
+      calls[2]?.resolve(page(120, { hasMoreBefore: true }, T0, 500));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("chart").dataset.bars).toBe("120");
+    });
+    expect(coverageReads()).toBeGreaterThan(before);
+  });
+
+  it("a provider dataset still on its first sync is not called an import", async () => {
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { 2: [cov(2, "1h", "binance", { last_synced_at: null })] },
+    });
+    fetchBars.mockResolvedValue(page(100));
+    renderWorkspace();
+    await screen.findByTestId("chart");
+    const drawer = screen.getByRole("complementary", { name: "Evidence" });
+    expect(within(drawer).getByText("Not synced yet")).toBeTruthy();
+    expect(within(drawer).queryByText(/Imported from a file/)).toBeNull();
+  });
+
   it("selection survives leaving and returning to Asset", async () => {
     const user = userEvent.setup();
     engineAnswers({

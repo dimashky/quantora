@@ -104,6 +104,29 @@
   background: var(--q-hover);
 }
 
+/* Reload chart: an icon button; its glyph turns while the read is under way. */
+.q-reload {
+  width: var(--q-control-height);
+  padding: 0;
+  margin-right: var(--q-space-2);
+}
+
+.q-reload[aria-busy="true"] svg {
+  animation: q-reload-spin 800ms linear infinite;
+}
+
+@keyframes q-reload-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-reload[aria-busy="true"] svg {
+    animation: none;
+  }
+}
+
 /* Auto-sync: the chart on screen is kept current. Mist words, a mint dot. */
 .q-follow {
   display: inline-flex;

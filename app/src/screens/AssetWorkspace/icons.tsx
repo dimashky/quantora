@@ -23,6 +23,29 @@ export function EvidenceGlyph() {
   );
 }
 
+/** An open circle with an arrowhead: read again. */
+export function ReloadGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+      <path
+        d="M11.5 7a4.5 4.5 0 1 1-1.32-3.18"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+      <path
+        d="M10.75 1.5v2.75H8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 /** The chart's provenance marks, drawn the same way for the key and the issue list. */
 export function MarkGlyph({ kind }: { kind: string }) {
   return (

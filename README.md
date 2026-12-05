@@ -52,6 +52,8 @@ make test   # engine pytest (live tests excluded), app vitest, shell cargo test
 make e2e    # Playwright smoke; stop make dev-web first
 ```
 
+GitHub Actions runs that same `make test` on macOS for pushes to `main` and for pull requests (`.github/workflows/test.yml`). Live tests and `make e2e` stay local.
+
 Live provider tests are opt-in: from `engine/`, `uv run pytest -m live -q`. The Alpaca live check is run by hand and prompts for the key; do not put that key in the repo, the environment, or a commit.
 
 Regenerate the TypeScript client after an API change with `make typegen`, then commit `app/src/engine/openapi.json` and `app/src/engine/schema.d.ts`.

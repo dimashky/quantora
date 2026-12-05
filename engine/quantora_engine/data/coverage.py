@@ -57,8 +57,11 @@ class CoverageRepo:
         volume_scope: str,
         turnover_kind: str,
         derived_from: str | None = None,
+        history_floor_ms: int | None = None,
     ) -> None:
-        """Recompute start, end and count from `bars`. The first dataset becomes primary."""
+        """Recompute start, end and count from `bars`. The first dataset becomes primary.
+        A `history_floor_ms` is set in the same write, so no crash can leave the row
+        without the floor that says older history is still to come."""
 
         def work(conn: duckdb.DuckDBPyConnection) -> None:
             require_instrument(conn, instrument_id)
@@ -82,6 +85,13 @@ class CoverageRepo:
                     instrument_id, tf, source,
                 ],
             )  # fmt: skip
+            if history_floor_ms is not None:
+                conn.execute(
+                    "UPDATE coverage SET history_floor_ts = "
+                    "make_timestamp(?::BIGINT * 1000)::TIMESTAMPTZ "
+                    "WHERE instrument_id = ? AND timeframe = ? AND source = ?",
+                    [history_floor_ms, instrument_id, tf, source],
+                )
 
         self._db.write(work)
 

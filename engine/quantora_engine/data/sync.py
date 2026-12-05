@@ -9,8 +9,9 @@ memory pressure. A resumed task continues from its checkpoint.
 Newest first: a dataset's first sync walks back from now in windows of
 `BACKFILL_WINDOW_BARS` bars (each fetched forward, page by page), down to the requested
 start or the provider's earliest date, so the latest bars arrive first. It stops early
-once a month of empty windows lies below the oldest bar found. Until the walk ends, the
-coverage row keeps a `history_floor_ts`. A later sync first catches up forward from the
+once a month of empty windows lies below the oldest bar found; until a bar is found, each
+empty window doubles the next, so a long empty stretch costs few requests. Until the walk
+ends, the coverage row keeps a `history_floor_ts`. A later sync first catches up forward from the
 stored end minus an overlap window (so revisions of recent bars are seen and logged as
 `revised` issues), then continues an unfinished walk from the oldest stored bar. The
 follow syncs the app runs for the open chart only catch up. After each window, the first
@@ -236,6 +237,7 @@ def _start_walk(state: dict[str, Any], to_ms: int, floor: int, *, found: bool, s
         floor_ms=floor,
         found_back=found,  # a bar was found (so empty windows below it count)
         empty_ms=0,  # empty history walked below the oldest bar found
+        unfound=0,  # empty windows before any bar was found (each doubles the next)
         floor_saved=saved,  # the coverage row holds the floor
     )
 
@@ -305,9 +307,8 @@ def _store_page(
         source,
         volume_scope=caps.volume_scope,
         turnover_kind="measured" if caps.has_turnover else "none",
+        history_floor_ms=floor_ms,
     )
-    if floor_ms is not None:
-        ectx.coverage.set_history_floor(iid, tf, source, floor_ms)
     ms = _ms_column(page)
     edge = page.select(["ts", "close"])
     new_tail = _tail_of(pa.concat_tables([tail, _tail_of(edge)]) if tail is not None else edge)
@@ -546,7 +547,10 @@ async def _walk_back(
             if to_ms <= floor or state["empty_ms"] >= BACKFILL_EMPTY_STOP_MS:
                 state["back_to_ms"] = None
                 break
-            state["back_from_ms"] = max(floor, to_ms - _window_ms(plan))
+            # Until a bar is found, each empty window doubles the next one, so a long
+            # empty stretch (a delisted symbol) takes a few requests, not one per window.
+            width = _window_ms(plan) * 2 ** state.get("unfound", 0)
+            state["back_from_ms"] = max(floor, to_ms - width)
             state["back_next_ms"] = state["back_from_ms"]
             state["back_rows"] = 0
         lo, hi = state["back_from_ms"], state["back_to_ms"]
@@ -554,9 +558,11 @@ async def _walk_back(
         await _fetch_range(ectx, tc, plan, state, run, "back_next_ms", hi, _fixed(walked))
         if state["back_rows"]:
             await asyncio.to_thread(_check_edge, ectx, plan, hi)
-            state["found_back"], state["empty_ms"] = True, 0
+            state["found_back"], state["empty_ms"], state["unfound"] = True, 0, 0
         elif state["found_back"]:
             state["empty_ms"] += hi - lo
+        else:
+            state["unfound"] = state.get("unfound", 0) + 1
         state["back_to_ms"], state["back_from_ms"] = lo, None
         await tc.checkpoint(state)
     await asyncio.to_thread(_clear_floor, ectx, plan)

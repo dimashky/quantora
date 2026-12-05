@@ -613,6 +613,30 @@ async def test_interrupted_backfill_resumes_in_its_window(
     assert floor_of(eng, iid, "1m", "binance") is None
 
 
+async def test_a_crash_after_the_first_page_still_leaves_the_floor(
+    eng: EngineContext, small_windows: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The floor is written with the coverage row, so a crash between them can't leave a
+    dataset that looks complete: the next sync still walks back for the older history."""
+    crypto_fake(eng)
+    iid = add(eng, "binance", "BTCUSDT")
+    upsert = eng.coverage.upsert_from_bars
+
+    def crash_after(*args: Any, **kwargs: Any) -> None:
+        upsert(*args, **kwargs)
+        raise RuntimeError("power lost")
+
+    monkeypatch.setattr(eng.coverage, "upsert_from_bars", crash_after)
+    assert (await run_sync(eng, iid, "1m")).state == "failed"
+    assert floor_of(eng, iid, "1m", "binance") == T0
+
+    monkeypatch.setattr(eng.coverage, "upsert_from_bars", upsert)
+    rec = await run_sync(eng, iid, "1m")
+    assert rec.state == "completed", rec.error
+    assert len(bars_of(eng, iid, "1m", "binance")) == 25
+    assert floor_of(eng, iid, "1m", "binance") is None
+
+
 async def test_next_sync_catches_up_then_continues_the_backfill(
     eng: EngineContext, small_windows: None
 ) -> None:
@@ -674,6 +698,22 @@ async def test_a_dataset_with_no_recent_bars_still_finds_its_history(
     assert rec.state == "completed", rec.error
     assert len(bars_of(eng, iid, "1D", "binance")) == 5
     assert fake.calls[-1][1] >= _ms(date(2023, 10, 1))  # stopped short of the earliest date
+
+
+async def test_a_long_empty_stretch_above_the_history_takes_few_requests(
+    eng: EngineContext, small_windows: None
+) -> None:
+    """A delisted symbol: 5,000 empty minutes above its bars (500 windows of 10). Until a
+    bar is found, each empty window is twice as wide as the last, so the walk reaches
+    the bars in a handful of requests and still stores every one."""
+    fake = FakeProvider("binance", ("crypto",), {"1m": rows(T0, 25, MIN)})
+    eng.providers["binance"] = fake  # type: ignore[assignment]
+    set_now(T0 + 5_025 * MIN)
+    iid = add(eng, "binance", "BTCUSDT")
+    rec = await run_sync(eng, iid, "1m", start_ms=T0)
+    assert rec.state == "completed", rec.error
+    assert len(bars_of(eng, iid, "1m", "binance")) == 25
+    assert len(fake.calls) <= 15
 
 
 def _ms(day: date) -> int:

@@ -45,6 +45,7 @@ and older history keeps filling in behind it.
   timeframe, doubled for equities and ETFs (sessions and weekends leave calendar time
   empty). It is clamped at the floor. A window holding more bars than a provider page is
   still fine: its pages are stored one at a time.
+- **Empty stretch above the history (added after the final review):** until a bar is found, each empty window doubles the next one's width, so a delisted symbol costs a few requests instead of one per window.
 - **Stop rule:** at the floor, or once 30 days of consecutive empty windows lie below the
   oldest bar found (the provider has nothing older). Before any bar is found, the walk
   goes on to the floor, so a symbol with no recent bars still finds its history.

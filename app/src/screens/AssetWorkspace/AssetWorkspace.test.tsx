@@ -207,6 +207,8 @@ interface Answers {
   sync?: (body: unknown) => Promise<unknown>;
   /** The indicator registry; two entries by default. */
   indicators?: IndicatorDef[];
+  /** The answer to `POST /analysis/levels` (a promise, or a value). */
+  levels?: unknown;
 }
 
 const REGISTRY: IndicatorDef[] = [
@@ -257,6 +259,8 @@ function engineAnswers(a: Answers) {
         return Promise.resolve(a.indicators ?? REGISTRY);
       case "/analysis/series":
         return Promise.resolve(undefined);
+      case "/analysis/levels":
+        return Promise.resolve(a.levels ?? { levels: [] });
       case "/settings/network-mode":
         return Promise.resolve({ network_mode: "sync" });
       case "/sync":
@@ -1936,6 +1940,94 @@ describe("AssetWorkspace opened from Data at a dataset and time", () => {
       expect(
         screen.getByRole("button", { name: "Indicators: 1" }),
       ).toBeTruthy();
+    });
+
+    describe("structure", () => {
+      const LEVEL = {
+        price: 118.2,
+        band_low: 118,
+        band_high: 118.4,
+        touches: 4,
+        first_ts: T0,
+        last_ts: T0 + HOUR,
+        side: "support",
+        tests: 3,
+        held: 2,
+        broke: 1,
+      };
+      const levelCalls = () =>
+        apiCall.mock.calls.filter(([, path]) => path === "/analysis/levels");
+
+      it("structure_is_off_until_toggled_then_asks_for_levels_and_saves_it_per_dataset", async () => {
+        engineAnswers({
+          instruments: [BTC],
+          coverage: { 2: [cov(2, "1h", "binance")] },
+          levels: { levels: [LEVEL] },
+        });
+        fetchBars.mockResolvedValue(page(100));
+        // A swing instance on the chart: its k is the pivot distance asked for.
+        useLayoutStore.getState().update(2, {
+          indicators: [{ id: "swing", params: { k: 3 } }],
+        });
+        const user = userEvent.setup();
+        renderWorkspace();
+        await screen.findByTestId("chart");
+        const toggle = await screen.findByRole("button", { name: "Structure" });
+        expect(toggle.getAttribute("aria-pressed")).toBe("false");
+        expect(levelCalls()).toHaveLength(0);
+        expect(chartProps.current?.levels ?? null).toBeNull();
+
+        await user.click(toggle);
+        await waitFor(() => {
+          expect(chartProps.current?.levels?.items).toEqual([LEVEL]);
+        });
+        expect(levelCalls()).toHaveLength(1);
+        expect(levelCalls()[0]?.[2]).toMatchObject({
+          body: {
+            instrument_id: 2,
+            tf: "1h",
+            source: "binance",
+            start: T0,
+            end: T0 + 99 * HOUR,
+            k: 3,
+          },
+        });
+        expect(chartProps.current?.levels?.key).toBe(
+          chartProps.current?.win.key,
+        );
+        expect(useLayoutStore.getState().byInstrument[2]?.structure).toEqual([
+          "1h:binance",
+        ]);
+        expect(
+          screen
+            .getByRole("button", { name: "Structure" })
+            .getAttribute("aria-pressed"),
+        ).toBe("true");
+
+        // Off again: the lines go, and nothing more is asked.
+        await user.click(screen.getByRole("button", { name: "Structure" }));
+        await waitFor(() => {
+          expect(chartProps.current?.levels ?? null).toBeNull();
+        });
+        expect(levelCalls()).toHaveLength(1);
+        expect(useLayoutStore.getState().byInstrument[2]?.structure).toEqual(
+          [],
+        );
+      });
+
+      it("structure_uses_k_5_without_a_swing_instance", async () => {
+        engineAnswers({
+          instruments: [BTC],
+          coverage: { 2: [cov(2, "1h", "binance")] },
+        });
+        fetchBars.mockResolvedValue(page(100));
+        useLayoutStore.getState().update(2, { structure: ["1h:binance"] });
+        renderWorkspace();
+        await waitFor(() => {
+          expect(levelCalls()).toHaveLength(1);
+        });
+        expect(levelCalls()[0]?.[2]).toMatchObject({ body: { k: 5 } });
+      });
     });
 
     describe("evidence drawer", () => {

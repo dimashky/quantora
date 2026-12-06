@@ -1,7 +1,8 @@
 /**
  * The Asset workspace's layout, remembered per instrument: whether the Evidence drawer is
  * open, how wide it is, how much of the chart the volume pane takes, and which indicators
- * are on the chart (each an id plus numeric params).
+ * are on the chart (each an id plus numeric params), and the datasets whose Structure
+ * toggle is on.
  *
  * Persisted to `localStorage` under `quantora.layout.v1`, keyed by instrument id. Only these
  * layout numbers, booleans and indicator specs are stored: nothing else goes into localStorage. Whatever is
@@ -50,6 +51,7 @@ export const INDICATOR_IDS: readonly string[] = [
   "relvol_tod",
   "pv_flow",
   "breakout",
+  "swing",
 ];
 
 /** Canonical identity of a spec: id plus params sorted by name, e.g. `sma(n=50)`. */
@@ -96,6 +98,11 @@ export interface Layout {
   drawerWidth: number;
   volumeRatio: number;
   indicators: IndicatorSpec[];
+  /**
+   * The datasets (`<tf>:<source>`) whose toolbar "Structure" toggle is on, so support and
+   * resistance lines show. Off for any dataset not listed.
+   */
+  structure: string[];
 }
 
 export const LAYOUT_DEFAULTS: Readonly<Layout> = {
@@ -103,7 +110,16 @@ export const LAYOUT_DEFAULTS: Readonly<Layout> = {
   drawerWidth: 360,
   volumeRatio: 0.22,
   indicators: [],
+  structure: [],
 };
+
+function sanitizeStructure(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const keys = (raw as unknown[]).filter(
+    (k): k is string => typeof k === "string" && k !== "",
+  );
+  return [...new Set(keys)];
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -136,6 +152,7 @@ function sanitize(raw: unknown): Layout {
         ? clampVolumeRatio(v.volumeRatio)
         : LAYOUT_DEFAULTS.volumeRatio,
     indicators: sanitizeIndicators(v.indicators),
+    structure: sanitizeStructure(v.structure),
   };
 }
 

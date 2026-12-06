@@ -79,6 +79,9 @@ const DEFS: IndicatorDef[] = [
       needs_volume: true,
     },
   ),
+  def("swing", "trend", [
+    { name: "k", kind: "int", default: 5, min: 2, max: 50 },
+  ]),
 ];
 
 beforeAll(() => {
@@ -190,6 +193,22 @@ describe("IndicatorPicker", () => {
       });
       expect(entry.textContent).toContain("Volume flow");
     }
+  });
+
+  it("picker lists swing with cluster", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    await user.click(trigger());
+    const trend = screen
+      .getByText("Trend")
+      .closest<HTMLElement>("[role=group]");
+    if (trend === null) throw new Error("no Trend group");
+    const entry = within(trend).getByRole("menuitem", { name: /^SWING/ });
+    expect(entry.textContent).toContain("Trend following");
+    expect(entry.getAttribute("aria-disabled")).toBeNull();
+    await user.click(entry);
+    expect(onChange).toHaveBeenCalledWith([{ id: "swing", params: { k: 5 } }]);
   });
 
   it("edits parameters in a dialog and writes the resolved params", async () => {
@@ -347,8 +366,9 @@ describe("IndicatorPicker", () => {
     trigger().focus();
     await user.keyboard("{Enter}");
     await screen.findByRole("menu");
-    await user.keyboard("{ArrowDown}");
-    // Opening by key lands on the first item (SMA); one arrow moves to the next.
+    // Opening by key lands on the first item (SMA); the next in the Trend group is
+    // Swing pivots, and one more arrow reaches MACD.
+    await user.keyboard("{ArrowDown}{ArrowDown}");
     expect(document.activeElement?.textContent).toMatch(/^MACD/);
     await user.keyboard("{Enter}");
     expect(onChange).toHaveBeenCalledWith([

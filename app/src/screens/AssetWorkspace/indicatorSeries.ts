@@ -101,11 +101,14 @@ export const PLACEMENT: Record<
   pv_flow: { kind: "sub", outputs: [line("flow")] },
   // No pane and no series: only markers on the candles.
   breakout: { kind: "overlay", outputs: [] },
+  // Pivots are markers on the candles too (shifted back by `lag`), no series of their own.
+  swing: { kind: "overlay", outputs: [] },
 };
 
 /** Where an indicator's markers go: on the candles, or on its own pane's first line. */
 export const MARKER_TARGET: Record<string, "candles" | "pane"> = {
   breakout: "candles",
+  swing: "candles",
   pv_flow: "pane",
 };
 
@@ -207,6 +210,76 @@ export function breakoutMarkers(
     out.push(marker);
   }
   return out;
+}
+
+/** A price as short text: up to six decimals, no trailing zeros ("123.4"). */
+function priceText(v: number): string {
+  return String(Number(v.toFixed(6)));
+}
+
+/**
+ * Swing pivot markers for the candles. The engine emits a pivot at its confirmation bar
+ * (`lag` bars after the pivot bar itself), so each marker is moved back `lag` bars by
+ * index to the pivot bar. A pivot whose shifted index is outside the bars is dropped,
+ * never clamped. A pivot high is a down arrow above the bar, a pivot low an up arrow
+ * below it (the shape differs, so colour is not the only cue); the text is the price.
+ * `high` and `low` hold one value per bar (NaN where there is no pivot).
+ */
+export function swingMarkers(
+  times: ArrayLike<number>,
+  high: ArrayLike<number>,
+  low: ArrayLike<number>,
+  lag: number,
+  tokens: MarkerTokens,
+): SeriesMarker<UTCTimestamp>[] {
+  const out: SeriesMarker<UTCTimestamp>[] = [];
+  const back = Math.trunc(lag);
+  for (let i = 0; i < times.length; i++) {
+    const j = i - back;
+    if (j < 0 || j >= times.length) continue;
+    const time = (times[j] ?? 0) as UTCTimestamp;
+    const h = high[i] ?? Number.NaN;
+    if (Number.isFinite(h))
+      out.push({
+        time,
+        position: "aboveBar",
+        shape: "arrowDown",
+        color: tokens.fall,
+        text: priceText(h),
+      });
+    const l = low[i] ?? Number.NaN;
+    if (Number.isFinite(l))
+      out.push({
+        time,
+        position: "belowBar",
+        shape: "arrowUp",
+        color: tokens.rise,
+        text: priceText(l),
+      });
+  }
+  return out;
+}
+
+/**
+ * The legend text at bar `idx` for swing pivots: a pivot found on this bar was confirmed
+ * `lag` bars later, so it is read from the values `lag` bars on ("pivot high 123.4
+ * (confirmed 5 bars later)"). A dash when no pivot sits on this bar, or when it is not
+ * confirmed inside the window yet.
+ */
+export function pivotLegend(
+  high: ArrayLike<number>,
+  low: ArrayLike<number>,
+  lag: number,
+  idx: number,
+): string {
+  const at = idx + Math.trunc(lag);
+  const parts: string[] = [];
+  const h = at < high.length ? (high[at] ?? Number.NaN) : Number.NaN;
+  const l = at < low.length ? (low[at] ?? Number.NaN) : Number.NaN;
+  const note = `(confirmed ${String(Math.trunc(lag))} bars later)`;
+  if (Number.isFinite(h)) parts.push(`pivot high ${priceText(h)} ${note}`);
+  if (Number.isFinite(l)) parts.push(`pivot low ${priceText(l)} ${note}`);
+  return parts.length === 0 ? "\u2014" : parts.join(", ");
 }
 
 /**

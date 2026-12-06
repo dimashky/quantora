@@ -243,7 +243,7 @@ def test_regime_summary_shares_and_segments_cover_labelled_bars() -> None:
                 assert r.stdev_return == pytest.approx(sd, abs=1e-12)
             else:
                 assert r.stdev_return is None
-    assert core.min_history == 60
+    assert core.min_history == 60 and core.bars == 420
     assert core.current.trend.label == labels.trend[-1]
     assert core.current.drawdown.label == labels.drawdown[-1]
 
@@ -279,7 +279,7 @@ def test_regimes_short_series_all_null_with_note() -> None:
     assert cur.momentum.label is None and cur.drawdown.label is None
     assert core.segments == {"trend": [], "volatility": [], "momentum": [], "drawdown": []}
     assert core.summary == []
-    assert core.min_history == 60
+    assert core.min_history == 60 and core.bars == 40
     assert any("60" in n and "40" in n for n in core.notes)
     empty = rg.compute_regimes(bars_from([]), "1D")
     assert empty.current.trend.label is None and empty.summary == []

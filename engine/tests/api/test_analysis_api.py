@@ -1072,6 +1072,7 @@ def test_post_correlation_over_window_cap_is_plain_error(
     monkeypatch.setattr("quantora_engine.analysis.service.MAX_WINDOW_BARS", 50)
     r = post_corr(client, auth, corr_body(list(pair)))
     assert r.status_code == 422 and r.json()["code"] == "analysis.window_too_large"
+    assert "AAPL" in r.json()["message"] and "1h" in r.json()["message"]  # names who hit the cap
 
 
 def test_post_correlation_json_strict(
@@ -1103,10 +1104,10 @@ def test_post_regimes_returns_shape_and_evidence(
     assert r.status_code == 200, r.text
     d = r.json()
     assert set(d) == {
-        "current", "segments", "summary", "min_history", "notes", "definitions_version",
+        "current", "segments", "summary", "min_history", "bars", "notes", "definitions_version",
         "evidence",
     }  # fmt: skip
-    assert d["definitions_version"] == "2e" and d["min_history"] == 60
+    assert d["definitions_version"] == "2e" and d["min_history"] == 60 and d["bars"] == 100
     assert set(d["current"]) == {"trend", "volatility", "momentum", "drawdown"}
     assert d["current"]["trend"]["label"] == "up"
     assert set(d["segments"]) == {"trend", "volatility", "momentum", "drawdown"}

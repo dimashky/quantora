@@ -144,6 +144,7 @@ class RegimesCore(BaseModel):
     segments: dict[Dimension, list[Segment]]
     summary: list[SummaryRow]
     min_history: int
+    bars: int  # bars read: fewer than 250 means percentiles and highs cover only these
     notes: list[str]
 
 
@@ -416,5 +417,6 @@ def compute_regimes(bars: StatBars, tf: str) -> RegimesCore:
         segments=segments,
         summary=summary,
         min_history=MIN_HISTORY,
+        bars=n,
         notes=notes,
     )

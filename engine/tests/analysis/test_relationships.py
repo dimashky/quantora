@@ -111,6 +111,56 @@ def test_align_intraday_exact_ts_overlap_only() -> None:
     assert out2.returns[0, 0] == pytest.approx(math.log(100.5 / 100.0), abs=1e-15)
 
 
+def test_align_weekly_keys_the_week_not_the_bar_date() -> None:
+    # Monday 2024-05-27 was a US holiday: an equity week may be stamped Tuesday 05-28 (00:00 New
+    # York, EDT), while crypto's weekly bar opens Monday 00:00 UTC. They are the same week.
+    equity = frame(
+        1,
+        [utc_ms(2024, 5, 21, 4), utc_ms(2024, 5, 28, 4), utc_ms(2024, 6, 4, 4)],
+        [100.0, 104.0, 102.0],
+    )
+    crypto = frame(
+        2,
+        [utc_ms(2024, 5, d) for d in (20, 27)] + [utc_ms(2024, 6, 3), utc_ms(2024, 6, 10)],
+        [10.0, 12.0, 11.0, 13.0],
+    )
+    out = rel.align([equity, crypto], "1W", ["equity", "crypto"])
+    assert list(out.keys) == [epoch_day(2024, 5, 20), epoch_day(2024, 5, 27), epoch_day(2024, 6, 3)]
+    assert out.bars == [3, 4] and out.dropped == [0, 1]
+    assert list(out.closes[1]) == [10.0, 12.0, 11.0]
+    assert out.returns[0, 0] == pytest.approx(math.log(104.0 / 100.0), abs=1e-15)
+    assert out.returns[1, 0] == pytest.approx(math.log(12.0 / 10.0), abs=1e-15)
+
+
+def test_align_monthly_keys_year_and_month() -> None:
+    # 2024-06-01 was a Saturday: the equity month may be stamped Monday 06-03 (00:00 New York)
+    # while crypto's monthly bar opens on the 1st at 00:00 UTC.
+    equity = frame(
+        1,
+        [
+            utc_ms(2024, 4, 1, 4),
+            utc_ms(2024, 5, 1, 4),
+            utc_ms(2024, 6, 3, 4),
+            utc_ms(2025, 1, 2, 5),
+        ],
+        [100.0, 101.0, 103.0, 99.0],
+    )
+    crypto = frame(
+        2,
+        [utc_ms(2024, 4, 1), utc_ms(2024, 5, 1), utc_ms(2024, 6, 1), utc_ms(2025, 1, 1)],
+        [10.0, 11.0, 12.0, 13.0],
+    )
+    out = rel.align([equity, crypto], "1M", ["equity", "crypto"])
+    months = [(2024 - 1970) * 12 + m - 1 for m in (4, 5, 6)] + [(2025 - 1970) * 12]
+    assert list(out.keys) == months
+    assert out.bars == [4, 4] and out.dropped == [0, 0]
+    assert out.returns[1, 1] == pytest.approx(math.log(12.0 / 11.0), abs=1e-15)
+    # two bars in one month collapse to the last; a month never repeats
+    dup = frame(2, [utc_ms(2024, 4, 1), utc_ms(2024, 4, 15)], [1.0, 2.0])
+    out2 = rel.align([equity, dup], "1M", ["equity", "crypto"])
+    assert list(out2.keys) == [(2024 - 1970) * 12 + 3] and list(out2.closes[1]) == [2.0]
+
+
 def test_align_one_instrument_shorter_and_gaps_dropped_counts() -> None:
     days = list(range(100))
     a = frame(1, [d * HOUR for d in days], [100.0 + d for d in days])
@@ -347,3 +397,19 @@ def test_incomplete_windows_are_null_with_their_size() -> None:
     assert p.prior.n == 19 and p.prior.corr is None and p.prior.lo is None
     assert p.change is None
     assert any("prior" in note and "19" in note for note in core.notes)
+
+
+def test_intraday_equity_against_crypto_with_no_overlap_explains_why() -> None:
+    # equity 1h bars open at :30 New York time (13:30 UTC in summer), crypto's on the hour
+    eq = frame(
+        1, [utc_ms(2024, 6, 3, 13, 30) + i * HOUR for i in range(6)], [100.0 + i for i in range(6)]
+    )
+    cr = frame(
+        2, [utc_ms(2024, 6, 3, 12) + i * HOUR for i in range(12)], [10.0 + i for i in range(12)]
+    )
+    core = rel.compute_correlation([eq, cr], ["equity", "crypto"], tf="1h", window=10, benchmark=1)
+    assert core.aligned_bars == 0 and core.n == 0
+    assert any("09:30" in n and "30m" in n for n in core.notes)
+    # same instruments on a daily timeframe, or two crypto series, get no such note
+    same = rel.compute_correlation([cr, cr], ["crypto", "crypto"], tf="1h", window=10, benchmark=1)
+    assert not any("09:30" in n for n in same.notes)

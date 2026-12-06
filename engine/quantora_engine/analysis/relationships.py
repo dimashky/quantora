@@ -3,12 +3,13 @@
 Pure numpy, stateless and not cached. Nothing here shows cause, and nothing is a forecast.
 Definitions (also repeated in the notes of every answer):
 
-- Alignment. Intraday bars are matched on their exact open time. Daily and longer bars are
-  matched on the session date: the New York date for equities and ETFs, the UTC date for
-  crypto. Only keys present in every instrument are used, nothing is filled in, and returns
-  are log returns between consecutive common keys, so a Monday return is Friday to Monday for
-  an equity and a 24/7 asset alike. A return that is not finite (a non-positive close) is left
-  out for every instrument and counted.
+- Alignment. Intraday bars are matched on their exact open time. Daily bars are matched on
+  the session date: the New York date for equities and ETFs, the UTC date for crypto. Weekly
+  bars are matched on the Monday of their week and monthly bars on their year and month. Only
+  keys present in every instrument are used, nothing is filled in, and returns are log returns
+  between consecutive common keys, so a Monday return is Friday to Monday for an equity and a
+  24/7 asset alike. A return that is not finite (a non-positive close) is left out for every
+  instrument and counted.
 - Fewer than 30 aligned returns: every statistic is null and a note says so.
 - Pearson on the aligned log returns; Spearman is Pearson on average ranks (ties share the mean
   of their ranks). A constant series has no correlation: null.
@@ -49,9 +50,10 @@ NOTES = [
     "Computed on log returns of aligned bars at this timeframe only; correlations differ by "
     "timeframe.",
     "Based on the chosen date range; outliers are not removed.",
-    "Bars are matched by exact open time for intraday timeframes and by session date (New York "
-    "for equities, UTC for crypto) for daily and longer; only keys present in every instrument "
-    "are used and nothing is filled in, so one return can span a weekend or a missing bar.",
+    "Bars are matched by exact open time for intraday timeframes, by session date (New York "
+    "for equities, UTC for crypto) for daily, and by week or month for weekly and monthly; "
+    "only keys present in every instrument are used and nothing is filled in, so one return "
+    "can span a weekend or a missing bar.",
     "Intervals are 95 % Fisher-z intervals that assume independent returns; returns often are "
     "not independent, so they overstate certainty.",
     "Spearman is the correlation of ranks, with tied values sharing their average rank.",
@@ -144,12 +146,27 @@ def _unique_keys(keys: I64) -> tuple[I64, I64]:
     return uniq, (len(keys) - 1 - first_in_rev).astype(np.int64)
 
 
+def _keys(ts: I64, tf: str, asset_class: str) -> I64:
+    """Alignment keys: the open time for intraday; for 1D the session date; for 1W the Monday of
+    the week of the session date and for 1M the (year, month) of it, so a week or month that a
+    provider stamps from its first trading day still meets one stamped on its calendar start."""
+    if tf in INTRADAY_TFS:
+        return np.asarray(ts, dtype=np.int64)
+    days = anchor_keys(np.asarray(ts, dtype=np.int64), asset_class)
+    if tf == "1W":  # day 0 (1970-01-01) was a Thursday
+        out: I64 = days - (days + 3) % 7
+        return out
+    if tf == "1M":
+        months: I64 = days.astype("datetime64[D]").astype("datetime64[M]").astype(np.int64)
+        return months
+    return days
+
+
 def align(frames: list[Frame], tf: str, asset_classes: list[str]) -> Aligned:
     """See the module notes. `asset_classes` has one entry per frame."""
     per: list[tuple[I64, I64]] = []
     for fr, ac in zip(frames, asset_classes, strict=True):
-        keys = fr.ts if tf in INTRADAY_TFS else anchor_keys(fr.ts, ac)
-        per.append(_unique_keys(np.asarray(keys, dtype=np.int64)))
+        per.append(_unique_keys(_keys(fr.ts, tf, ac)))
     common = per[0][0]
     for uniq, _ in per[1:]:
         common = np.intersect1d(common, uniq, assume_unique=True)
@@ -340,6 +357,16 @@ def compute_correlation(
             f"Only {n} aligned returns; at least {MIN_RETURNS} are needed, so no statistics "
             "are shown."
         )
+        if (
+            tf in INTRADAY_TFS
+            and "crypto" in asset_classes
+            and ({"equity", "etf"} & set(asset_classes))
+        ):
+            notes.append(
+                "Intraday bars are matched on exact open times. Equity 1h and 4h bars start at "
+                "09:30 New York time, so they never share an open time with crypto hour bars; "
+                "use 30m or 1D to compare equities with crypto."
+            )
         empty: list[list[float | None]] = [[None] * k for _ in range(k)]
         none = WindowCorr(corr=None, n=n, lo=None, hi=None)
         return CorrelationCore(

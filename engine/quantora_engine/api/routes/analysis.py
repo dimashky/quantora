@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from quantora_engine.analysis import chunks
 from quantora_engine.analysis import fingerprint as fp
-from quantora_engine.analysis.errors import BadParams
+from quantora_engine.analysis.errors import BadParams, WindowTooLarge
 from quantora_engine.analysis.evidence import (
     PROVISIONAL_MESSAGE,
     EvidenceMeta,
@@ -55,7 +55,13 @@ from quantora_engine.analysis.regimes import RegimesCore, compute_regimes
 from quantora_engine.analysis.registry import REGISTRY, IndicatorDef, Spec, validate_specs
 from quantora_engine.analysis.relationships import DEFINITIONS_VERSION as CORR_VERSION
 from quantora_engine.analysis.relationships import CorrelationCore, Frame, compute_correlation
-from quantora_engine.analysis.service import CacheEvicted, Plan, PlanOutdated, SeriesRequest
+from quantora_engine.analysis.service import (
+    MAX_WINDOW_BARS,
+    CacheEvicted,
+    Plan,
+    PlanOutdated,
+    SeriesRequest,
+)
 from quantora_engine.analysis.stats import (
     NOTES,
     BreakoutStats,
@@ -710,7 +716,14 @@ def _correlation_work(
             instrument_id=iid, tf=body.tf, source=source, adjust=body.adjust,
             sessions=body.sessions, start=body.start, end=body.end, specs=(),
         )  # fmt: skip
-        page, flags = ctx.analysis.read_window(req)
+        try:
+            page, flags = ctx.analysis.read_window(req)
+        except WindowTooLarge as exc:  # say which instrument went over, the range is shared
+            raise WindowTooLarge(
+                f"{instrument.symbol} holds more than {MAX_WINDOW_BARS:,} {body.tf} bars in "
+                "that range.",
+                "Ask for a shorter range, or leave out the instrument with the most bars.",
+            ) from exc
         ts = page.column("ts").cast(pa.int64()).to_numpy()
         close = page.column("close").to_numpy()
         evidence.append(

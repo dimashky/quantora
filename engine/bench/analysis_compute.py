@@ -1,4 +1,4 @@
-"""Analysis benchmark: all nine indicators over a long synthetic 1m series, offline.
+"""Analysis benchmark: all 22 indicators over a long synthetic 1m series, offline.
 
     cd engine && uv run python bench/analysis_compute.py --profile economy --bars 2600000 --tf 1m
 
@@ -9,8 +9,10 @@ Quantora data. Samples the process's `phys_footprint` every 250 ms and prints on
 docs/HARDWARE.md. Exits non-zero when the peak footprint passes the profile's engine budget,
 or the cache passes its cap, or a run leaves chunks stale.
 
-The nine indicators go in two requests (a request holds at most 8): the first eight, then
-relvol. Each cold or append run is a `compute_analysis` task, as the app would run it.
+The 22 indicators go in three requests (a request holds at most 8): the first eight of
+Phase 2A.1, then relvol with seven of the 2B.1 additions, then the other six. `--indicators a,b,c`
+runs that subset instead. Each cold or append run is a `compute_analysis` task, as the app would
+run it.
 """
 
 import argparse
@@ -31,7 +33,7 @@ import pyarrow as pa
 
 from quantora_engine.analysis import chunks
 from quantora_engine.analysis.registry import REGISTRY, Spec, validate_specs
-from quantora_engine.analysis.service import MAX_WINDOW_BARS, SeriesRequest
+from quantora_engine.analysis.service import MAX_WINDOW_BARS, PlanOutdated, SeriesRequest
 from quantora_engine.analysis.task import interactive_ceiling_rows, submit_compute
 from quantora_engine.context import EngineContext
 from quantora_engine.core.paths import ENV_VAR, DataPaths
@@ -51,7 +53,8 @@ DONE = ("completed", "failed", "cancelled", "interrupted")
 OUT_DIR = Path(__file__).parent / "results"
 GROUPS: list[list[str]] = [
     ["sma", "ema", "bbands", "rsi", "macd", "atr", "obv", "vwap"],
-    ["relvol"],
+    ["relvol", "stoch", "willr", "roc", "cci", "cmf", "mfi", "hv"],
+    ["adx", "supertrend", "keltner", "ad", "stochrsi", "ichimoku"],
 ]
 
 
@@ -137,7 +140,9 @@ def _synthesise(
     return close
 
 
-def _requests(tf: str, iid: int, start: int, end: int) -> list[SeriesRequest]:
+def _requests(
+    groups: list[list[str]], tf: str, iid: int, start: int, end: int
+) -> list[SeriesRequest]:
     return [
         SeriesRequest(
             iid,
@@ -149,7 +154,7 @@ def _requests(tf: str, iid: int, start: int, end: int) -> list[SeriesRequest]:
             end,
             tuple(validate_specs([Spec(id=i) for i in ids], tf=tf)),
         )  # fmt: skip
-        for ids in GROUPS
+        for ids in groups
     ]
 
 
@@ -198,10 +203,24 @@ def _scan_cost(ctx: EngineContext, req: SeriesRequest) -> dict[str, Any]:
     plan = ctx.analysis.plan(req)
     sp = plan.specs[0]
     t = time.monotonic()
-    for i in range(len(plan.chunks)):
-        ctx.analysis._chunk_values(plan, sp, i)
+    try:
+        for i in range(len(plan.chunks)):
+            ctx.analysis._chunk_values(plan, sp, i)
+    except PlanOutdated:  # the cache evicted a chunk of this request: nothing to time
+        return {"spec": sp.spec.key, "chunks": len(plan.chunks), "seconds": None}
     seconds = round(time.monotonic() - t, 2)
     return {"spec": sp.spec.key, "chunks": len(plan.chunks), "seconds": seconds}
+
+
+def _groups(indicators: str | None) -> list[list[str]]:
+    """All 22 in three requests, or a comma-separated subset in requests of at most 8."""
+    if indicators is None:
+        return GROUPS
+    ids = indicators.split(",")
+    unknown = [i for i in ids if i not in REGISTRY]
+    if unknown or len(set(ids)) != len(ids):
+        raise SystemExit(f"unknown or repeated indicator ids: {unknown or ids}")
+    return [ids[i : i + 8] for i in range(0, len(ids), 8)]
 
 
 def _cache_bytes(ctx: EngineContext) -> tuple[int, int]:
@@ -212,6 +231,7 @@ def _cache_bytes(ctx: EngineContext) -> tuple[int, int]:
 
 
 async def run(args: argparse.Namespace) -> dict[str, Any]:
+    groups = _groups(args.indicators)
     with tempfile.TemporaryDirectory(prefix="quantora-bench-") as tmp:
         os.environ[ENV_VAR] = tmp  # a temporary folder, never the real data
         ctx = EngineContext.create(DataPaths.from_env(), SecretStore())
@@ -240,7 +260,7 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
 
             last_ts = first + step * (args.bars - 1)
             window = min(args.bars, MAX_WINDOW_BARS)
-            reqs = _requests(args.tf, iid, last_ts - step * (window - 1), last_ts)
+            reqs = _requests(groups, args.tf, iid, last_ts - step * (window - 1), last_ts)
             n_chunks = len(ctx.analysis.plan(reqs[0]).chunks)
             ceiling = interactive_ceiling_rows(profile)
 
@@ -265,7 +285,7 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
                 _synthesise, ctx, iid, args.tf, last_ts + step, n_new, 11, last_close
             )
             new_last = last_ts + step * n_new
-            reqs = _requests(args.tf, iid, new_last - step * (window - 1), new_last)
+            reqs = _requests(groups, args.tf, iid, new_last - step * (window - 1), new_last)
             stale_before = (await asyncio.to_thread(_read_all, ctx, reqs))["stale_chunks"]
             append = await _run_tasks(ctx, reqs)
             after = await asyncio.to_thread(_read_all, ctx, reqs)
@@ -301,8 +321,8 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
                 "bars_appended": n_new,
                 "chunks": n_chunks,
                 "chunk_bars": chunks.CHUNK_BARS,
-                "indicators": [i for g in GROUPS for i in g],
-                "outputs": sum(len(REGISTRY[i].outputs) for g in GROUPS for i in g),
+                "indicators": [i for g in groups for i in g],
+                "outputs": sum(len(REGISTRY[i].outputs) for g in groups for i in g),
                 "window_bars": window,
                 "interactive_ceiling_rows": ceiling,
                 "synthesise_seconds": round(synth_s, 1),
@@ -338,6 +358,9 @@ def main() -> int:
     parser.add_argument("--bars", type=int, default=2_600_000)
     parser.add_argument("--tf", default="1m", choices=sorted(TF_MS))
     parser.add_argument("--append", type=int, default=100)
+    parser.add_argument(
+        "--indicators", default=None, help="comma-separated ids to run instead of all 22"
+    )
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
     result = asyncio.run(run(args))
@@ -356,7 +379,19 @@ def main() -> int:
         f"cache {result['cache_bytes'] / MB:.1f} MB (cap {result['cache_cap_mb']})."
     )
     if not result["ok"]:
-        print("FAIL: over budget, over the cache cap, or chunks left stale.")
+        why = [
+            m
+            for m, bad in (
+                ("peak footprint over the engine budget", not result["within_budget"]),
+                ("cache over its cap", not result["cache_within_cap"]),
+                (
+                    "chunks left stale (the cache evicted what it had just computed)",
+                    result["cold"]["stale_chunks_after"] > 0,
+                ),
+            )
+            if bad
+        ]
+        print("FAIL: " + "; ".join(why or ["a run left chunks stale"]) + ".")
         return 1
     return 0
 

@@ -311,3 +311,38 @@ def test_cors_exposes_provisional(client: TestClient, auth: dict[str, str], aapl
         headers={**auth, "Origin": "tauri://localhost"},
     )
     assert "X-Provisional" in r.headers["access-control-expose-headers"]
+
+
+def test_api_lists_all_22_indicators_with_clusters(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    items = client.get("/analysis/indicators", headers=auth).json()
+    assert len(items) == 22
+    want = {
+        "trend_following": {"sma", "ema", "macd", "adx", "supertrend", "ichimoku"},
+        "oscillator": {"rsi", "stoch", "willr", "roc", "cci", "stochrsi"},
+        "volatility_band": {"bbands", "atr", "hv", "keltner"},
+        "volume_flow": {"obv", "vwap", "relvol", "cmf", "mfi", "ad"},
+    }
+    got: dict[str, set[str]] = {}
+    for i in items:
+        got.setdefault(i["cluster"], set()).add(i["id"])
+    assert got == want
+    st = next(i for i in items if i["id"] == "supertrend")
+    assert [(o["name"], o["kind"]) for o in st["outputs"]] == [
+        ("value", "float"), ("direction", "float")
+    ]  # fmt: skip
+    assert "disp" not in {p["name"] for i in items if i["id"] == "ichimoku" for p in i["params"]}
+
+
+def test_series_serves_new_indicators_over_http(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    new = ["stoch", "willr", "roc", "cci", "cmf", "mfi", "hv"]
+    t = table(post(client, auth, body(aapl, specs=[{"id": i} for i in new])))
+    assert t.num_rows == 100
+    assert {n.split(".")[0].split("_")[0] for n in t.schema.names[1:-1]} == set(new)
+    rest = ["adx", "supertrend", "keltner", "ad", "stochrsi", "ichimoku"]
+    t = table(post(client, auth, body(aapl, specs=[{"id": i} for i in rest])))
+    assert t.num_rows == 100
+    assert {n.split(".")[0].split("_")[0] for n in t.schema.names[1:-1]} == set(rest)

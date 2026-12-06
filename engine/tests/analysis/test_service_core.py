@@ -617,3 +617,176 @@ def test_kernel_input_carries_periods_per_year(
     run_all(svc, req(iid))
     asset = ctx.instruments.get(iid).asset_class
     assert seen and set(seen) == {periods_per_year("1h", asset)}
+
+
+# --- the thirteen Phase 2B.1 indicators, through the service ----------------------------------
+
+NEW_IDS = (
+    "stoch", "willr", "roc", "cci", "cmf", "mfi", "hv",
+    "adx", "supertrend", "keltner", "ad", "stochrsi", "ichimoku",
+)  # fmt: skip
+SMALL: dict[str, dict[str, float]] = {
+    "stoch": {"n": 5, "k": 3, "d": 3},
+    "willr": {"n": 5},
+    "roc": {"n": 4},
+    "cci": {"n": 6},
+    "cmf": {"n": 5},
+    "mfi": {"n": 5},
+    "hv": {"n": 5},
+    "adx": {"n": 4},
+    "supertrend": {"n": 3, "mult": 2.0},
+    "keltner": {"ema": 5, "atr": 3, "mult": 1.5},
+    "ad": {},
+    "stochrsi": {"rsi": 4, "stoch": 4, "k": 2, "d": 2},
+    "ichimoku": {"tenkan": 3, "kijun": 6, "senkou_b": 12},
+}
+NEW_RECURSIVE = frozenset(i for i in NEW_IDS if REGISTRY[i].recursive)
+
+
+def new_specs(params: dict[str, dict[str, float]]) -> list[tuple[ResolvedSpec, ...]]:
+    """The thirteen ids as two requests (a request takes at most eight specs)."""
+    resolved = [specs((i, params.get(i, {})))[0] for i in NEW_IDS]
+    return [tuple(resolved[:8]), tuple(resolved[8:])]
+
+
+def seed_walk(
+    ctx: EngineContext, iid: int, n: int, *, t0: int = T0, seed: int = 5, tf: str = "1h"
+) -> list[int]:
+    """A random walk with real ranges, varied volume and a few flat (high == low) bars."""
+    rng = np.random.default_rng(seed)
+    close = 100.0 * np.exp(np.cumsum(rng.normal(0.0, 0.01, n)))
+    open_ = np.concatenate([[100.0], close[:-1]])
+    high = np.maximum(open_, close) + np.abs(rng.normal(0.0, 0.3, n))
+    low = np.minimum(open_, close) - np.abs(rng.normal(0.0, 0.3, n))
+    for i in range(7, n, 23):  # flat bars: CLV, %R, stoch and CCI degenerate paths
+        high[i] = low[i] = open_[i] = close[i]
+    ts = [t0 + i * TF_MS[tf] for i in range(n)]
+    page = pa.table(
+        {
+            "ts": pa.array(ts, pa.int64()).cast(pa.timestamp("ms", tz="UTC")),
+            "open": open_, "high": high, "low": low, "close": close,
+            "volume": rng.lognormal(6.0, 0.5, n),
+            "session": ["regular"] * n,
+        }
+    )  # fmt: skip
+    merge_bars(ctx.market_db, iid, tf, "alpaca", page)
+    ctx.coverage.upsert_from_bars(
+        iid, tf, "alpaca", volume_scope="consolidated", turnover_kind="none"
+    )
+    return ts
+
+
+def missing_volume(ctx: EngineContext, iid: int, first: int, last: int) -> None:
+    sql(
+        ctx,
+        "INSERT INTO data_issues (instrument_id, timeframe, source, ts_start, ts_end, kind) "
+        "VALUES (?, '1h', 'alpaca', make_timestamp(?::BIGINT * 1000)::TIMESTAMPTZ, "
+        "make_timestamp(?::BIGINT * 1000)::TIMESTAMPTZ, 'missing_volume')",
+        [iid, first, last],
+    )
+
+
+@pytest.mark.parametrize("params", [SMALL, {}], ids=["small", "defaults"])
+def test_all_new_indicators_serve_chunked_equals_one_shot_through_the_service(
+    ctx: EngineContext, svc: AnalysisService, cache: AnalysisCache,
+    params: dict[str, dict[str, float]],
+) -> None:  # fmt: skip
+    iid = add_instrument(ctx, "AAA")
+    ts = seed_walk(ctx, iid, 9 * CHUNK + 5)  # ten chunks, the last one partial
+    missing_volume(ctx, iid, ts[30], ts[32])  # a missing-volume stretch inside the series
+    groups = [req(iid, g) for g in new_specs(params)]
+    assert [len(r.specs) for r in groups] == [8, 5]
+    for r in groups:
+        plan = svc.plan(r)
+        assert len(plan.chunks) >= 3
+        while svc.execute(plan, max_chunks=2):  # small batches: state carried in memory
+            pass
+        assert_matches_one_shot(ctx, cache, plan, r)
+    seed_walk(ctx, iid, 20, t0=ts[-1] + HOUR, seed=9)  # append, then continue from the cache
+    for r in groups:
+        plan = svc.plan(r)
+        while svc.execute(plan, max_chunks=1):
+            pass
+        assert plan.stale_chunks == 0
+        assert_matches_one_shot(ctx, cache, plan, r)
+
+
+@pytest.mark.parametrize("change", list(CHANGES))
+def test_invalidation_matrix_rows_for_new_ids(
+    ctx: EngineContext, svc: AnalysisService, cache: AnalysisCache, change: str
+) -> None:
+    iid = add_instrument(ctx, "AAA")
+    sp = tuple(
+        specs(*[(i, SMALL[i]) for i in ("stoch", "cmf", "ichimoku", "adx", "supertrend", "ad")])
+    )
+    ts = seed_walk(ctx, iid, 70)
+    run_all(svc, req(iid, sp))
+    assert svc.plan(req(iid, sp)).stale_chunks == 0
+    r = CHANGES[change](ctx, iid, ts)
+    r = SeriesRequest(r.instrument_id, r.tf, r.source, r.adjust, r.sessions, 0, FAR, sp)
+    plan = svc.plan(r)
+    assert plan.stale_chunks > 0
+    for s in plan.specs:
+        assert any(s.stale), s.spec.key
+    run_all(svc, r)
+    plan = svc.plan(r)
+    assert plan.stale_chunks == 0
+    assert_matches_one_shot(ctx, cache, plan, r)
+
+
+def test_new_ids_recompute_only_what_changed(
+    ctx: EngineContext, svc: AnalysisService, cache: AnalysisCache, spy: Spy
+) -> None:
+    iid = add_instrument(ctx, "AAA")
+    t0 = aligned_t0()
+    ts = seed_walk(ctx, iid, 5 * CHUNK - 3, t0=t0)  # the last chunk has room for a new bar
+    reqs = [req(iid, g) for g in new_specs(SMALL)]
+    chunk = [t0 + k * SPAN_1H for k in range(5)]
+
+    def refresh() -> None:
+        for r in reqs:
+            assert_matches_one_shot(ctx, cache, run_all(svc, r), r)
+
+    refresh()
+    spy.calls.clear()  # one new bar: only the last chunk, for every id
+    seed_walk(ctx, iid, 1, t0=ts[-1] + HOUR, seed=3)
+    refresh()
+    for i in NEW_IDS:
+        assert spy.starts(i) == [chunk[4]], i
+
+    spy.calls.clear()  # revise early in chunk 1: recursive ids redo the rest, rolling ids only it
+    revise(ctx, iid, ts[CHUNK + 1], 999.0)
+    refresh()
+    for i in NEW_IDS:
+        assert sorted(set(spy.starts(i))) == (chunk[1:] if i in NEW_RECURSIVE else [chunk[1]]), i
+
+    spy.calls.clear()  # a chunk of earlier history: recursive ids redo everything
+    seed_walk(ctx, iid, CHUNK, t0=t0 - SPAN_1H, seed=4)
+    refresh()
+    for i in NEW_IDS:
+        want = [t0 - SPAN_1H, t0] if i not in NEW_RECURSIVE else [t0 - SPAN_1H, *chunk]
+        assert sorted(set(spy.starts(i))) == want, i
+
+
+def test_vwap_style_intraday_rules_unchanged(
+    ctx: EngineContext, svc: AnalysisService, cache: AnalysisCache
+) -> None:
+    assert {i for i, d in REGISTRY.items() if d.intraday_only} == {"vwap"}
+    for tf in ("1D", "1W", "1M"):  # none of the thirteen is refused above 4h
+        assert len(validate_specs([Spec(id=i) for i in NEW_IDS[:8]], tf=tf)) == 8
+        assert len(validate_specs([Spec(id=i) for i in NEW_IDS[8:]], tf=tf)) == 5
+    iid = add_instrument(ctx, "AAA")
+    ts = seed_walk(ctx, iid, 3 * 24)
+    r = req(iid, specs(("vwap", {}), ("ad", {}), ("obv", {})))
+    plan = run_all(svc, r)
+    vwap = stored(cache, plan, r, r.specs[0]).column("value").to_numpy()
+    page = read_bars(ctx.market_db, iid, "1h", "alpaca", start=0, end=FAR, adjust="split")
+    tp = (
+        page.column("high").to_numpy() + page.column("low").to_numpy()
+        + page.column("close").to_numpy()
+    ) / 3  # fmt: skip
+    anchor = anchor_keys(np.array(ts, dtype=np.int64), "equity")
+    firsts = np.flatnonzero(np.diff(anchor, prepend=anchor[0] - 1) != 0)
+    assert len(firsts) >= 3
+    np.testing.assert_allclose(vwap[firsts], tp[firsts], rtol=1e-12)  # restarts each session
+    assert_matches_one_shot(ctx, cache, plan, r)

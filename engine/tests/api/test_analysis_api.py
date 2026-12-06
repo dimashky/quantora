@@ -519,7 +519,9 @@ def test_series_relvol_tod_rejected_on_crypto_1m_with_hint(
 # --- /analysis/levels -----------------------------------------------------------------------
 
 
-def seed_zigzag(ctx: EngineContext, iid: int, n: int, *, flat: bool = False) -> None:
+def seed_zigzag(
+    ctx: EngineContext, iid: int, n: int, *, flat: bool = False, tf: str = "1h", step: int = HOUR
+) -> None:
     """Hourly bars whose closes swing between 100 and 110 every 4 bars (peaks and troughs
     repeat at the same prices, so pivots cluster into levels)."""
     import pyarrow as pa
@@ -530,7 +532,7 @@ def seed_zigzag(ctx: EngineContext, iid: int, n: int, *, flat: bool = False) -> 
     closes = [50.0 if flat else phase[i % 8] for i in range(n)]
     page = pa.table(
         {
-            "ts": pa.array([T0 + i * HOUR for i in range(n)], pa.int64()).cast(
+            "ts": pa.array([T0 + i * step for i in range(n)], pa.int64()).cast(
                 pa.timestamp("ms", tz="UTC")
             ),
             "open": closes,
@@ -541,8 +543,8 @@ def seed_zigzag(ctx: EngineContext, iid: int, n: int, *, flat: bool = False) -> 
             "session": ["regular"] * n,
         }
     )
-    merge_bars(ctx.market_db, iid, "1h", "alpaca", page)
-    ctx.coverage.upsert_from_bars(iid, "1h", "alpaca", volume_scope="consolidated",
+    merge_bars(ctx.market_db, iid, tf, "alpaca", page)
+    ctx.coverage.upsert_from_bars(iid, tf, "alpaca", volume_scope="consolidated",
                                   turnover_kind="none")  # fmt: skip
 
 
@@ -763,5 +765,41 @@ def test_mtf_does_not_leak_lease(
 ) -> None:
     assert post_mtf(client, auth, mtf_body(multi)).status_code == 200
     assert post_mtf(client, auth, mtf_body(99_999)).status_code == 404
+    snap = ctx.rm.snapshot()
+    assert snap["used_mb"] == 0 and snap["active"] == []
+
+
+# --- levels and MTF together ----------------------------------------------------------------
+
+
+def test_levels_and_mtf_on_seeded_dataset(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext
+) -> None:
+    from tests.api.seed import DAY
+
+    iid = add_instrument(ctx, "BOTH")
+    seed_zigzag(ctx, iid, 120, tf="1h", step=HOUR)
+    seed_zigzag(ctx, iid, 120, tf="1D", step=DAY)
+
+    def strict(r: Any) -> Any:
+        assert r.status_code == 200, r.text
+        return json.loads(r.text, parse_constant=_no_constants)
+
+    lv = strict(post_levels(client, auth, levels_body(iid)))
+    assert {round(x["price"], 1) for x in lv["levels"]} == {110.5, 99.5}
+    assert lv["pivots"]["highs"] > 0 and lv["pivots"]["lows"] > 0
+    assert lv["definitions_version"] == "2d.1"
+    assert lv["evidence"]["kind"] == "calculated" and lv["evidence"]["notes"]
+    assert lv["evidence"]["timeframe"] == "1h" and lv["evidence"]["source"] == "alpaca"
+
+    mt = strict(post_mtf(client, auth, mtf_body(iid)))
+    assert [t["tf"] for t in mt["timeframes"]] == ["1D", "1h"]
+    assert mt["omitted"] == [] and mt["definitions_version"] == "2d.1"
+    assert all(t["bars_used"] == 120 and t["source"] == "alpaca" for t in mt["timeframes"])
+    assert mt["agreement"] and not any("will" in s.lower() for s in mt["agreement"])
+    ev = mt["evidence"]
+    assert ev["kind"] == "calculated" and ev["timeframe"] == "1D,1h"
+    assert any("not predictions" in n for n in ev["notes"])
+
     snap = ctx.rm.snapshot()
     assert snap["used_mb"] == 0 and snap["active"] == []

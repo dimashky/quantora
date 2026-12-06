@@ -10,9 +10,9 @@ docs/HARDWARE.md. Exits non-zero only when the peak footprint passes the profile
 budget. Cache pressure is reported, not failed on: `cache_within_cap` and `cache_thrash` say
 whether the cache held everything, because the cap decides recompute time, never correctness.
 
-The default is the 8 distinct indicators with the most output columns (23 columns, one request),
+The default is the 8 distinct indicators with the most output columns (24 columns, one request),
 the heaviest set the app can ask for without repeating an indicator. `--indicators all` is a
-stress run of every indicator the timeframe allows (24 on crypto 1m, which refuses
+stress run of every indicator the timeframe allows (25 on crypto 1m, which refuses
 `relvol_tod`) in four requests (more columns than the Economy cache holds), and
 `--indicators a,b,c` runs that subset in requests of at most 8. Eight instances of one
 multi-output indicator with different parameters can be heavier than either (8 Ichimoku is 40
@@ -56,7 +56,7 @@ SOURCE = "binance"
 END_MS = 1_735_689_600_000  # 2025-01-01 00:00 UTC: the series ends here, so runs are repeatable
 DONE = ("completed", "failed", "cancelled", "interrupted")
 OUT_DIR = Path(__file__).parent / "results"
-HEAVIEST_8 = ["ichimoku", "adx", "keltner", "bbands", "macd", "supertrend", "stoch", "ad"]
+HEAVIEST_8 = ["ichimoku", "swing", "adx", "keltner", "bbands", "macd", "supertrend", "stoch"]
 GROUPS: list[list[str]] = [
     ["sma", "ema", "bbands", "rsi", "macd", "atr", "obv", "vwap"],
     ["relvol", "stoch", "willr", "roc", "cci", "cmf", "mfi", "hv"],

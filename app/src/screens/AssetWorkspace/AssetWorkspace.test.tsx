@@ -1918,7 +1918,11 @@ describe("AssetWorkspace opened from Data at a dataset and time", () => {
         input_fingerprint: "fp-3f9a1c",
         flagged_counts: { gap: 2, outlier: 1 },
         null_counts: { "sma_20.value": { warmup: 19 } },
-        notes: ["Volume is from one venue only."],
+        // The engine also puts the provisional sentence in its notes.
+        notes: [
+          "Volume is from one venue only.",
+          "The newest bar is still open.",
+        ],
         provisional: { active: true, message: "The newest bar is still open." },
       };
 
@@ -1997,6 +2001,19 @@ describe("AssetWorkspace opened from Data at a dataset and time", () => {
         expect(section.textContent).toContain("warm-up 19");
         expect(section.textContent).toContain("Volume is from one venue only.");
         expect(section.textContent).toContain("The newest bar is still open.");
+      });
+
+      it("provisional_sentence_shows_once", async () => {
+        withSma();
+        const drawer = await open();
+        const section = await within(drawer).findByRole("region", {
+          name: "Indicators",
+        });
+        await waitFor(() => {
+          expect(section.textContent).toContain("Gap 2");
+        });
+        const text = section.textContent;
+        expect(text.split("The newest bar is still open.")).toHaveLength(2);
       });
 
       it("empty_state_when_no_indicators_selected", async () => {

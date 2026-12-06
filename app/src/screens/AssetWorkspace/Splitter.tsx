@@ -26,6 +26,8 @@ export interface SplitterProps {
   valueText?: string;
   controls?: string;
   className?: string;
+  /** Nothing to resize: ignores keys and the pointer and says so with aria-disabled. */
+  disabled?: boolean;
 }
 
 export function Splitter(props: SplitterProps) {
@@ -33,6 +35,7 @@ export function Splitter(props: SplitterProps) {
   const dragging = useRef(false);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (props.disabled === true) return;
     let next: number | null = null;
     if (e.key === props.grow) next = value + step;
     else if (e.key === props.shrink) next = value - step;
@@ -44,7 +47,7 @@ export function Splitter(props: SplitterProps) {
   };
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button > 0) return;
+    if (e.button > 0 || props.disabled === true) return;
     dragging.current = true;
     e.currentTarget.setPointerCapture(e.pointerId);
     e.preventDefault();
@@ -70,6 +73,7 @@ export function Splitter(props: SplitterProps) {
       aria-valuemax={max}
       aria-valuetext={props.valueText}
       aria-controls={props.controls}
+      aria-disabled={props.disabled === true ? true : undefined}
       className={`q-splitter ${props.className ?? ""}`}
       data-orientation={props.orientation}
       onKeyDown={onKeyDown}

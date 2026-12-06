@@ -579,11 +579,16 @@ function IndicatorsSection({
             .join(", ")}
         </p>
       )}
-      {evidence.notes.map((n) => (
-        <p key={n} className="q-ev-detail">
-          {n}
-        </p>
-      ))}
+      {evidence.notes
+        .filter(
+          (n) =>
+            !evidence.provisional.active || n !== evidence.provisional.message,
+        )
+        .map((n) => (
+          <p key={n} className="q-ev-detail">
+            {n}
+          </p>
+        ))}
       {evidence.provisional.active && (
         <p className="q-ev-provisional">
           {evidence.provisional.message ?? "Provisional"}

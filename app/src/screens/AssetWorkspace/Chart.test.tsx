@@ -638,6 +638,24 @@ describe("Chart indicators", () => {
     expect(widths[0]).toBeLessThan(widths[1] as number);
   });
 
+  it("splitter_is_disabled_while_the_price_floor_binds", () => {
+    const onVolumeRatio = vi.fn();
+    render(
+      <Chart
+        {...props(fullWindow(50), [RSI, MACD])}
+        volumeRatio={0.4}
+        onVolumeRatio={onVolumeRatio}
+      />,
+    );
+    const sep = screen.getByRole("separator", { name: "Resize volume pane" });
+    expect(sep.getAttribute("aria-disabled")).toBe("true");
+    expect(sep.getAttribute("aria-valuetext")).toMatch(/^Fixed/);
+    fireEvent.keyDown(sep, { key: "ArrowDown" });
+    fireEvent.keyDown(sep, { key: "Home" });
+    fireEvent.pointerDown(sep, { button: 0, pointerId: 1 });
+    expect(onVolumeRatio).not.toHaveBeenCalled();
+  });
+
   it("adds_a_sub_pane_per_sub_indicator_and_removes_it_when_unselected", () => {
     const w = fullWindow(50);
     const view = render(<Chart {...props(w, [SMA, RSI, MACD])} />);

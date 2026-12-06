@@ -86,6 +86,7 @@ import {
   PLACEMENT,
   belowPriceShare,
   paneStretch,
+  priceFloorBinds,
   seriesData,
   volumeRatioFromBelow,
 } from "./indicatorSeries";
@@ -542,6 +543,7 @@ export function Chart({
     .map((i) => i.key)
     .join("|");
   const subCount = subKeys === "" ? 0 : subKeys.split("|").length;
+  const floorBinds = priceFloorBinds(volumeRatio, subCount);
   const latestMisaligned = useRef(onIndicatorsMisaligned);
   useLayoutEffect(() => {
     latestMisaligned.current = onIndicatorsMisaligned;
@@ -952,7 +954,12 @@ export function Chart({
           step={VOLUME_STEP}
           grow="ArrowUp"
           shrink="ArrowDown"
-          valueText={`Volume takes ${String(Math.round(volumeRatio * 100))} percent of the chart`}
+          disabled={floorBinds}
+          valueText={
+            floorBinds
+              ? "Fixed: the price pane is at its smallest"
+              : `Volume takes ${String(Math.round(volumeRatio * 100))} percent of the chart`
+          }
           onChange={(r) => {
             onVolumeRatio(clampVolumeRatio(r));
           }}

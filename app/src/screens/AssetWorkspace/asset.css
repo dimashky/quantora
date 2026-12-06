@@ -379,9 +379,11 @@
 }
 
 /* A volume indicator with no volume in the window: greyed, and nothing drawn for it. */
-.q-ind-item[data-state="no-volume"] {
+.q-ind-item[data-state="no-volume"] .q-ind-swatch,
+.q-ind-item[data-state="no-volume"] .q-ind-label {
   opacity: 0.6;
 }
+/* The note itself stays at full mist: dimmed text would fall under 4.5:1 in both themes. */
 
 .q-ind-note,
 .q-ind-flagged {

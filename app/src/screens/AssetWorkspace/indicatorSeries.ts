@@ -148,6 +148,11 @@ export function paneStretch(volumeRatio: number, subs: number): number[] {
   ];
 }
 
+/** True when the price pane's floor decides the layout, so the volume ratio has no effect. */
+export function priceFloorBinds(volumeRatio: number, subs: number): boolean {
+  return 1 - (volumeRatio + SUB_PANE_RATIO * subs) < PRICE_PANE_MIN;
+}
+
 /** The share of the pane area under the price pane (the splitter's position). */
 export function belowPriceShare(volumeRatio: number, subs: number): number {
   const sizes = paneStretch(volumeRatio, subs);

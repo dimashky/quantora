@@ -26,6 +26,14 @@ const TOKENS: readonly ColorToken[] = [
   "amber",
   "primary",
   "accent",
+  "series1",
+  "series2",
+  "series3",
+  "series4",
+  "series5",
+  "series6",
+  "series7",
+  "series8",
 ];
 
 function read(): ColorTokens {

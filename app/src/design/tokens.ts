@@ -53,7 +53,31 @@ export interface ColorTokens {
   accent: string;
   /** Fill behind a selected row or an active pill. */
   accentSoft: string;
+  /**
+   * Categorical line colours for chart indicators (Okabe-Ito-derived hues, kept clear of
+   * rise, fall and amber). They do not change under data-updown="cb".
+   */
+  series1: string;
+  series2: string;
+  series3: string;
+  series4: string;
+  series5: string;
+  series6: string;
+  series7: string;
+  series8: string;
 }
+
+/** The series tokens in order. */
+export const SERIES_TOKENS = [
+  "series1",
+  "series2",
+  "series3",
+  "series4",
+  "series5",
+  "series6",
+  "series7",
+  "series8",
+] as const;
 
 export type ColorToken = keyof ColorTokens;
 
@@ -77,6 +101,14 @@ export const tokens: Readonly<Record<ThemeName, Readonly<ColorTokens>>> = {
     onPrimary: "#06281b",
     accent: "#31d495",
     accentSoft: "#0f2a22",
+    series1: "#7AA2FF",
+    series2: "#C084FC",
+    series3: "#F472B6",
+    series4: "#22D3EE",
+    series5: "#E5E24A",
+    series6: "#2DD4BF",
+    series7: "#A3E635",
+    series8: "#9A8CFF",
   },
   // Same token names, read as roles: "night" is the app background, "snow" the
   // primary text. Steady's light palette.
@@ -98,6 +130,14 @@ export const tokens: Readonly<Record<ThemeName, Readonly<ColorTokens>>> = {
     onPrimary: "#06281b",
     accent: "#0a7a50",
     accentSoft: "#e1f6ec",
+    series1: "#2F5FD0",
+    series2: "#7E3FC8",
+    series3: "#B0307A",
+    series4: "#007C91",
+    series5: "#7A6A00",
+    series6: "#00796B",
+    series7: "#4D7C0F",
+    series8: "#5B4BD6",
   },
 };
 
@@ -138,7 +178,7 @@ export function resolveColors(theme: ThemeName, updown: UpDown): ColorTokens {
 
 /** `deepSlate` -> `--q-deep-slate`. */
 export function cssVarName(token: ColorToken): string {
-  return `--q-${token.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+  return `--q-${token.replace(/[A-Z]|\d+/g, (c) => `-${c.toLowerCase()}`)}`;
 }
 
 /** Steady's type scale: caption, small body, body, title, display. */

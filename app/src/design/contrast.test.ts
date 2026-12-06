@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { contrastRatio, oklchHue } from "./contrast";
 import {
   CHART_SURFACES,
+  SERIES_TOKENS,
   TEXT_SURFACES,
   THEMES,
   CANVAS_FONT,
@@ -240,6 +241,64 @@ describe("design tokens", () => {
           AA_UI,
         );
       }
+    }
+  });
+
+  it("every series colour is at least 3:1 on the chart surfaces in both themes (and on raised and hover)", () => {
+    for (const theme of THEMES) {
+      const c = tokens[theme];
+      for (const s of SERIES_TOKENS) {
+        for (const surface of [...CHART_SURFACES, "raised", "hover"] as const) {
+          const ratio = contrastRatio(c[s], c[surface]);
+          expect(
+            ratio,
+            `${theme}: ${s} on ${surface} = ${ratio.toFixed(2)}`,
+          ).toBeGreaterThanOrEqual(AA_UI);
+        }
+      }
+    }
+  });
+
+  it("series colours stay distinct from rise, fall and amber including colour-blind mode", () => {
+    // Two lines count as distinct when their OKLCH hues are at least 15 degrees apart
+    // or their contrast ratio is at least 1.4. The palette is chosen to pass this.
+    const MIN_HUE = 15;
+    const MIN_CONTRAST = 1.4;
+    const distinct = (a: string, b: string) => {
+      const d = Math.abs(oklchHue(a) - oklchHue(b));
+      return (
+        Math.min(d, 360 - d) >= MIN_HUE || contrastRatio(a, b) >= MIN_CONTRAST
+      );
+    };
+    for (const theme of THEMES) {
+      for (const updown of ["standard", "cb"] as const) {
+        const c = resolveColors(theme, updown);
+        for (const s of SERIES_TOKENS) {
+          for (const other of ["rise", "fall", "amber"] as const) {
+            expect(
+              distinct(c[s], c[other]),
+              `${theme}/${updown}: ${s} ${c[s]} vs ${other} ${c[other]}`,
+            ).toBe(true);
+          }
+        }
+      }
+      const c = tokens[theme];
+      SERIES_TOKENS.forEach((a, i) => {
+        for (const b of SERIES_TOKENS.slice(i + 1)) {
+          expect(
+            distinct(c[a], c[b]),
+            `${theme}: ${a} ${c[a]} vs ${b} ${c[b]}`,
+          ).toBe(true);
+        }
+      });
+    }
+  });
+
+  it("series colours do not change under colour-blind mode", () => {
+    for (const theme of THEMES) {
+      const std = resolveColors(theme, "standard");
+      const cb = resolveColors(theme, "cb");
+      for (const s of SERIES_TOKENS) expect(cb[s]).toBe(std[s]);
     }
   });
 

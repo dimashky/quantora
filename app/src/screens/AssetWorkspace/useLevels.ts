@@ -2,11 +2,11 @@
  * The support and resistance levels for the bars window on screen: one
  * `POST /analysis/levels`, asked for only while the toolbar's Structure toggle is on.
  *
- * Keyed like `useLevels` and `useIndicators`: by the window (its request key, range and size) and the
+ * Keyed like `useStats` and `useIndicators`: by the window (its request key, range and size) and the
  * sessions. A key change aborts the request in flight, and an answer for any other key is
  * dropped, even one that arrives after the key changed. While the answer for the current
  * key has not arrived the state is `loading` (never an old answer against new bars). The
- * request is skipped (`idle`) when the tab is not shown. A data update to the dataset
+ * request is skipped (`idle`) when the toolbar's Structure toggle is off. A data update to the dataset
  * asks again.
  */
 

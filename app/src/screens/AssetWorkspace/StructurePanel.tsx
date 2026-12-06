@@ -51,7 +51,7 @@ function count(v: number | null | undefined): string {
 }
 
 function history(l: Level): string {
-  return `tested ${count(l.tests)} ${l.tests === 1 ? "time" : "times"}; held ${count(l.held)}, broke ${count(l.broke)} (history on this instrument, not a forecast)`;
+  return `tested ${count(l.tests)} ${l.tests === 1 ? "time" : "times"}; held ${count(l.held)}, broke ${count(l.broke)} (history on this instrument, band drawn with hindsight; not a forecast)`;
 }
 
 /** Enough decimals for the smallest level price. */

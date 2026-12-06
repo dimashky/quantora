@@ -2,8 +2,8 @@
  * The Timeframes tab: the same instrument read at each timeframe it has bars for, as one
  * table row per timeframe. Trend with the numbers behind it, ADX, RSI and its zone, ATR as
  * a percentage of the close and where it sits in its own history, where the close sits in
- * the last 100 bars' range, relative volume, flagged bars and whether the last bar is still
- * provisional.
+ * the last 100 bars' range, relative volume, flagged bars and whether the dataset is still
+ * provisional (older history still filling) or complete.
  *
  * It reports what each timeframe shows; it does not combine them into a score or a
  * direction, and the sentences above the table only say where they agree. Colour is never
@@ -19,6 +19,13 @@ export interface TimeframesPanelProps {
 }
 
 const NA = "n/a";
+
+/** The RSI zone in words (the engine's labels are neutral: no "overbought"). */
+const ZONE_TEXT: Record<"above_70" | "below_30" | "neutral", string> = {
+  above_70: "above 70",
+  below_30: "below 30",
+  neutral: "neutral",
+};
 
 type Row = MtfResponse["timeframes"][number];
 
@@ -175,7 +182,13 @@ function TfRow({ r }: { r: Row }) {
         {detail ? <span className="q-ev-detail">{detail}</span> : null}
       </td>
       <td>{fixed(r.adx, 1) ?? NA}</td>
-      <td>{rsi === null ? NA : r.rsi_zone ? `${rsi}, ${r.rsi_zone}` : rsi}</td>
+      <td>
+        {rsi === null
+          ? NA
+          : r.rsi_zone
+            ? `${rsi}, ${ZONE_TEXT[r.rsi_zone]}`
+            : rsi}
+      </td>
       <td>
         {atr === null
           ? NA
@@ -186,7 +199,7 @@ function TfRow({ r }: { r: Row }) {
       <td>{pos}</td>
       <td>{rel === null ? NA : `${rel}x`}</td>
       <td>{formatCount(r.flagged_bars)}</td>
-      <td>{r.provisional ? "Provisional" : "Final"}</td>
+      <td>{r.provisional ? "Provisional" : "Complete"}</td>
     </tr>
   );
 }

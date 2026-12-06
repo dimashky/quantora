@@ -74,6 +74,19 @@ function at<T>(items: readonly T[], i: number): T {
 }
 
 describe("TimeframesPanel", () => {
+  it("TimeframesPanel writes RSI zones in words without overbought or oversold", () => {
+    const data = mtf({
+      timeframes: [
+        row({ rsi: 74.5, rsi_zone: "above_70" }),
+        row({ tf: "4h", rsi: 22.1, rsi_zone: "below_30" }),
+      ],
+    });
+    render(<TimeframesPanel mtf={ready(data)} />);
+    expect(screen.getByText("74.5, above 70")).toBeTruthy();
+    expect(screen.getByText("22.1, below 30")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/overbought|oversold/i);
+  });
+
   it("TimeframesPanel renders one row per timeframe", () => {
     render(<TimeframesPanel mtf={ready(mtf())} />);
     const table = screen.getByRole("table", { name: /timeframes/i });
@@ -90,7 +103,7 @@ describe("TimeframesPanel", () => {
     expect(h1.getByText("62%")).toBeTruthy();
     expect(h1.getByText("1.25x")).toBeTruthy();
     expect(h1.getByText("3")).toBeTruthy();
-    expect(h1.getByText("Final")).toBeTruthy();
+    expect(h1.getByText("Complete")).toBeTruthy();
     // Provisional is written, not only coloured.
     expect(within(at(rows, 2)).getByText("Provisional")).toBeTruthy();
     // Nulls read n/a.

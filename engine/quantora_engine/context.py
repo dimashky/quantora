@@ -277,7 +277,14 @@ class EngineContext:
                 "This instrument's sync or import is still stopping, so it wasn't removed.",
                 hint="Try again in a moment.",
             )
-        return await asyncio.to_thread(self.instruments.delete, instrument_id)
+        deleted = await asyncio.to_thread(self.instruments.delete, instrument_id)
+        # The bars are gone, which is what counts. The cache is disposable, but ids can be
+        # reused, so drop its chunks too; a failure here is logged, not raised.
+        try:
+            await asyncio.to_thread(self.analysis_cache.drop_instrument, instrument_id)
+        except Exception:
+            log.warning("Clearing a deleted instrument's analysis cache failed.", exc_info=True)
+        return deleted
 
     # -- profile and pressure ----------------------------------------------
 

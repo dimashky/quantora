@@ -514,3 +514,127 @@ def test_series_relvol_tod_rejected_on_crypto_1m_with_hint(
     assert r.status_code == 422
     assert r.json()["code"] == "analysis.bad_params"
     assert "5m or higher on 24/7 markets" in r.json()["hint"]
+
+
+# --- /analysis/levels -----------------------------------------------------------------------
+
+
+def seed_zigzag(ctx: EngineContext, iid: int, n: int, *, flat: bool = False) -> None:
+    """Hourly bars whose closes swing between 100 and 110 every 4 bars (peaks and troughs
+    repeat at the same prices, so pivots cluster into levels)."""
+    import pyarrow as pa
+
+    from quantora_engine.data.bars import merge_bars
+
+    phase = [100.0, 102.5, 105.0, 107.5, 110.0, 107.5, 105.0, 102.5]
+    closes = [50.0 if flat else phase[i % 8] for i in range(n)]
+    page = pa.table(
+        {
+            "ts": pa.array([T0 + i * HOUR for i in range(n)], pa.int64()).cast(
+                pa.timestamp("ms", tz="UTC")
+            ),
+            "open": closes,
+            "high": [c + 0.5 for c in closes],
+            "low": [c - 0.5 for c in closes],
+            "close": closes,
+            "volume": [1000.0] * n,
+            "session": ["regular"] * n,
+        }
+    )
+    merge_bars(ctx.market_db, iid, "1h", "alpaca", page)
+    ctx.coverage.upsert_from_bars(iid, "1h", "alpaca", volume_scope="consolidated",
+                                  turnover_kind="none")  # fmt: skip
+
+
+def levels_body(iid: int, **over: Any) -> dict[str, Any]:
+    return {"instrument_id": iid, "tf": "1h", "start": T0, "end": FAR, "k": 2, **over}
+
+
+def post_levels(client: TestClient, auth: dict[str, str], payload: dict[str, Any]) -> Any:
+    return client.post("/analysis/levels", json=payload, headers=auth)
+
+
+def test_post_levels_returns_levels_and_evidence(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext
+) -> None:
+    iid = add_instrument(ctx, "ZIG")
+    seed_zigzag(ctx, iid, 80)
+    r = post_levels(client, auth, levels_body(iid))
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["definitions_version"] == "2d.1"
+    assert {round(x["price"], 1) for x in d["levels"]} == {110.5, 99.5}
+    assert d["pivots"]["highs"] >= 5 and d["pivots"]["lows"] >= 5
+    assert set(d["levels"][0]) == {
+        "price", "band_low", "band_high", "touches", "first_ts", "last_ts",
+        "side", "tests", "held", "broke",
+    }  # fmt: skip
+    ev = d["evidence"]
+    assert ev["kind"] == "calculated" and ev["source"] == "alpaca"
+    assert any("not predictions" in n for n in ev["notes"])
+    assert any("confirmed" in n for n in ev["notes"])
+
+
+def test_post_levels_requires_token_and_host(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    assert client.post("/analysis/levels", json=levels_body(aapl)).status_code == 401
+    r = client.post(
+        "/analysis/levels", json=levels_body(aapl), headers={**auth, "Host": "evil.com"}
+    )
+    assert r.status_code == 403
+
+
+def test_post_levels_error_shape_unknown_instrument(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    r = post_levels(client, auth, levels_body(99_999))
+    assert r.status_code == 404
+    assert set(r.json()) >= {"code", "message", "hint"}
+    r = post_levels(client, auth, levels_body(aapl, source="binance"))
+    assert r.status_code == 404 and r.json()["code"] == "bars.no_data"
+
+
+def test_post_levels_over_window_cap_is_plain_error(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch, aapl: int
+) -> None:
+    monkeypatch.setattr("quantora_engine.analysis.service.MAX_WINDOW_BARS", 50)
+    r = post_levels(client, auth, levels_body(aapl))
+    assert r.status_code == 422
+    assert r.json()["code"] == "analysis.window_too_large"
+    assert set(r.json()) >= {"code", "message", "hint"}
+
+
+def test_post_levels_bad_parameters_are_422(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    for over in ({"k": 1}, {"k": 51}, {"tolerance_atr": 0}, {"min_touches": 1}):
+        assert post_levels(client, auth, levels_body(aapl, **over)).status_code == 422
+
+
+def test_post_levels_json_has_no_nan(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, aapl: int
+) -> None:
+    flat = add_instrument(ctx, "FLATL")
+    seed_zigzag(ctx, flat, 60, flat=True)  # ATR is positive (wicks) but there are no pivots
+    d = json.loads(post_levels(client, auth, levels_body(flat)).text, parse_constant=_no_constants)
+    assert d["levels"] == [] and d["pivots"] == {"highs": 0, "lows": 0}
+    # a rising series: pivots absent, still strict JSON with evidence
+    d = json.loads(post_levels(client, auth, levels_body(aapl)).text, parse_constant=_no_constants)
+    assert d["levels"] == [] and d["evidence"]["kind"] == "calculated"
+    # fewer bars than 2k+1
+    one = add_instrument(ctx, "ONEL")
+    seed_bars(ctx, one, "1h", "alpaca", 3, step=HOUR)
+    r = post_levels(client, auth, levels_body(one, k=5))
+    d = json.loads(r.text, parse_constant=_no_constants)
+    assert r.status_code == 200 and d["levels"] == []
+
+
+def test_levels_does_not_leak_lease(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, aapl: int
+) -> None:
+    assert post_levels(client, auth, levels_body(aapl)).status_code == 200
+    bad = levels_body(aapl, start=T0 + 10 * HOUR, end=T0)
+    assert post_levels(client, auth, bad).status_code != 200
+    snap = ctx.rm.snapshot()
+    assert snap["used_mb"] == 0 and snap["active"] == []

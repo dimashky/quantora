@@ -38,6 +38,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/analysis/levels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Levels
+         * @description Support and resistance levels of one bounded window. Inline only, never cached.
+         */
+        post: operations["post_levels_analysis_levels_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analysis/series": {
         parameters: {
             query?: never;
@@ -1150,6 +1170,81 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** Level */
+        Level: {
+            /** Band High */
+            band_high: number;
+            /** Band Low */
+            band_low: number;
+            /** Broke */
+            broke: number;
+            /** First Ts */
+            first_ts: number;
+            /** Held */
+            held: number;
+            /** Last Ts */
+            last_ts: number;
+            /** Price */
+            price: number;
+            /** Side */
+            side: string;
+            /** Tests */
+            tests: number;
+            /** Touches */
+            touches: number;
+        };
+        /** LevelsBody */
+        LevelsBody: {
+            /**
+             * Adjust
+             * @default split
+             * @enum {string}
+             */
+            adjust: "raw" | "split";
+            /** End */
+            end: number;
+            /** Instrument Id */
+            instrument_id: number;
+            /**
+             * K
+             * @default 5
+             */
+            k: number;
+            /**
+             * Min Touches
+             * @default 2
+             */
+            min_touches: number;
+            /**
+             * Sessions
+             * @default all
+             * @enum {string}
+             */
+            sessions: "regular" | "all";
+            /** Source */
+            source?: string | null;
+            /** Start */
+            start: number;
+            /**
+             * Tf
+             * @enum {string}
+             */
+            tf: "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1D" | "1W" | "1M";
+            /**
+             * Tolerance Atr
+             * @default 0.5
+             */
+            tolerance_atr: number;
+        };
+        /** LevelsResponse */
+        LevelsResponse: {
+            /** Definitions Version */
+            definitions_version: string;
+            evidence: components["schemas"]["EvidenceMeta"];
+            /** Levels */
+            levels: components["schemas"]["Level"][];
+            pivots: components["schemas"]["PivotCounts"];
+        };
         /** Metrics */
         Metrics: {
             /** App Footprint */
@@ -1215,6 +1310,13 @@ export interface components {
             min: number;
             /** Name */
             name: string;
+        };
+        /** PivotCounts */
+        PivotCounts: {
+            /** Highs */
+            highs: number;
+            /** Lows */
+            lows: number;
         };
         /** Pressure */
         Pressure: {
@@ -1788,6 +1890,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IndicatorDef"][];
+                };
+            };
+        };
+    };
+    post_levels_analysis_levels_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LevelsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LevelsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

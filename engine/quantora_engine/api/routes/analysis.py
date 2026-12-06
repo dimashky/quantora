@@ -9,8 +9,10 @@ import asyncio
 import json
 from typing import Literal
 
+import numpy as np
 import pyarrow as pa
 from fastapi import APIRouter, Response
+from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field
 
 from quantora_engine.analysis import chunks
@@ -20,6 +22,13 @@ from quantora_engine.analysis.evidence import (
     EvidenceMeta,
     Provisional,
 )
+from quantora_engine.analysis.levels import (
+    DEFINITIONS_VERSION,
+    Level,
+    PivotCounts,
+    compute_levels,
+)
+from quantora_engine.analysis.levels import NOTES as LEVEL_NOTES
 from quantora_engine.analysis.registry import REGISTRY, IndicatorDef, Spec, validate_specs
 from quantora_engine.analysis.service import CacheEvicted, Plan, PlanOutdated, SeriesRequest
 from quantora_engine.analysis.stats import (
@@ -85,6 +94,28 @@ class StatsResponse(BaseModel):
     evidence: EvidenceMeta
 
 
+class LevelsBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    instrument_id: int
+    tf: Timeframe
+    source: str | None = None
+    adjust: Literal["raw", "split"] = "split"
+    sessions: Literal["regular", "all"] = "all"
+    start: int
+    end: int
+    k: int = Field(default=5, ge=2, le=50)  # pivot window
+    tolerance_atr: float = Field(default=0.5, gt=0, le=10)
+    min_touches: int = Field(default=2, ge=2, le=50)
+
+
+class LevelsResponse(BaseModel):
+    levels: list[Level]
+    pivots: PivotCounts
+    definitions_version: str
+    evidence: EvidenceMeta
+
+
 class TaskStarted(BaseModel):
     task_id: str
 
@@ -98,7 +129,9 @@ def list_indicators() -> list[IndicatorDef]:
     return list(REGISTRY.values())
 
 
-def _resolve(ctx: EngineContext, body: SeriesBody | StatsBody) -> tuple[str, str, bool]:
+def _resolve(
+    ctx: EngineContext, body: SeriesBody | StatsBody | LevelsBody
+) -> tuple[str, str, bool]:
     """(source, volume_scope, history_floor_set) for the requested dataset. Blocking."""
     instrument = ctx.instruments.get(body.instrument_id)  # 404 for an unknown id
     coverage = ctx.coverage.get(body.instrument_id)
@@ -115,7 +148,9 @@ def _resolve(ctx: EngineContext, body: SeriesBody | StatsBody) -> tuple[str, str
     return source, dataset.volume_scope, floor is not None
 
 
-def _provisional(ctx: EngineContext, body: SeriesBody | StatsBody, floor_set: bool) -> bool:
+def _provisional(
+    ctx: EngineContext, body: SeriesBody | StatsBody | LevelsBody, floor_set: bool
+) -> bool:
     if floor_set:
         return True
     return any(
@@ -218,27 +253,18 @@ async def post_series(body: SeriesBody, ctx: Ctx) -> Response:
     raise plan_exhausted(evicted)
 
 
-def _stats_work(
-    ctx: EngineContext, req: SeriesRequest, body: StatsBody, scope: str, provisional: bool
-) -> StatsResponse:
-    asset_class = ctx.instruments.get(req.instrument_id).asset_class
-    page, flags = ctx.analysis.read_window(req)
-    volume_missing = (flags & MISSING_VOLUME_BIT) != 0
-    bars = StatBars(
-        ts=page.column("ts").cast(pa.int64()).to_numpy(),
-        high=page.column("high").to_numpy(),
-        low=page.column("low").to_numpy(),
-        close=page.column("close").to_numpy(),
-        volume=page.column("volume").to_numpy(zero_copy_only=False),
-        volume_missing=volume_missing,
-    )
-    core = compute_stats(bars, asset_class=asset_class, tf=body.tf, n=body.n)
+def _window_evidence(
+    req: SeriesRequest,
+    scope: str,
+    provisional: bool,
+    ts: NDArray[np.int64],
+    flags: NDArray[np.uint8],
+    notes: list[str],
+) -> EvidenceMeta:
+    """The evidence block of a stateless computation over one bounded read."""
     flagged = {"gap": int(((flags & GAP_BIT) != 0).sum())}
     flagged.update({k: int(((flags & b) != 0).sum()) for k, b in KIND_BITS.items()})
-    notes = [f"Breakout lookback is {body.n} bars; relative volume uses the previous 20 bars."]
-    notes += NOTES
-    notes.append(f"Volume scope of this dataset: {scope.replace('_', ' ')}.")
-    evidence = EvidenceMeta(
+    return EvidenceMeta(
         engine_version=fp.ENGINE_VERSION,
         schema_version=CACHE_SCHEMA_VERSION,
         instrument_id=req.instrument_id,
@@ -247,14 +273,38 @@ def _stats_work(
         adjust=req.adjust,
         sessions=req.sessions,
         volume_scope=scope,  # type: ignore[arg-type]
-        range_start=int(bars.ts[0]) if len(bars.ts) else None,
-        range_end=int(bars.ts[-1]) if len(bars.ts) else None,
+        range_start=int(ts[0]) if len(ts) else None,
+        range_end=int(ts[-1]) if len(ts) else None,
         flagged_counts={k: v for k, v in flagged.items() if v},
         notes=notes,
         provisional=Provisional(active=provisional, message=PROVISIONAL_MESSAGE)
         if provisional
         else Provisional(),
     )
+
+
+def _stat_bars(page: pa.Table, flags: NDArray[np.uint8]) -> StatBars:
+    return StatBars(
+        ts=page.column("ts").cast(pa.int64()).to_numpy(),
+        high=page.column("high").to_numpy(),
+        low=page.column("low").to_numpy(),
+        close=page.column("close").to_numpy(),
+        volume=page.column("volume").to_numpy(zero_copy_only=False),
+        volume_missing=(flags & MISSING_VOLUME_BIT) != 0,
+    )
+
+
+def _stats_work(
+    ctx: EngineContext, req: SeriesRequest, body: StatsBody, scope: str, provisional: bool
+) -> StatsResponse:
+    asset_class = ctx.instruments.get(req.instrument_id).asset_class
+    page, flags = ctx.analysis.read_window(req)
+    bars = _stat_bars(page, flags)
+    core = compute_stats(bars, asset_class=asset_class, tf=body.tf, n=body.n)
+    notes = [f"Breakout lookback is {body.n} bars; relative volume uses the previous 20 bars."]
+    notes += NOTES
+    notes.append(f"Volume scope of this dataset: {scope.replace('_', ' ')}.")
+    evidence = _window_evidence(req, scope, provisional, bars.ts, flags, notes)
     return StatsResponse(
         returns=core.returns,
         volume_by_time=core.volume_by_time,
@@ -278,6 +328,50 @@ async def post_stats(body: StatsBody, ctx: Ctx) -> Response:
     async with ctx.rm.lease(est):
         result = await asyncio.to_thread(_stats_work, ctx, req, body, scope, provisional)
     # Strict JSON: an undefined number is null, and a NaN slipping through is an error.
+    text = json.dumps(result.model_dump(mode="json"), allow_nan=False)
+    return Response(text, media_type="application/json")
+
+
+def _levels_work(
+    ctx: EngineContext, req: SeriesRequest, body: LevelsBody, scope: str, provisional: bool
+) -> LevelsResponse:
+    page, flags = ctx.analysis.read_window(req)
+    bars = _stat_bars(page, flags)
+    core = compute_levels(
+        bars, tf=body.tf, k=body.k, tolerance_atr=body.tolerance_atr,
+        min_touches=body.min_touches,
+    )  # fmt: skip
+    notes = [
+        f"Pivots use {body.k} bars each side; levels group pivots within {body.tolerance_atr} "
+        f"x ATR(14) and need at least {body.min_touches} pivots."
+    ]
+    notes += LEVEL_NOTES
+    notes.append(f"Volume scope of this dataset: {scope.replace('_', ' ')}.")
+    evidence = _window_evidence(req, scope, provisional, bars.ts, flags, notes)
+    return LevelsResponse(
+        levels=core.levels,
+        pivots=core.pivots,
+        definitions_version=DEFINITIONS_VERSION,
+        evidence=evidence,
+    )
+
+
+@router.post("/levels", response_model=LevelsResponse)
+async def post_levels(body: LevelsBody, ctx: Ctx) -> Response:
+    """Support and resistance levels of one bounded window. Inline only, never cached."""
+    source, scope, floor_set = await asyncio.to_thread(_resolve, ctx, body)
+    specs = validate_specs(
+        [Spec(id="swing", params={"k": body.k}), Spec(id="atr", params={"n": 14})], tf=body.tf
+    )
+    req = SeriesRequest(
+        instrument_id=body.instrument_id, tf=body.tf, source=source, adjust=body.adjust,
+        sessions=body.sessions, start=body.start, end=body.end, specs=tuple(specs),
+    )  # fmt: skip
+    await asyncio.to_thread(ctx.analysis.check_window, req)  # refuse before any lease
+    provisional = _provisional(ctx, body, floor_set)
+    est = estimate(req, ctx.rm.profile.batch_rows, "interactive")
+    async with ctx.rm.lease(est):
+        result = await asyncio.to_thread(_levels_work, ctx, req, body, scope, provisional)
     text = json.dumps(result.model_dump(mode="json"), allow_nan=False)
     return Response(text, media_type="application/json")
 

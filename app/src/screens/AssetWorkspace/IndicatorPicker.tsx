@@ -44,6 +44,13 @@ const FAMILIES: { id: IndicatorDef["family"]; label: string }[] = [
   { id: "volume", label: "Volume" },
 ];
 
+const CLUSTERS: Record<IndicatorDef["cluster"], string> = {
+  trend_following: "Trend following",
+  oscillator: "Oscillator",
+  volatility_band: "Volatility band",
+  volume_flow: "Volume flow",
+};
+
 /** Why the indicator cannot be added now, or null. */
 function addBlocker(
   def: IndicatorDef,
@@ -119,9 +126,9 @@ export function IndicatorPicker({
                       }}
                     >
                       <span className="q-radio-label">{def.label}</span>
-                      {reason !== null && (
-                        <span className="q-radio-hint">{reason}</span>
-                      )}
+                      <span className="q-radio-hint">
+                        {reason ?? CLUSTERS[def.cluster]}
+                      </span>
                     </MenuItem>
                   );
                 })}

@@ -62,3 +62,18 @@ Plan: `docs/superpowers/plans/2026-12-06-phase2a2-chart-indicators.md`. Chart be
 - **Chart and picker (M1 to M4):** overlays and sub-panes, legend, indicator picker with edit dialog, saved selection per instrument, workspace data hook with stale-response guards.
 - **States and evidence (T7, T8):** calculating, provisional, no-volume and flagged-bar states; Evidence drawer indicators section.
 - **M5 Tests:** vitest for the chart, picker, hook and states. `app/e2e/indicators.spec.ts` (keyboard-only flow on DEMO 30m) passes (with `keyboard.spec.ts` and `palette.spec.ts`).
+
+## Phase 2B.1 Indicator catalogue, engine (done, 2026-12-06; branch `feat/phase2b-indicators`)
+Plan: `docs/superpowers/plans/2026-12-06-phase2b-indicator-catalogue.md`. Design: `docs/superpowers/specs/2026-12-06-phase2b-indicator-catalogue-design.md`. Definitions and rules: [ANALYSIS.md](ANALYSIS.md); rulings in `docs/superpowers/rulings/2026-12-06-phase2b-engine-rulings.md`.
+- **Thirteen new indicators:** stochastic, Williams %R, ROC, CCI, CMF, MFI, historical volatility, ADX, Supertrend, Keltner, accumulation/distribution, Stochastic RSI and Ichimoku (22 in the registry), each with a golden test from an independent implementation, hand cases, and a chunked-equals-one-shot property test.
+- **Cross-cutting:** a required `cluster` on every indicator, `periods_per_year` in the kernel input (HV annualisation, named in the evidence), `ENGINE_VERSION` "2", windowed missing-volume null reasons that do not depend on the returned range.
+- **Integration and bench:** all thirteen served through the service chunked equals one-shot; invalidation rows for the new ids; `analysis_compute.py` runs the 8 heaviest by default and all 22 with `--indicators all`. Economy, 2.6M 1m bars, default run (the 8 heaviest distinct indicators, 23 columns): cold 35.7 s, peak footprint 440.2 MB (budget 2,560 MB), cache 461.5 MiB of 512, 100 appended bars 0.36 s. `--indicators all` (stress, 39 columns): cold 74.9 s, peak 768.1 MB, but the cache holds only about 25 columns (1,272 of 1,908 chunks evicted, ruling B9). See [HARDWARE.md](HARDWARE.md).
+- Chart side: see Phase 2B.2 below.
+
+## Phase 2B.2 Indicator catalogue, chart (branch `feat/phase2b-indicators`)
+Chart behaviour: [ANALYSIS.md](ANALYSIS.md#chart); rulings: `docs/superpowers/rulings/2026-12-06-phase2b-chart-rulings.md`.
+- **Placement and reference lines** for the thirteen new indicators; picker lists them.
+- **Ichimoku:** displacement by index and a cloud primitive; the legend states that the projection beyond the last bar is not drawn.
+- **Supertrend:** the line is split by direction, solid rise colour up and dashed fall colour down, with "up"/"down" in the legend text.
+- **Tests:** vitest for placement, displacement, cloud maths, picker and legend; `app/e2e/indicators.spec.ts` now adds and removes Ichimoku by keyboard.
+- Pending: the owner eye check below.

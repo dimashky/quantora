@@ -15,7 +15,7 @@ from quantora_engine.analysis.kernels.state import State, encode_state
 from quantora_engine.data.bars import _COLS, _adjusted_sql, _factor_intervals
 from quantora_engine.store.duckdb import MarketDB
 
-ENGINE_VERSION = "1"  # bump on any kernel or indicator definition change
+ENGINE_VERSION = "2"  # bump on any kernel or indicator definition change
 FIRST_LINK = 0  # the "previous" link of the first chunk of a series
 EMPTY_INPUT_HASH = 0  # a span without bars
 _CHAIN_PERSON = b"quantora.chain"

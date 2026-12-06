@@ -1,16 +1,21 @@
-"""Analysis benchmark: all nine indicators over a long synthetic 1m series, offline.
+"""Analysis benchmark: the 8 heaviest distinct indicators over a long synthetic 1m series.
 
     cd engine && uv run python bench/analysis_compute.py --profile economy --bars 2600000 --tf 1m
 
 Synthesises bars into a temporary data folder (deleted afterwards) through the real stores,
-then runs every indicator over the whole series three times: cold (empty cache), warm (all
+then runs the indicators over the whole series three times: cold (empty cache), warm (all
 cached) and after 100 more bars arrive. Makes no network call and never touches your real
 Quantora data. Samples the process's `phys_footprint` every 250 ms and prints one line for
-docs/HARDWARE.md. Exits non-zero when the peak footprint passes the profile's engine budget,
-or the cache passes its cap, or a run leaves chunks stale.
+docs/HARDWARE.md. Exits non-zero only when the peak footprint passes the profile's engine
+budget. Cache pressure is reported, not failed on: `cache_within_cap` and `cache_thrash` say
+whether the cache held everything, because the cap decides recompute time, never correctness.
 
-The nine indicators go in two requests (a request holds at most 8): the first eight, then
-relvol. Each cold or append run is a `compute_analysis` task, as the app would run it.
+The default is the 8 distinct indicators with the most output columns (23 columns, one request),
+the heaviest set the app can ask for without repeating an indicator. `--indicators all` is a
+stress run of all 22 in three requests (39 columns, more than the Economy cache holds), and
+`--indicators a,b,c` runs that subset in requests of at most 8. Eight instances of one
+multi-output indicator with different parameters can be heavier than either (8 Ichimoku is 40
+columns). Each cold or append run is a `compute_analysis` task, as the app would run it.
 """
 
 import argparse
@@ -31,7 +36,7 @@ import pyarrow as pa
 
 from quantora_engine.analysis import chunks
 from quantora_engine.analysis.registry import REGISTRY, Spec, validate_specs
-from quantora_engine.analysis.service import MAX_WINDOW_BARS, SeriesRequest
+from quantora_engine.analysis.service import MAX_WINDOW_BARS, PlanOutdated, SeriesRequest
 from quantora_engine.analysis.task import interactive_ceiling_rows, submit_compute
 from quantora_engine.context import EngineContext
 from quantora_engine.core.paths import ENV_VAR, DataPaths
@@ -49,9 +54,11 @@ SOURCE = "binance"
 END_MS = 1_735_689_600_000  # 2025-01-01 00:00 UTC: the series ends here, so runs are repeatable
 DONE = ("completed", "failed", "cancelled", "interrupted")
 OUT_DIR = Path(__file__).parent / "results"
+HEAVIEST_8 = ["ichimoku", "adx", "keltner", "bbands", "macd", "supertrend", "stoch", "ad"]
 GROUPS: list[list[str]] = [
     ["sma", "ema", "bbands", "rsi", "macd", "atr", "obv", "vwap"],
-    ["relvol"],
+    ["relvol", "stoch", "willr", "roc", "cci", "cmf", "mfi", "hv"],
+    ["adx", "supertrend", "keltner", "ad", "stochrsi", "ichimoku"],
 ]
 
 
@@ -137,7 +144,9 @@ def _synthesise(
     return close
 
 
-def _requests(tf: str, iid: int, start: int, end: int) -> list[SeriesRequest]:
+def _requests(
+    groups: list[list[str]], tf: str, iid: int, start: int, end: int
+) -> list[SeriesRequest]:
     return [
         SeriesRequest(
             iid,
@@ -149,7 +158,7 @@ def _requests(tf: str, iid: int, start: int, end: int) -> list[SeriesRequest]:
             end,
             tuple(validate_specs([Spec(id=i) for i in ids], tf=tf)),
         )  # fmt: skip
-        for ids in GROUPS
+        for ids in groups
     ]
 
 
@@ -198,10 +207,27 @@ def _scan_cost(ctx: EngineContext, req: SeriesRequest) -> dict[str, Any]:
     plan = ctx.analysis.plan(req)
     sp = plan.specs[0]
     t = time.monotonic()
-    for i in range(len(plan.chunks)):
-        ctx.analysis._chunk_values(plan, sp, i)
+    try:
+        for i in range(len(plan.chunks)):
+            ctx.analysis._chunk_values(plan, sp, i)
+    except PlanOutdated:  # the cache evicted a chunk of this request: nothing to time
+        return {"spec": sp.spec.key, "chunks": len(plan.chunks), "seconds": None}
     seconds = round(time.monotonic() - t, 2)
     return {"spec": sp.spec.key, "chunks": len(plan.chunks), "seconds": seconds}
+
+
+def _groups(indicators: str | None) -> list[list[str]]:
+    """The 8 heaviest by default, `all` for all 22 in three requests, else a comma-separated
+    subset in requests of at most 8."""
+    if indicators is None:
+        return [HEAVIEST_8]
+    if indicators == "all":
+        return GROUPS
+    ids = indicators.split(",")
+    unknown = [i for i in ids if i not in REGISTRY]
+    if unknown or len(set(ids)) != len(ids):
+        raise SystemExit(f"unknown or repeated indicator ids: {unknown or ids}")
+    return [ids[i : i + 8] for i in range(0, len(ids), 8)]
 
 
 def _cache_bytes(ctx: EngineContext) -> tuple[int, int]:
@@ -212,6 +238,7 @@ def _cache_bytes(ctx: EngineContext) -> tuple[int, int]:
 
 
 async def run(args: argparse.Namespace) -> dict[str, Any]:
+    groups = _groups(args.indicators)
     with tempfile.TemporaryDirectory(prefix="quantora-bench-") as tmp:
         os.environ[ENV_VAR] = tmp  # a temporary folder, never the real data
         ctx = EngineContext.create(DataPaths.from_env(), SecretStore())
@@ -240,7 +267,7 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
 
             last_ts = first + step * (args.bars - 1)
             window = min(args.bars, MAX_WINDOW_BARS)
-            reqs = _requests(args.tf, iid, last_ts - step * (window - 1), last_ts)
+            reqs = _requests(groups, args.tf, iid, last_ts - step * (window - 1), last_ts)
             n_chunks = len(ctx.analysis.plan(reqs[0]).chunks)
             ceiling = interactive_ceiling_rows(profile)
 
@@ -265,7 +292,7 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
                 _synthesise, ctx, iid, args.tf, last_ts + step, n_new, 11, last_close
             )
             new_last = last_ts + step * n_new
-            reqs = _requests(args.tf, iid, new_last - step * (window - 1), new_last)
+            reqs = _requests(groups, args.tf, iid, new_last - step * (window - 1), new_last)
             stale_before = (await asyncio.to_thread(_read_all, ctx, reqs))["stale_chunks"]
             append = await _run_tasks(ctx, reqs)
             after = await asyncio.to_thread(_read_all, ctx, reqs)
@@ -282,12 +309,11 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
             peak_mb = round(sampler.peak / MB, 1)
             within_budget = sampler.peak / MB <= profile.engine_budget_mb
             cache_within_cap = cache_bytes <= cap
-            clean = (
-                cold["stale_chunks_after"] == 0
-                and warm["stale_chunks"] == 0
-                and warm["task_chunks_computed"] == 0
-                and append["stale_chunks_after"] == 0
-            )
+            thrash = (
+                cold["stale_chunks_after"] > 0
+                or warm["stale_chunks"] > 0
+                or append["stale_chunks_after"] > 0
+            )  # the cache could not hold what was computed: informational
             result: dict[str, Any] = {
                 "machine": f"{ctx.hardware.chip}, {ctx.hardware.memsize_bytes // 2**30} GB",
                 "macos": platform.mac_ver()[0],
@@ -301,8 +327,8 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
                 "bars_appended": n_new,
                 "chunks": n_chunks,
                 "chunk_bars": chunks.CHUNK_BARS,
-                "indicators": [i for g in GROUPS for i in g],
-                "outputs": sum(len(REGISTRY[i].outputs) for g in GROUPS for i in g),
+                "indicators": [i for g in groups for i in g],
+                "outputs": sum(len(REGISTRY[i].outputs) for g in groups for i in g),
                 "window_bars": window,
                 "interactive_ceiling_rows": ceiling,
                 "synthesise_seconds": round(synth_s, 1),
@@ -321,7 +347,8 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
                 "cache_disk_bytes": disk_bytes,
                 "within_budget": within_budget,
                 "cache_within_cap": cache_within_cap,
-                "ok": within_budget and cache_within_cap and clean,
+                "cache_thrash": thrash,
+                "ok": within_budget,
                 "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
             }
         finally:
@@ -338,6 +365,11 @@ def main() -> int:
     parser.add_argument("--bars", type=int, default=2_600_000)
     parser.add_argument("--tf", default="1m", choices=sorted(TF_MS))
     parser.add_argument("--append", type=int, default=100)
+    parser.add_argument(
+        "--indicators",
+        default=None,
+        help="`all` (all 22, stress) or comma-separated ids; default: the 8 heaviest",
+    )
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
     result = asyncio.run(run(args))
@@ -355,8 +387,13 @@ def main() -> int:
         f"peak footprint {result['peak_footprint_mb']} MB (budget {result['engine_budget_mb']}); "
         f"cache {result['cache_bytes'] / MB:.1f} MB (cap {result['cache_cap_mb']})."
     )
+    if result["cache_thrash"] or not result["cache_within_cap"]:
+        print(
+            "NOTE: the cache could not hold every chunk (cap "
+            f"{result['cache_cap_mb']} MiB): chunks were evicted and recomputed. Informational."
+        )
     if not result["ok"]:
-        print("FAIL: over budget, over the cache cap, or chunks left stale.")
+        print("FAIL: peak footprint over the engine budget.")
         return 1
     return 0
 

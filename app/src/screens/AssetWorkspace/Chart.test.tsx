@@ -18,6 +18,7 @@ import { CANVAS_FONT } from "../../design/tokens";
 import type { BarsPage } from "../../engine/bars";
 import type { IndicatorDef, IndicatorResult } from "../../engine/indicators";
 import { Chart } from "./Chart";
+import { CloudPrimitive } from "./cloudPrimitive";
 import type { ChartIndicator } from "./indicatorSeries";
 import { type BarWindow, mergeNewer, windowFromPage } from "./window";
 
@@ -98,10 +99,15 @@ const lwc = vi.hoisted(() => {
       applyOptions: (o: Record<string, unknown>) => {
         Object.assign(s.options, o);
       },
-      attachPrimitive: () => {
+      attachPrimitive: (p: unknown) => {
         s.primitives = ((s.primitives as number | undefined) ?? 0) + 1;
+        s.live = [...((s.live as unknown[] | undefined) ?? []), p];
       },
-      detachPrimitive: () => undefined,
+      detachPrimitive: (p: unknown) => {
+        s.live = ((s.live as unknown[] | undefined) ?? []).filter(
+          (x) => x !== p,
+        );
+      },
       priceScale: () => ({ applyOptions: () => undefined }),
       createPriceLine: (o: object) => {
         const line = { ...o, applyOptions: () => undefined };
@@ -520,6 +526,7 @@ describe("Chart indicators", () => {
     params: { name: string; default: number; kind?: "int" | "float" }[],
   ): IndicatorDef => ({
     family: "trend",
+    cluster: "trend_following",
     id,
     inputs: ["close"],
     intraday_only: false,
@@ -556,6 +563,28 @@ describe("Chart indicators", () => {
       ],
     ),
     defOf("relvol", ["value"], [{ name: "n", default: 20 }]),
+    defOf("stoch", ["k", "d"], [{ name: "n", default: 14 }]),
+    {
+      ...defOf("mfi", ["value"], [{ name: "n", default: 14 }]),
+      needs_volume: true,
+    },
+    defOf(
+      "supertrend",
+      ["value", "direction"],
+      [
+        { name: "n", default: 10 },
+        { name: "mult", default: 3, kind: "float" },
+      ],
+    ),
+    defOf(
+      "ichimoku",
+      ["tenkan", "kijun", "senkou_a", "senkou_b", "chikou"],
+      [
+        { name: "tenkan", default: 9 },
+        { name: "kijun", default: 26 },
+        { name: "senkou_b", default: 52 },
+      ],
+    ),
   ];
   const item = (
     id: string,
@@ -680,6 +709,29 @@ describe("Chart indicators", () => {
     expect(lwc.panes.map((p) => p.stretch)[2]).toBeCloseTo(0.18, 12);
   });
 
+  it("reference_lines_drawn_for_stoch_and_removed_with_the_pane", () => {
+    const w = fullWindow(50);
+    const STOCH = item("stoch", { n: 14 }, "stoch(n=14)", "STOCH 14", 4);
+    const keys = [...COLS, "stoch_14.k", "stoch_14.d"];
+    const stochProps = (items: ChartIndicator[]) => ({
+      ...props(w, items),
+      indicators: { items, result: resultFor(w, keys), defs },
+    });
+    const view = render(<Chart {...stochProps([STOCH])} />);
+    expect(lwc.panes).toHaveLength(3);
+    const [k, d] = [...(lwc.panes[2]?.series ?? [])];
+    // The lines hang on %K only; %D is a second line in the same pane.
+    expect((k?.priceLines as { price: number }[]).map((l) => l.price)).toEqual([
+      20, 80,
+    ]);
+    expect(d?.priceLines).toHaveLength(0);
+    act(() => {
+      view.rerender(<Chart {...stochProps([])} />);
+    });
+    expect(lwc.panes).toHaveLength(2);
+    expect(lwc.seriesCount()).toBe(baseline);
+  });
+
   it("no_series_leak_after_remove_all", () => {
     const w = fullWindow(50);
     const view = render(<Chart {...props(w, [])} />);
@@ -723,6 +775,176 @@ describe("Chart indicators", () => {
     expect(sma?.options.color).toBe("#2F5FD0");
     expect(rsi?.options.color).toBe("#B0287A");
     expect(lwc.seriesCount()).toBe(baseline + 2);
+  });
+
+  describe("Supertrend", () => {
+    const ST = item(
+      "supertrend",
+      { n: 10, mult: 3 },
+      "supertrend(n=10,mult=3.0)",
+      "Supertrend (10, 3)",
+      0,
+    );
+    /** Up for bars 0..19, down from 20 on; the line is 10 + i from bar 2. */
+    const show = (w: BarWindow) => {
+      const r = resultFor(w, [
+        "supertrend_10_3p0.value",
+        "supertrend_10_3p0.direction",
+      ]);
+      const dir = r.columns[1];
+      if (dir)
+        dir.values = Float64Array.from(w.ts, (_, i) => (i < 20 ? 1 : -1));
+      return (
+        <Chart
+          win={w}
+          precision={2}
+          onEdge={() => undefined}
+          indicators={{ items: [ST], result: r, defs }}
+        />
+      );
+    };
+
+    it("supertrend_down_segments_are_dashed_and_fall_coloured", () => {
+      render(show(fullWindow(40)));
+      const [up, down] = lwc.seriesOf("line");
+      expect(lwc.seriesOf("line")).toHaveLength(2);
+      const vals = (s: typeof up) =>
+        (s?.data as { value?: number }[]).map((p) => p.value);
+      // Up bars carry the rise token, solid; down bars the fall token, dashed.
+      expect(up?.options.color).toBe(BASE_COLORS.rise);
+      expect(up?.options.lineStyle).toBe(0);
+      expect(down?.options.color).toBe(BASE_COLORS.fall);
+      expect(down?.options.lineStyle).toBe(2);
+      // Each series holds only its own bars (whitespace elsewhere); warm-up stays empty.
+      expect(vals(up)[1]).toBeUndefined();
+      expect(vals(up)[10]).toBe(20);
+      expect(vals(up)[20]).toBeUndefined();
+      expect(vals(down)[19]).toBeUndefined();
+      expect(vals(down)[20]).toBe(30);
+      expect(vals(down)[39]).toBe(49);
+    });
+
+    it("supertrend_legend_names_direction_in_text", () => {
+      render(show(fullWindow(40)));
+      const group = screen.getByRole("group", { name: "Indicators" });
+      const text = () => group.querySelector("[data-ik]")?.textContent;
+      // No crosshair: the last bar, which is down.
+      expect(text()).toBe("49.00 down");
+      act(() => {
+        for (const l of lwc.state.moves) l({ logical: 10 });
+      });
+      expect(text()).toBe("20.00 up");
+    });
+  });
+
+  describe("Ichimoku", () => {
+    const ICHI = (kijun: number) =>
+      item(
+        "ichimoku",
+        { tenkan: 9, kijun, senkou_b: 52 },
+        `ichimoku(tenkan=9,kijun=${String(kijun)},senkou_b=52)`,
+        `Ichimoku (9, ${String(kijun)}, 52)`,
+        5,
+      );
+    const cols = (kijun: number) =>
+      ["tenkan", "kijun", "senkou_a", "senkou_b", "chikou"].map(
+        (o) => `ichimoku_9_${String(kijun)}_52.${o}`,
+      );
+    const show = (w: BarWindow, kijun: number) => (
+      <Chart
+        win={w}
+        precision={2}
+        onEdge={() => undefined}
+        indicators={{
+          items: [ICHI(kijun)],
+          result: resultFor(w, cols(kijun)),
+          defs,
+        }}
+      />
+    );
+    const clouds = () =>
+      lwc
+        .allSeries()
+        .flatMap((s) => (s.live as unknown[] | undefined) ?? [])
+        .filter((p) => p instanceof CloudPrimitive);
+
+    it("ichimoku_series_use_displacement_equal_to_kijun", () => {
+      const w = fullWindow(50);
+      render(show(w, 10));
+      const [tenkan, kijun, a, b, chikou] = lwc.seriesOf("line");
+      const vals = (s: typeof a) =>
+        (s?.data as { time: number; value?: number }[]).map((p) => p.value);
+      // Undisplaced: value at bar i is 10 + i from bar 2.
+      expect(vals(tenkan)[2]).toBe(12);
+      expect(vals(kijun)[2]).toBe(12);
+      // Spans forward 10: bar 2's value lands on bar 12; nothing before; the last 10
+      // source bars are past the end and dropped.
+      for (const s of [a, b]) {
+        const v = vals(s);
+        expect(v).toHaveLength(50);
+        expect(v[11]).toBeUndefined();
+        expect(v[12]).toBe(12);
+        expect(v[49]).toBe(10 + 39);
+      }
+      // Chikou back 10: bar 12 shows bar 22's value; the last 10 bars are empty.
+      const c = vals(chikou);
+      expect(c[0]).toBe(20);
+      expect(c[39]).toBe(59);
+      expect(c[40]).toBeUndefined();
+      // Times are untouched.
+      const first = (a?.data as { time: number }[])[0];
+      expect(first?.time).toBe((w.tsDisplay[0] ?? 0) / 1000);
+      // The legend reads by the displaced index at the crosshair bar.
+      act(() => {
+        for (const l of lwc.state.moves) l({ logical: 12 });
+      });
+      const group = screen.getByRole("group", { name: "Indicators" });
+      expect(group.querySelector("[data-ik]")?.textContent.split("  ")).toEqual(
+        ["22.00", "22.00", "12.00", "12.00", "32.00"],
+      );
+    });
+
+    it("legend_states_projection_not_drawn", () => {
+      render(show(fullWindow(60), 26));
+      const group = screen.getByRole("group", { name: "Indicators" });
+      expect(group.closest("[aria-hidden='true']")).toBeNull();
+      expect(
+        screen.getByText(
+          "cloud shifted +26 bars; projection beyond the last bar not drawn",
+        ),
+      ).toBeTruthy();
+    });
+
+    it("cloud_removed_when_ichimoku_removed_no_primitive_leak", () => {
+      const w = fullWindow(60);
+      const view = render(show(w, 26));
+      expect(clouds()).toHaveLength(1);
+      // The cloud sits on the candles, with the provenance marks.
+      expect(lwc.seriesOf("candles")[0]?.live).toHaveLength(2);
+      act(() => {
+        view.rerender(<Chart {...props(w, [SMA])} />);
+      });
+      expect(clouds()).toHaveLength(0);
+      expect(lwc.seriesOf("candles")[0]?.live).toHaveLength(1);
+      act(() => {
+        view.rerender(show(w, 26));
+        view.rerender(<Chart {...props(w, [])} />);
+      });
+      expect(clouds()).toHaveLength(0);
+    });
+
+    it("ichimoku_on_series_shorter_than_52_bars_draws_what_is_valid_without_error", () => {
+      const w = fullWindow(30);
+      expect(() => render(show(w, 26))).not.toThrow();
+      const [, , a, , chikou] = lwc.seriesOf("line");
+      const v = (a?.data as { value?: number }[]).map((p) => p.value);
+      // Bars 0..3 are the only ones that can land inside 30 bars from source 2..29.
+      expect(v[27]).toBeUndefined();
+      expect(v[28]).toBe(12);
+      expect(v[29]).toBe(13);
+      const c = (chikou?.data as { value?: number }[]).map((p) => p.value);
+      expect(c.filter((x) => x !== undefined)).toHaveLength(4);
+    });
   });
 
   it("legend_is_outside_aria_hidden_and_shows_last_value", () => {
@@ -865,6 +1087,22 @@ describe("Chart indicators", () => {
       const [sma, rel] = lwc.seriesOf("line");
       expect(sma?.data).toHaveLength(50);
       expect(rel?.data).toEqual([]);
+    });
+
+    it("needs_volume_new_indicators_show_no_volume_state_like_obv", () => {
+      const w = fullWindow(50);
+      const MFI = item("mfi", { n: 14 }, "mfi(n=14)", "MFI 14", 4);
+      const result = withEvidence(
+        w,
+        { null_counts: { "mfi_14.value": { missing_volume: 50 } } },
+        [...COLS, "mfi_14.value"],
+      );
+      render(show(w, [MFI], result));
+      const text = screen.getByText("No volume for this range");
+      expect(text.closest(".q-ind-item")?.getAttribute("data-state")).toBe(
+        "no-volume",
+      );
+      expect(lwc.seriesOf("line")[0]?.data).toEqual([]);
     });
 
     it("volume_indicator_with_some_volume_is_not_marked", () => {

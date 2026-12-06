@@ -159,6 +159,7 @@ def real_kernels() -> int:
         volume=rng.uniform(1.0, 1000.0, N),
         volume_missing=np.zeros(N, dtype=np.bool_),
         anchor=np.arange(N, dtype=np.int64) // 390,
+        periods_per_year=252.0 * 390,
     )
     specs = validate_specs(
         [Spec(id=i) for i in ("ema", "rsi", "macd", "atr", "obv", "vwap")], tf="1m"
@@ -171,7 +172,8 @@ def real_kernels() -> int:
                 *(
                     a[i : i + CHUNK]
                     for a in (x.ts, x.high, x.low, x.close, x.volume, x.volume_missing, x.anchor)
-                )
+                ),
+                x.periods_per_year,
             )
             _, state = run_kernel(rs, sub, state)
     total = time.perf_counter() - t

@@ -10,6 +10,7 @@ import math
 import numpy as np
 from numpy.typing import NDArray
 
+from quantora_engine.analysis.kernels.rolling import _floats, _roll, _tail
 from quantora_engine.analysis.kernels.state import KernelInput, State
 from quantora_engine.analysis.registry import ResolvedSpec
 
@@ -53,9 +54,8 @@ def ema(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str
     return {"value": _arr(out)}, {"count": count, "sum": total, "value": value}
 
 
-def rsi(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+def _rsi_run(xs: list[float], n: int, state: State | None) -> tuple[list[float], State]:
     """Wilder RSI: the first n changes seed the averages; 100 when no losses and some gain."""
-    n = int(rs.params["n"])
     s = state or {}
     prev = float(s.get("prev_close", _NAN))
     count = int(s.get("count", 0))
@@ -63,7 +63,6 @@ def rsi(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str
     al = float(s.get("avg_loss", 0.0))
     sg = float(s.get("seed_gain", 0.0))
     sl_ = float(s.get("seed_loss", 0.0))
-    xs = x.close.tolist()
     out = [_NAN] * len(xs)
     nm1 = n - 1
     for i, c in enumerate(xs):
@@ -97,7 +96,44 @@ def rsi(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str
         "seed_gain": sg,
         "seed_loss": sl_,
     }
+    return out, new
+
+
+def rsi(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """Wilder RSI: the first n changes seed the averages; 100 when no losses and some gain."""
+    out, new = _rsi_run(x.close.tolist(), int(rs.params["n"]), state)
     return {"value": _arr(out)}, new
+
+
+def stochrsi(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """Stochastic RSI: (RSI - min) / (max - min) * 100 over `stoch` RSI values, then %K = SMA(k)
+    and %D = SMA(d) of %K. A flat RSI window (max == min), or any null RSI in it, gives null,
+    and so does every smoothing window containing that null.
+    """
+    n_rsi = int(rs.params["rsi"])
+    n_st = int(rs.params["stoch"])
+    k = int(rs.params["k"])
+    d = int(rs.params["d"])
+    s = state or {}
+    r_out, r_state = _rsi_run(x.close.tolist(), n_rsi, s.get("rsi"))
+    r = _arr(r_out)
+    rows, keep_r = _roll(r, _tail(s, "tail_rsi"), n_st)
+    hi = rows.max(axis=-1)
+    lo = rows.min(axis=-1)
+    span = hi - lo
+    with np.errstate(invalid="ignore", divide="ignore"):
+        raw = np.where(span > 0.0, 100.0 * (r - lo) / span, np.nan)
+    rows_r, keep_raw = _roll(raw, _tail(s, "tail_raw"), k)
+    pct_k = rows_r.mean(axis=-1)
+    rows_k, keep_k = _roll(pct_k, _tail(s, "tail_k"), d)
+    pct_d = rows_k.mean(axis=-1)
+    new: State = {
+        "rsi": r_state,
+        "tail_rsi": _floats(keep_r),
+        "tail_raw": _floats(keep_raw),
+        "tail_k": _floats(keep_k),
+    }
+    return {"k": pct_k, "d": pct_d}, new
 
 
 def macd(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
@@ -133,17 +169,25 @@ def macd(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[st
     return {"macd": _arr(line), "signal": _arr(signal), "hist": _arr(hist)}, new
 
 
-def atr(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
-    """Wilder smoothing of the true range, seeded by the mean of the first n true ranges."""
-    n = int(rs.params["n"])
+def _atr_state(state: State | None) -> tuple[float, int, float, float]:
     s = state or {}
-    prev = float(s.get("prev_close", _NAN))
-    count = int(s.get("count", 0))
-    value = float(s.get("value", _NAN))
-    seed = float(s.get("seed_sum", 0.0))
-    hs = x.high.tolist()
-    ls = x.low.tolist()
-    cs = x.close.tolist()
+    return (
+        float(s.get("prev_close", _NAN)),
+        int(s.get("count", 0)),
+        float(s.get("value", _NAN)),
+        float(s.get("seed_sum", 0.0)),
+    )
+
+
+def _atr_run(
+    hs: list[float],
+    ls: list[float],
+    cs: list[float],
+    n: int,
+    st_: tuple[float, int, float, float],
+) -> tuple[list[float], State]:
+    """Wilder smoothing of the true range, seeded by the mean of the first n true ranges."""
+    prev, count, value, seed = st_
     out = [_NAN] * len(cs)
     nm1 = n - 1
     for i in range(len(cs)):
@@ -167,8 +211,191 @@ def atr(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str
         else:
             value = (value * nm1 + tr) / n
             out[i] = value
-    new: State = {"prev_close": prev, "count": count, "value": value, "seed_sum": seed}
+    return out, {"prev_close": prev, "count": count, "value": value, "seed_sum": seed}
+
+
+def atr(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """Wilder smoothing of the true range, seeded by the mean of the first n true ranges."""
+    n = int(rs.params["n"])
+    out, new = _atr_run(x.high.tolist(), x.low.tolist(), x.close.tolist(), n, _atr_state(state))
     return {"value": _arr(out)}, new
+
+
+def adx(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """Wilder ADX. The first n bar-to-bar changes seed the smoothed +DM, -DM and true range
+    (their means), so the DIs start on bar n; ADX is the Wilder average seeded by the mean of the
+    first n DX values, so it starts on bar 2n - 1. DI and DX are undefined (null) while the
+    smoothed true range is 0, and an undefined DX is left out of the ADX seed and recursion.
+    """
+    n = int(rs.params["n"])
+    s = state or {}
+    ph = float(s.get("prev_high", _NAN))
+    pl = float(s.get("prev_low", _NAN))
+    pc = float(s.get("prev_close", _NAN))
+    count = int(s.get("count", 0))
+    a_tr = float(s.get("seed_tr", 0.0))
+    a_p = float(s.get("seed_pdm", 0.0))
+    a_m = float(s.get("seed_mdm", 0.0))
+    s_tr = float(s.get("sm_tr", 0.0))
+    s_p = float(s.get("sm_pdm", 0.0))
+    s_m = float(s.get("sm_mdm", 0.0))
+    dxc = int(s.get("dx_count", 0))
+    dxs = float(s.get("dx_sum", 0.0))
+    adx_v = float(s.get("adx", _NAN))
+    hs = x.high.tolist()
+    ls = x.low.tolist()
+    cs = x.close.tolist()
+    m = len(cs)
+    o_adx = [_NAN] * m
+    o_p = [_NAN] * m
+    o_m = [_NAN] * m
+    nm1 = n - 1
+    for i in range(m):
+        h = hs[i]
+        lo = ls[i]
+        c = cs[i]
+        if pc == pc:  # there is a previous bar to compare with
+            tr = h - lo
+            t2 = abs(h - pc)
+            t3 = abs(lo - pc)
+            if t2 > tr:
+                tr = t2
+            if t3 > tr:
+                tr = t3
+            up = h - ph
+            dn = pl - lo
+            pdm = up if (up > dn and up > 0.0) else 0.0
+            mdm = dn if (dn > up and dn > 0.0) else 0.0
+            ready = False
+            if count < n:
+                a_tr = a_tr + tr
+                a_p = a_p + pdm
+                a_m = a_m + mdm
+                count += 1
+                if count == n:
+                    s_tr = a_tr / n
+                    s_p = a_p / n
+                    s_m = a_m / n
+                    ready = True
+            else:
+                s_tr = (s_tr * nm1 + tr) / n
+                s_p = (s_p * nm1 + pdm) / n
+                s_m = (s_m * nm1 + mdm) / n
+                ready = True
+            if ready and s_tr > 0.0:
+                pdi = 100.0 * s_p / s_tr
+                mdi = 100.0 * s_m / s_tr
+                o_p[i] = pdi
+                o_m[i] = mdi
+                tot = pdi + mdi
+                dx = 100.0 * abs(pdi - mdi) / tot if tot > 0.0 else 0.0
+                if dxc < n:
+                    dxs = dxs + dx
+                    dxc += 1
+                    if dxc == n:
+                        adx_v = dxs / n
+                        o_adx[i] = adx_v
+                else:
+                    adx_v = (adx_v * nm1 + dx) / n
+                    o_adx[i] = adx_v
+        ph = h
+        pl = lo
+        pc = c
+    new: State = {
+        "prev_high": ph,
+        "prev_low": pl,
+        "prev_close": pc,
+        "count": count,
+        "seed_tr": a_tr,
+        "seed_pdm": a_p,
+        "seed_mdm": a_m,
+        "sm_tr": s_tr,
+        "sm_pdm": s_p,
+        "sm_mdm": s_m,
+        "dx_count": dxc,
+        "dx_sum": dxs,
+        "adx": adx_v,
+    }
+    return {"adx": _arr(o_adx), "plus_di": _arr(o_p), "minus_di": _arr(o_m)}, new
+
+
+def supertrend(
+    rs: ResolvedSpec, x: KernelInput, state: State | None
+) -> tuple[dict[str, F64], State]:
+    """Supertrend over a Wilder ATR(n): bands hl2 -/+ mult*ATR with the standard final-band carry.
+
+    The first bar with an ATR starts in an up-trend; afterwards the trend flips up when the close
+    is above the final upper band and down when it is below the final lower band. `direction`
+    is +1 / -1 (a float column, not a flag).
+    """
+    n = int(rs.params["n"])
+    mult = float(rs.params["mult"])
+    s = state or {}
+    fu = float(s.get("final_upper", _NAN))
+    fl = float(s.get("final_lower", _NAN))
+    pc = float(s.get("prev_close", _NAN))
+    direction = float(s.get("direction", _NAN))
+    hs = x.high.tolist()
+    ls = x.low.tolist()
+    cs = x.close.tolist()
+    atrs, atr_new = _atr_run(hs, ls, cs, n, _atr_state(s.get("atr")))
+    m = len(cs)
+    val = [_NAN] * m
+    dirs = [_NAN] * m
+    for i in range(m):
+        a = atrs[i]
+        c = cs[i]
+        if a == a:
+            mid = (hs[i] + ls[i]) / 2.0
+            bu = mid + mult * a
+            bl = mid - mult * a
+            if direction != direction:  # first bar with an ATR
+                fu = bu
+                fl = bl
+                direction = 1.0
+            else:
+                fu = bu if (bu < fu or pc > fu) else fu
+                fl = bl if (bl > fl or pc < fl) else fl
+                if direction > 0.0:
+                    if c < fl:
+                        direction = -1.0
+                elif c > fu:
+                    direction = 1.0
+            val[i] = fl if direction > 0.0 else fu
+            dirs[i] = direction
+        pc = c
+    new: State = {
+        "atr": atr_new,
+        "final_upper": fu,
+        "final_lower": fl,
+        "prev_close": pc,
+        "direction": direction,
+    }
+    return {"value": _arr(val), "direction": _arr(dirs)}, new
+
+
+def keltner(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """EMA(close) +/- mult * Wilder ATR; null until both are valid."""
+    ne = int(rs.params["ema"])
+    na = int(rs.params["atr"])
+    mult = float(rs.params["mult"])
+    s = state or {}
+    cnt, tot, val = _ema_state(s.get("ema"))
+    cs = x.close.tolist()
+    mids, cnt, tot, val = _ema_run(cs, ne, cnt, tot, val)
+    atrs, atr_new = _atr_run(x.high.tolist(), x.low.tolist(), cs, na, _atr_state(s.get("atr")))
+    m = len(cs)
+    mid = [_NAN] * m
+    up = [_NAN] * m
+    lo = [_NAN] * m
+    for i in range(m):
+        if mids[i] == mids[i] and atrs[i] == atrs[i]:
+            band = mult * atrs[i]
+            mid[i] = mids[i]
+            up[i] = mids[i] + band
+            lo[i] = mids[i] - band
+    new: State = {"ema": {"count": cnt, "sum": tot, "value": val}, "atr": atr_new}
+    return {"mid": _arr(mid), "upper": _arr(up), "lower": _arr(lo)}, new
 
 
 def obv(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
@@ -199,6 +426,38 @@ def obv(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str
         prev = c
         out[i] = value
     new: State = {"value": value, "prev_close": prev, "after_missing": after_missing}
+    return {"value": _arr(out), "restart": _arr(restart)}, new
+
+
+def ad(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """Accumulation/distribution: running sum of CLV * volume (CLV = 0 when high == low).
+
+    Restarts at 0 on the first bar after a missing-volume bar, exactly as `obv` does; that bar
+    then adds its own CLV * volume and carries `restart = 1`.
+    """
+    s = state or {}
+    value = float(s.get("value", 0.0))
+    after_missing = bool(s.get("after_missing", False))
+    hs = x.high.tolist()
+    ls = x.low.tolist()
+    cs = x.close.tolist()
+    vs = x.volume.tolist()
+    miss = x.volume_missing.tolist()
+    out = [_NAN] * len(cs)
+    restart = [0.0] * len(cs)
+    for i, c in enumerate(cs):
+        if miss[i]:
+            after_missing = True
+            continue
+        if after_missing:
+            value = 0.0
+            restart[i] = 1.0
+            after_missing = False
+        rng = hs[i] - ls[i]
+        clv = ((c - ls[i]) - (hs[i] - c)) / rng if hs[i] > ls[i] else 0.0
+        value = value + clv * vs[i]
+        out[i] = value
+    new: State = {"value": value, "after_missing": after_missing}
     return {"value": _arr(out), "restart": _arr(restart)}, new
 
 

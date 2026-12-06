@@ -20,9 +20,21 @@ export interface OutputPlacement {
   name: string;
   style: "line" | "histogram";
   role?: "band";
+  /**
+   * One column drawn as two series, split by the indicator's `direction` output: the
+   * `up` part holds the bars where it is positive, the `down` part where it is negative.
+   */
+  side?: "up" | "down";
 }
 
-/** Where each indicator draws. Outputs not listed (OBV's `restart` flag) are not drawn. */
+const line = (name: string, role?: "band"): OutputPlacement =>
+  role ? { name, style: "line", role } : { name, style: "line" };
+const value = [line("value")];
+
+/**
+ * Where each indicator draws. Outputs not listed (the `restart` flags of OBV and A/D,
+ * Supertrend's `direction`, which only splits its line) are not drawn.
+ */
 export const PLACEMENT: Record<
   string,
   { kind: PaneKind; outputs: OutputPlacement[] }
@@ -50,6 +62,74 @@ export const PLACEMENT: Record<
   atr: { kind: "sub", outputs: [{ name: "value", style: "line" }] },
   obv: { kind: "sub", outputs: [{ name: "value", style: "line" }] },
   relvol: { kind: "sub", outputs: [{ name: "value", style: "line" }] },
+  supertrend: {
+    kind: "overlay",
+    outputs: [
+      { name: "value", style: "line", side: "up" },
+      { name: "value", style: "line", side: "down" },
+    ],
+  },
+  keltner: {
+    kind: "overlay",
+    outputs: [line("mid"), line("upper", "band"), line("lower", "band")],
+  },
+  ichimoku: {
+    kind: "overlay",
+    outputs: [
+      line("tenkan"),
+      line("kijun"),
+      line("senkou_a"),
+      line("senkou_b"),
+      line("chikou"),
+    ],
+  },
+  adx: {
+    kind: "sub",
+    outputs: [line("adx"), line("plus_di"), line("minus_di")],
+  },
+  stochrsi: { kind: "sub", outputs: [line("k"), line("d")] },
+  stoch: { kind: "sub", outputs: [line("k"), line("d")] },
+  roc: { kind: "sub", outputs: value },
+  cci: { kind: "sub", outputs: value },
+  willr: { kind: "sub", outputs: value },
+  hv: { kind: "sub", outputs: value },
+  mfi: { kind: "sub", outputs: value },
+  ad: { kind: "sub", outputs: value },
+  cmf: { kind: "sub", outputs: value },
+};
+
+/** Dashed reference lines, drawn on a sub-pane's first output. */
+export const REFERENCE_LINES: Record<
+  string,
+  { value: number; label: string }[]
+> = {
+  rsi: [
+    { value: 30, label: "30" },
+    { value: 70, label: "70" },
+  ],
+  relvol: [{ value: 1, label: "1" }],
+  stoch: [
+    { value: 20, label: "20" },
+    { value: 80, label: "80" },
+  ],
+  stochrsi: [
+    { value: 20, label: "20" },
+    { value: 80, label: "80" },
+  ],
+  mfi: [
+    { value: 20, label: "20" },
+    { value: 80, label: "80" },
+  ],
+  willr: [
+    { value: -20, label: "-20" },
+    { value: -80, label: "-80" },
+  ],
+  adx: [{ value: 25, label: "25" }],
+  cci: [
+    { value: -100, label: "-100" },
+    { value: 100, label: "100" },
+  ],
+  roc: [{ value: 0, label: "0" }],
 };
 
 /** One instrument on the chart: `colorIndex` picks series1..8 by selection order. */
@@ -163,4 +243,44 @@ export function belowPriceShare(volumeRatio: number, subs: number): number {
 /** The volume share that puts the price pane's border at `below` (the splitter drag). */
 export function volumeRatioFromBelow(below: number, subs: number): number {
   return below - SUB_PANE_RATIO * subs;
+}
+
+/**
+ * `values` moved by `offset` bars along the index: the value at bar i appears at bar
+ * i + offset (positive is later in time). A point whose target falls outside the series
+ * is dropped (no future bars are invented, nothing before the first); vacated slots are
+ * NaN. The result is as long as the input.
+ */
+export function displaceByIndex(
+  values: Float64Array,
+  offset: number,
+): Float64Array {
+  const n = values.length;
+  const out = new Float64Array(n).fill(Number.NaN);
+  const d = Math.trunc(offset);
+  for (let i = 0; i < n; i++) {
+    const j = i + d;
+    if (j >= 0 && j < n) out[j] = values[i] ?? Number.NaN;
+  }
+  return out;
+}
+
+/** Ichimoku's displacement (the kijun period) when the instance sets none. */
+export const ICHIMOKU_KIJUN_DEFAULT = 26;
+
+/**
+ * How many bars an output is moved: Ichimoku's senkou spans forward by the instance's
+ * kijun period, the chikou back by it, every other output not at all.
+ */
+export function displacementFor(
+  id: string,
+  output: string,
+  params: Record<string, number>,
+  kijunDefault = ICHIMOKU_KIJUN_DEFAULT,
+): number {
+  if (id !== "ichimoku") return 0;
+  const d = params.kijun ?? kijunDefault;
+  if (output === "senkou_a" || output === "senkou_b") return d;
+  if (output === "chikou") return -d;
+  return 0;
 }

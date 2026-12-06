@@ -154,6 +154,17 @@ Run against the owner's debug build, with its engine on `.dev-data-tauri` (pid 8
 ## Phase 2A.1 (analysis engine)
 The engine-side checks are automated: `make lint test` (the analysis tests under `engine/tests/analysis/` and `engine/tests/api/test_analysis_api.py`, and the benchmark smoke test `engine/tests/bench/test_analysis_bench_smoke.py`), and the benchmark in [HARDWARE.md](HARDWARE.md). **No owner-run checks are needed yet:** nothing in 2A.1 reaches the chart. Owner checks for the indicators on the chart arrive with the plan that draws them.
 
+## Phase 2B.1 (indicator catalogue, engine)
+The engine-side checks are automated: `make lint test` (the golden, kernel, registry, service and invalidation tests for the thirteen new indicators under `engine/tests/analysis/`, `engine/tests/api/test_analysis_api.py`, and the benchmark smoke test, which now covers all 22 ids), and the benchmark in [HARDWARE.md](HARDWARE.md). No owner-run checks were needed for the engine; the chart checks are below.
+
+## Phase 2B.2 (indicator catalogue, chart)
+Automated: `make lint test` (vitest for placement, displacement, the cloud primitive, the picker and the legend) and `app/e2e/indicators.spec.ts` (keyboard only, adds and removes Ichimoku).
+
+**Pending, owner-run eye check, in both themes (and the colour-blind set):** on a real instrument with the app running, add Ichimoku and Supertrend.
+- Ichimoku: the cloud sits between the two spans, tinted rise where span A is above B and fall below, ends at the last bar, and the legend reads "projection beyond the last bar not drawn". The cloud does not hide the candles.
+- Supertrend: up segments solid in the rise colour, down segments dashed in the fall colour, and the legend ends with "up" or "down" as you move the crosshair.
+- The new sub-panes (ADX, stochastic, CCI and the rest) show their reference lines and are readable at 8 instruments.
+
 ## Traceability (design §13)
 
 | Spec item | Covered by | Evidence |

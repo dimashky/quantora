@@ -1,6 +1,6 @@
-# Analysis engine (Phase 2A.1)
+# Analysis engine (Phase 2A.1 and 2B.1)
 
-Source: `docs/superpowers/specs/2026-12-05-phase2a-analysis-foundation-design.md`, §5 to §9, and the code in `engine/quantora_engine/analysis/`. Where the design and the code differ, this page says what the code does. Everything here is evidence kind `calculated`.
+Source: `docs/superpowers/specs/2026-12-05-phase2a-analysis-foundation-design.md`, §5 to §9, `docs/superpowers/specs/2026-12-06-phase2b-indicator-catalogue-design.md`, and the code in `engine/quantora_engine/analysis/`. Where the design and the code differ, this page says what the code does. Everything here is evidence kind `calculated`.
 
 ## Request and result
 `POST /analysis/series` takes `instrument_id`, `tf`, `source` (default: the dataset's primary), `adjust` (`raw` or `split`, default `split`), `sessions` (`regular` or `all`, default `all`), `start` and `end` (epoch ms, inclusive) and `specs` (`{id, params}`, at most 8). It returns an Arrow IPC table, or `202 {task_id}` when the work is too large to do now: the route first computes up to the interactive ceiling inline, and answers 202 only if chunks are still stale afterwards (see [RESOURCE_MANAGEMENT.md](RESOURCE_MANAGEMENT.md)). `GET /analysis/indicators` lists the registry and `POST /analysis/cache/clear` empties the cache.
@@ -25,8 +25,23 @@ Textbook definitions in float64, with a fixed order of operations. Recursive ker
 | `obv` | cumulative volume, added when the close rises, subtracted when it falls, unchanged on an equal close | none | none | `value`, `restart` |
 | `vwap` | cumulative sum of typical price times volume over the cumulative volume; typical price = (high + low + close) / 3 | none | none | `value` |
 | `relvol` | the bar's volume over the mean of the n most recent non-missing volumes before the bar | n=20 | n 2 to 1000 | `value` |
+| `stoch` | raw %K = 100 (close − lowest low) / (highest high − lowest low) over n bars; `k` = SMA(k) of raw %K; `d` = SMA(d) of `k` | n=14, k=3, d=3 | n 2 to 1000, k and d 1 to 1000 | `k`, `d` |
+| `willr` | −100 (highest high − close) / (highest high − lowest low) over n bars | n=14 | n 2 to 1000 | `value` |
+| `roc` | 100 (close / close n bars ago − 1) | n=12 | n 2 to 1000 | `value` |
+| `cci` | (typical price − SMA(typical price)) / (0.015 × mean absolute deviation about the window mean), over n bars | n=20 | n 2 to 1000 | `value` |
+| `cmf` | sum of CLV × volume over the sum of volume, n bars; CLV = ((close − low) − (high − close)) / (high − low), 0 when high = low | n=20 | n 2 to 1000 | `value` |
+| `mfi` | 100 − 100 / (1 + positive flow / negative flow) over n flows; a bar's flow is typical price × volume, positive or negative by its typical price against the previous bar's (an equal step counts for neither) | n=14 | n 2 to 1000 | `value` |
+| `hv` | sample standard deviation (n − 1) of the last n log returns × sqrt(bars per year) × 100 | n=20 | n 2 to 1000 | `value` |
+| `adx` | Wilder's directional movement: `plus_di` and `minus_di` are 100 × smoothed ±DM / smoothed true range; `adx` is the Wilder average of DX = 100 \|+DI − −DI\| / (+DI + −DI) | n=14 | n 2 to 1000 | `adx`, `plus_di`, `minus_di` |
+| `supertrend` | bands (high + low) / 2 ∓ mult × ATR(n) (Wilder), carried as final bands; `value` is the lower band in an up-trend and the upper band in a down-trend; `direction` is +1 or −1 | n=10, mult=3.0 | n 2 to 1000, mult 0.1 to 10 | `value`, `direction` |
+| `keltner` | EMA(ema) of the close ± mult × ATR(atr) (Wilder) | ema=20, atr=10, mult=2.0 | ema and atr 2 to 1000, mult 0.1 to 10 | `mid`, `upper`, `lower` |
+| `ad` | running sum of CLV × volume (the accumulation/distribution line) | none | none | `value`, `restart` |
+| `stochrsi` | raw = 100 (RSI − lowest RSI) / (highest RSI − lowest RSI) over `stoch` RSI values; `k` = SMA(k) of raw; `d` = SMA(d) of `k` | rsi=14, stoch=14, k=3, d=3 | rsi and stoch 2 to 1000, k and d 1 to 1000 | `k`, `d` |
+| `ichimoku` | `tenkan` and `kijun` = (highest high + lowest low) / 2 over their windows; `senkou_a` = (tenkan + kijun) / 2; `senkou_b` = the same midpoint over its own window; `chikou` = the close | tenkan=9, kijun=26, senkou_b=52 | each 2 to 1000 | `tenkan`, `kijun`, `senkou_a`, `senkou_b`, `chikou` |
 
-Each indicator also carries `family` (trend, momentum, volatility, volume), `inputs`, `recursive`, `needs_volume` and `intraday_only`.
+Each indicator also carries `family` (trend, momentum, volatility, volume), `cluster`, `inputs`, `recursive`, `needs_volume` and `intraday_only`.
+
+`cluster` groups indicators for the chart picker and for the redundancy guidance in the 2B design: **trend_following** (`sma`, `ema`, `macd`, `adx`, `supertrend`, `ichimoku`), **oscillator** (`rsi`, `stoch`, `willr`, `roc`, `cci`, `stochrsi`), **volatility_band** (`bbands`, `atr`, `hv`, `keltner`) and **volume_flow** (`obv`, `vwap`, `relvol`, `cmf`, `mfi`, `ad`). It is a required field of `GET /analysis/indicators`. Only `vwap` is `intraday_only`; the thirteen 2B.1 indicators are available on every timeframe.
 
 ### Warm-up and null rules
 A null (Arrow null, NaN inside the kernels) is the warm-up marker. Values are never zero-filled.
@@ -41,16 +56,60 @@ A null (Arrow null, NaN inside the kernels) is the warm-up marker. Values are ne
 | `obv` | the first bar, at 0 |
 | `vwap` | the first bar with volume in each session |
 | `relvol` | the first bar with n non-missing volumes before it |
+| `stoch` | `k`: bar n + k − 1; `d`: bar n + k + d − 2 |
+| `willr`, `cci`, `cmf` | bar n |
+| `roc`, `mfi`, `hv` | bar n + 1 (`roc` needs the close n bars back; `mfi` needs n flows; `hv` needs n returns) |
+| `adx` | `plus_di`, `minus_di`: bar n + 1; `adx`: bar 2n |
+| `supertrend` | bar n (the first ATR) |
+| `keltner` | the later of bar ema and bar atr |
+| `ad` | the first bar with volume, at its own CLV × volume |
+| `stochrsi` | `k`: bar rsi + stoch + k − 1; `d`: bar rsi + stoch + k + d − 2 |
+| `ichimoku` | `tenkan`: bar tenkan; `kijun` and `senkou_a`: bar kijun (the larger window of the two); `senkou_b`: bar senkou_b; `chikou`: bar 1 |
+
+Bars are counted from 1. These are the defaults' first bars verified in the code (for example `stochrsi` 14/14/3/3 gives 30 and 32, `adx` 14 gives 15 and 28).
 
 Other nulls:
 - **RSI of a flat series is NaN (null).** When the average loss is 0, RSI is 100 if the average gain is above 0, and null if the average gain is 0 too (a series that has not moved since its first bar, so RSI is undefined).
 - **`relvol` is null** on a bar with missing volume, and when the mean of the n volumes is 0. Bars with missing volume are left out of the n volumes, so the window is the n most recent non-missing volumes, which can reach further back than n bars.
 - **`vwap` is null** on a bar with missing volume and while the session's cumulative volume is 0. A missing-volume bar adds nothing to the sums.
 - **`obv` is null** on a bar with missing volume.
+- **Seeding.** Where a recursive indicator needs a start, it uses the textbook mean seed: `adx` seeds its smoothed +DM, −DM and true range with the means of the first n bar-to-bar changes and its ADX with the mean of the first n DX values (Wilder's mean form); `supertrend` and `keltner` use the same Wilder ATR as `atr` (seeded by the mean of the first n true ranges), and `keltner`'s EMA is seeded by the SMA of the first `ema` closes, as `ema` is; `stochrsi` runs the same Wilder RSI as `rsi`.
+- **Flat windows are null, never infinite.** `stoch`, `willr` and `stochrsi` are null when the highest and lowest values of the window are equal (high = low over the whole window, or a constant RSI). For `stoch` and `stochrsi` that null also nulls every smoothing window containing it, so `k` is null for k bars and `d` for k + d − 1 bars after a flat window. `cci` is null for a flat window or when the mean absolute deviation is 0. `roc` is null when the base close is 0. `adx`'s DI, DX and ADX are null while the smoothed true range is 0 (a flat series), and an undefined DX is left out of the ADX seed and recursion. `cmf` is null when its window's volume sums to 0; `mfi` is null when the window has no flow at all (it is 100 when there is positive flow and no negative flow).
+- **`adx` DX is 0, not null, when +DI and −DI are both 0** (the smoothed true range is above 0 but there was no directional movement, for example a run of inside bars). This is the TA-Lib convention; the null rule above applies only while the smoothed true range is 0. Ruling B10.
+- **`hv` of a constant series is 0**, not null: the returns are all 0, which is defined.
+- **Volume windows.** `cmf` and `mfi` are null when **any** bar in their window is missing volume: `cmf` looks at its n bars, `mfi` at all n + 1 bars it reads, including the oldest, whose volume is not used (only its typical price is). That oldest-bar rule is a known simplification kept for a single `volume_window` rule.
+- **Null reasons for volume indicators are series-wide.** For an indicator that needs volume, a null counts as `missing_volume` when its window holds a missing-volume bar (the window is 1 bar for `obv`, `vwap`, `relvol` and `ad`, n for `cmf`, n + 1 for `mfi`), whether the bar is in the returned range or up to a window before it (the service reads the missing flags of the bars before the range start), so the count does not change as the user pans. This takes precedence over `warmup`: a warm-up null whose partial window holds a missing bar is `missing_volume`.
 - Missing volume is stored as 0 and marked by a `missing_volume` data issue. A genuine zero volume is used as 0 and flagged `zero_volume`.
 
 ### OBV restart
 After a missing-volume bar the running total is not comparable with the one before it. OBV therefore restarts at 0 on the first bar after a missing-volume bar, and that bar has `obv.restart = 1`. `restart` is computed as a float by the kernel and **cast to uint8 when the result is read** (NaN becomes 0). It is a flag column: it has no `first_valid` entry and no null counts.
+
+### A/D restart
+`ad` follows the OBV rule: it is null on a missing-volume bar, and the total restarts at 0 on the first bar after one, flagged `restart = 1` (a flag column, cast to uint8 on read). **Unlike OBV, the restart bar keeps its own contribution**: OBV's restart bar is 0 because it has no previous close to compare with, but an A/D bar's CLV × volume needs only its own high, low, close and volume, so the restart bar's value is its own CLV × volume (ruling in `docs/superpowers/rulings/2026-12-06-phase2b-engine-rulings.md`). If a reader expects OBV's convention, the first bar after a missing-volume bar differs by that one bar's flow.
+
+### Supertrend direction
+`direction` is **+1 (up-trend) or −1 (down-trend)** and is a **float column**, not a flag: flag columns are cast to uint8 when read, which would lose the −1. The first bar that has an ATR starts in an up-trend (the TradingView convention). After that the trend flips up when the close is above the final upper band and down when it is below the final lower band. `value` is the lower band in an up-trend and the upper band in a down-trend.
+
+### Ichimoku is unshifted
+All five outputs are on the bar they are computed from. There is **no displacement parameter**: the Senkou spans (conventionally drawn kijun bars ahead) and the Chikou span (conventionally drawn kijun bars behind) are not shifted by the engine, so a value never sits on a timestamp it was not computed at, and the series have no timestamps beyond the last bar. `chikou` is simply the close. The chart applies the displacement (kijun bars) by bar index when it draws. The 2B.1 engine work includes no chart.
+
+### Historical volatility annualisation
+`hv` multiplies by sqrt(bars per year), taken from the dataset's timeframe and asset class (`analysis/annualise.py`), and the service adds a note to the evidence naming the factor. The table is the number of bars per year:
+
+| Timeframe | Crypto (365 days, 24 hours) | Equity and ETF (252 sessions, regular hours) |
+|---|---|---|
+| 1m | 525,600 | 98,280 (390 per session) |
+| 5m | 105,120 | 19,656 (78) |
+| 15m | 35,040 | 6,552 (26) |
+| 30m | 17,520 | 3,276 (13) |
+| 1h | 8,760 | 1,764 (7) |
+| 4h | 2,190 | 504 (2) |
+| 1D | 365 | 252 |
+| 1W | 52 | 52 |
+| 1M | 12 | 12 |
+
+- **Equity 1h is an approximation.** Equity 1h bars are derived from 30m regular-session bars, giving six full hours and a half-hour bucket, so 7 per session slightly overstates a count of full hours (6.5).
+- **Overnight gaps are included.** For intraday equity bars the return from a session's last bar to the next session's first bar is a log return like any other, so `hv` includes overnight gaps, while the factor counts only regular-session bars. With `sessions=all`, extended-hours bars are in the data but not in the factor; the same constants are used and the evidence note says so.
 
 ### VWAP anchor
 VWAP resets when the session date changes. The date is the New York date for equities and ETFs and the UTC date for crypto, so post-market bars stay with their session and a DST change cannot move a bar. It runs over whichever bars the `sessions` filter keeps, so with `sessions=all` an equity session starts at pre-market. VWAP is refused on timeframes above 4h (`1m` to `4h` only) because it restarts each session. The asset class must be `equity`, `etf` or `crypto`.
@@ -72,28 +131,30 @@ A series is split into spans of **4,096 bars** aligned to multiples of `4096 × 
 `chain_key(chunk) = blake2b-64(previous link, input hash, instance key, engine version, cache schema version)`.
 - **Input hash**: computed inside DuckDB over exactly the rows the compute reads (split-adjusted if `adjust=split`, sessions-filtered): an order-independent 64-bit hash of `ts, open, high, low, close, volume, session`, combined with the span's `data_issues` rows, the row count, and the dataset key (instrument, timeframe, source, adjust, sessions). Bars are not moved to Python to validate.
 - A stored chunk is valid only when its stored key equals the key computed now.
-- **Recursive** indicators (`ema`, `rsi`, `macd`, `atr`, `obv`) take the previous chunk's **key** as the previous link, so a change anywhere makes that chunk and every later one stale.
-- **Rolling and anchored** ones (`sma`, `bbands`, `relvol`, `vwap`) take a 64-bit digest of the previous chunk's carried **state**, the only thing they carry from the past. A changed chunk goes stale, and a later one only if the state it starts from changed. Until the earlier chunk has been recomputed that state is unknown, so `plan` reports such chunks as stale; its stale count is an **upper bound** for rolling indicators.
+- **Recursive** indicators (`ema`, `rsi`, `macd`, `atr`, `obv`, `adx`, `supertrend`, `keltner`, `ad`, `stochrsi`) take the previous chunk's **key** as the previous link, so a change anywhere makes that chunk and every later one stale.
+- **Rolling and anchored** ones (`sma`, `bbands`, `relvol`, `vwap`, `stoch`, `willr`, `roc`, `cci`, `cmf`, `mfi`, `hv`, `ichimoku`) take a 64-bit digest of the previous chunk's carried **state**, the only thing they carry from the past. A changed chunk goes stale, and a later one only if the state it starts from changed. Until the earlier chunk has been recomputed that state is unknown, so `plan` reports such chunks as stale; its stale count is an **upper bound** for rolling indicators.
 - `input_fingerprint` in the evidence is the chain key of the first requested instance's last planned chunk (the chunk holding `end`). It covers every bar from the series start to that chunk, and it depends on which instance comes first.
-- `ENGINE_VERSION` (now `"1"`) must be bumped on any kernel or indicator-definition change. `CACHE_SCHEMA_VERSION` (now 2) discards the whole cache at the next open.
+- `ENGINE_VERSION` (now `"2"`; 2B.1 added `periods_per_year` to the kernel input and thirteen indicators) must be bumped on any kernel or indicator-definition change. `CACHE_SCHEMA_VERSION` (now 2) discards the whole cache at the next open.
 
 **What the hashes rely on.** A chunk's input hash XOR-combines per-row hashes, so two identical rows would cancel out. That is safe because `merge_bars` keeps exactly one row per `ts` (per dataset), and the quality validator never inserts a second `data_issues` row for the same `(kind, start)`. A future writer of bars or issues must keep both invariants. An instrument's asset class and the timezone database are not in the key: the asset class is set once when the instrument is inserted and never changed, and past daylight-saving rules do not change, so neither can alter existing chunks.
 
-**Reading is checked.** Each chunk overlapping the window is read again and its input hash compared with the planned one before its values are used. If a sync landed in between, the compute stops with `PlanOutdated` and plans again, so a result is exactly the data it was planned from. The route and the task make up to 3 attempts, then fail with `analysis.data_changed` (409).
+**Reading is checked.** Each chunk overlapping the window is read again and its input hash compared with the planned one before its values are used. If a sync landed in between, the compute stops with `PlanOutdated` and plans again, so a result is exactly the data it was planned from. The route and the task make up to 3 attempts, then fail with `analysis.data_changed` (409). When the retries were used up because the cache kept evicting chunks (not because the bars changed), the code is the same and the message says the cache is too small and that the data did not change.
 
 **Prepends and syncs.** The newest-first sync adds older history, which changes the first chunk's hash. Rolling indicators recompute only the chunks whose bars or incoming state changed; recursive indicators recompute from the first changed chunk to the end, when next viewed. Their values then shift slightly, which is why results are marked provisional while history is pending. New bars at the end change only the last chunk (or two): in the bench, 100 appended bars made one chunk per request stale.
 
 ## Cache
-Stored in `cache/analysis.duckdb`, attached to the market database as catalog `ac` (one memory limit, one thread pool; ruling R2 confirmed concurrent write transactions on the two catalogs). It is disposable: a different schema version, or a file DuckDB cannot read, is deleted and recreated empty. Cache writes use their own lock, never the market writer. The size cap per profile is in [RESOURCE_MANAGEMENT.md](RESOURCE_MANAGEMENT.md); eviction is least-recently-used, down to 90% of the cap. Deleting an instrument drops its chunks. `POST /analysis/cache/clear` empties it and writes an audit entry (kind `settings`, action `analysis_cache_clear`, no payload). Chunk payloads are stored uncompressed (schema 2) because fetching from a compressed column was slow (about 46 ms per chunk on the benchmark cache; stored uncompressed, the per-chunk scan cost fell from about 71 ms to about 5.5 ms, about 13 times, and a fetch on a synthetic table from 4.8 ms to 0.19 ms, about 25 times); the file on disk is therefore about 45% larger than the cap's byte count. Design reasons and alternatives: [ADR 007](adr/007-analysis-chunk-cache.md).
+Stored in `cache/analysis.duckdb`, attached to the market database as catalog `ac` (one memory limit, one thread pool; ruling R2 confirmed concurrent write transactions on the two catalogs). It is disposable: a different schema version, or a file DuckDB cannot read, is deleted and recreated empty. Cache writes use their own lock, never the market writer. The size cap per profile is in [RESOURCE_MANAGEMENT.md](RESOURCE_MANAGEMENT.md) (a 5-year 1m series costs about 21 MB per output column, so the Economy cap holds about 25 columns; more is evicted and recomputed, which costs time, not correctness; see [HARDWARE.md](HARDWARE.md)); eviction is least-recently-used, down to 90% of the cap. Deleting an instrument drops its chunks. `POST /analysis/cache/clear` empties it and writes an audit entry (kind `settings`, action `analysis_cache_clear`, no payload). Chunk payloads are stored uncompressed (schema 2) because fetching from a compressed column was slow (about 46 ms per chunk on the benchmark cache; stored uncompressed, the per-chunk scan cost fell from about 71 ms to about 5.5 ms, about 13 times, and a fetch on a synthetic table from 4.8 ms to 0.19 ms, about 25 times); the file on disk is therefore about 45% larger than the cap's byte count. Design reasons and alternatives: [ADR 007](adr/007-analysis-chunk-cache.md).
 
 ## Chart
 How the app draws the results (`app/src/screens/AssetWorkspace/`).
 - **Menu.** The Indicators menu in the chart toolbar lists the registry by family (trend, momentum, volatility, volume). Choosing one adds it with its resolved default parameters. Parameters are edited in a dialog (Edit on an instance under "On the chart"), because a menu does not let Tab reach inputs. A disabled item stays focusable with `aria-disabled` and shows its reason: intraday-only (VWAP) on a daily-or-longer timeframe, or the cap of 8.
 - **Selection.** Up to 8 instances, no duplicate id and params. The selection is saved per instrument in the layout store (`quantora.layout.v1`) and validated on every load; a bad saved value falls back to none. Intraday-only indicators stay in the selection on daily bars but are not drawn, and they count toward the cap.
-- **Placement.** Overlays (SMA, EMA, Bollinger, VWAP) draw on the price pane. Others get a sub-pane. Sub-panes take **equal shares**: each takes 18% of the chart height (`SUB_PANE_RATIO`) below the volume pane, and the price pane takes the rest but never less than 30% (`PRICE_PANE_MIN`); when that floor binds, the panes below shrink together.
+- **Placement.** Overlays (SMA, EMA, Bollinger, VWAP, Supertrend, Keltner, Ichimoku) draw on the price pane. Others (RSI, MACD, ATR, OBV, relative volume, ADX, Stochastic RSI, stochastic, ROC, CCI, Williams %R, historical volatility, MFI, A/D, CMF) get a sub-pane. Bounded oscillators carry dashed reference lines: 20/80 (stochastic, Stochastic RSI, MFI), -20/-80 (Williams %R), 25 (ADX), ±100 (CCI), 0 (ROC), 30/70 (RSI), 1 (relative volume). Sub-panes take **equal shares**: each takes 18% of the chart height (`SUB_PANE_RATIO`) below the volume pane, and the price pane takes the rest but never less than 30% (`PRICE_PANE_MIN`); when that floor binds, the panes below shrink together.
 - **Window.** Indicators are fetched for the visible window (at most 20,000 bars) with the dataset's adjust and the sessions actually in use. A result that does not belong to the drawn window is never painted. Points are matched to bars by UTC `ts`; a count mismatch shows an error instead of a misaligned line.
 - **Gaps.** Warm-up and missing-volume nulls are gaps, never zeros.
 - **Legend.** A text legend under the OHLC line shows each instance's label and the value at the hovered bar (a dash where there is none). Colour is never the only cue.
 - **States.** "Calculating…" is a chip that shows at once. The "Loading indicators…" status row appears only after a 250 ms delay, so a quick answer causes no flicker. For a queued calculation the app asks again **once**, 60 s after the task id first arrives (and on the task's completion event). Amber "provisional" text shows while history syncs. A volume indicator whose values are null **because of missing volume** on every row of the result shows "No volume for this range" (derived from the null counts; its series is cleared); partial missing volume is not marked. A count of flagged bars is shown whenever the result has any, whether or not a volume indicator is selected. The Evidence drawer has an Indicators section (the provisional sentence is shown once).
 - **Palette.** Series colours come from the theme tokens. Every pair of series colours, and each series against rise, fall and amber, in the standard and colour-blind sets, must differ by OKLCH hue of at least 25 degrees **or** a contrast of at least 1.4 (`design/contrast.test.ts`). The series colours are the same in the colour-blind set.
+- **Ichimoku.** The engine returns unshifted values. The chart moves `senkou_a` and `senkou_b` forward and `chikou` back by the kijun period, by bar index; a displaced point that falls outside the bars is dropped and no future bars are invented. The cloud between the two spans is a primitive on the candles, tinted rise where span A is above B and fall where it is below. The legend reads the displaced values and says "cloud shifted +N bars; projection beyond the last bar not drawn". A series shorter than the displacement draws only what lands inside it.
+- **Supertrend.** The `value` column is drawn as two series split by `direction`: bars in an up-trend are solid in the rise colour, bars in a down-trend are dashed in the fall colour, so the direction does not rest on colour alone. The legend appends "up" or "down" for the bar under the crosshair.
 - **Not included.** ⌘K indicator commands are a deferred follow-up.

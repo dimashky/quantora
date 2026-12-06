@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from quantora_engine.analysis import chunks
 from quantora_engine.analysis.evidence import from_schema_metadata
 from quantora_engine.analysis.registry import REGISTRY
-from quantora_engine.analysis.service import AnalysisService, Plan, PlanOutdated
+from quantora_engine.analysis.service import AnalysisService, CacheEvicted, Plan, PlanOutdated
 from quantora_engine.api.routes import analysis as route
 from quantora_engine.api.routes.bars import ARROW_MEDIA_TYPE
 from quantora_engine.context import EngineContext
@@ -65,16 +65,22 @@ def wait_task(client: TestClient, auth: dict[str, str], task_id: str) -> dict[st
     raise AssertionError("task did not finish")
 
 
-def test_indicators_lists_nine_with_bounds(client: TestClient, auth: dict[str, str]) -> None:
+def test_indicators_lists_all_with_bounds(client: TestClient, auth: dict[str, str]) -> None:
     r = client.get("/analysis/indicators", headers=auth)
     assert r.status_code == 200
     items = r.json()
-    assert len(items) == 9
+    assert len(items) == len(REGISTRY) == 22
     assert {i["id"] for i in items} == set(REGISTRY)
     sma = next(i for i in items if i["id"] == "sma")
     assert sma["params"][0] == {
         "name": "n", "kind": "int", "default": 50, "min": 2, "max": 1000
     }  # fmt: skip
+
+
+def test_indicators_endpoint_returns_cluster(client: TestClient, auth: dict[str, str]) -> None:
+    items = client.get("/analysis/indicators", headers=auth).json()
+    assert {i["id"]: i["cluster"] for i in items} == {i: d.cluster for i, d in REGISTRY.items()}
+    assert next(i for i in items if i["id"] == "rsi")["cluster"] == "oscillator"
 
 
 def test_series_returns_arrow_with_evidence_and_headers(
@@ -273,6 +279,19 @@ def test_series_planoutdated_gives_up_with_409(
     assert r.status_code == 409 and r.json()["code"] == "analysis.data_changed"
 
 
+def test_series_cache_eviction_gives_up_without_claiming_data_changed(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch, aapl: int
+) -> None:
+    def always(self: AnalysisService, plan: Plan, **kw: Any) -> int:
+        raise CacheEvicted("gone from the cache")
+
+    monkeypatch.setattr(AnalysisService, "execute", always)
+    r = post(client, auth, body(aapl))
+    j = r.json()
+    assert r.status_code == 409 and j["code"] == "analysis.data_changed"
+    assert "cache is too small" in j["message"] and "The data did not change" in j["message"]
+
+
 def test_series_over_budget_is_immediate_422(
     client: TestClient, auth: dict[str, str], ctx: EngineContext,
     monkeypatch: pytest.MonkeyPatch, aapl: int,
@@ -305,3 +324,68 @@ def test_cors_exposes_provisional(client: TestClient, auth: dict[str, str], aapl
         headers={**auth, "Origin": "tauri://localhost"},
     )
     assert "X-Provisional" in r.headers["access-control-expose-headers"]
+
+
+def test_api_lists_all_22_indicators_with_clusters(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    items = client.get("/analysis/indicators", headers=auth).json()
+    assert len(items) == 22
+    want = {
+        "trend_following": {"sma", "ema", "macd", "adx", "supertrend", "ichimoku"},
+        "oscillator": {"rsi", "stoch", "willr", "roc", "cci", "stochrsi"},
+        "volatility_band": {"bbands", "atr", "hv", "keltner"},
+        "volume_flow": {"obv", "vwap", "relvol", "cmf", "mfi", "ad"},
+    }
+    got: dict[str, set[str]] = {}
+    for i in items:
+        got.setdefault(i["cluster"], set()).add(i["id"])
+    assert got == want
+    st = next(i for i in items if i["id"] == "supertrend")
+    assert [(o["name"], o["kind"]) for o in st["outputs"]] == [
+        ("value", "float"), ("direction", "float")
+    ]  # fmt: skip
+    assert "disp" not in {p["name"] for i in items if i["id"] == "ichimoku" for p in i["params"]}
+
+
+def test_series_serves_new_indicators_over_http(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    new = ["stoch", "willr", "roc", "cci", "cmf", "mfi", "hv"]
+    t = table(post(client, auth, body(aapl, specs=[{"id": i} for i in new])))
+    assert t.num_rows == 100
+    assert {n.split(".")[0].split("_")[0] for n in t.schema.names[1:-1]} == set(new)
+    rest = ["adx", "supertrend", "keltner", "ad", "stochrsi", "ichimoku"]
+    t = table(post(client, auth, body(aapl, specs=[{"id": i} for i in rest])))
+    assert t.num_rows == 100
+    assert {n.split(".")[0].split("_")[0] for n in t.schema.names[1:-1]} == set(rest)
+
+
+def test_series_supertrend_direction_and_ad_restart_types_over_http(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext
+) -> None:
+    from quantora_engine.data.bars import merge_bars
+
+    iid = add_instrument(ctx, "WAVE")
+    closes = [100.0 + (i if i < 30 else 60 - i) for i in range(80)]  # up, then a long fall
+    ts = [T0 + i * HOUR for i in range(80)]
+    page = pa.table(
+        {
+            "ts": pa.array(ts, pa.int64()).cast(pa.timestamp("ms", tz="UTC")),
+            "open": closes,
+            "high": [c + 1 for c in closes],
+            "low": [c - 1 for c in closes],
+            "close": closes,
+            "volume": [1000.0] * 80,
+            "session": ["regular"] * 80,
+        }
+    )
+    merge_bars(ctx.market_db, iid, "1h", "alpaca", page)
+    ctx.coverage.upsert_from_bars(
+        iid, "1h", "alpaca", volume_scope="consolidated", turnover_kind="none"
+    )
+    t = table(post(client, auth, body(iid, specs=[{"id": "supertrend"}, {"id": "ad"}])))
+    direction = t.column("supertrend_10_3p0.direction").to_numpy(zero_copy_only=False)
+    assert t.schema.field("supertrend_10_3p0.direction").type == pa.float64()
+    assert -1.0 in direction and 1.0 in direction  # a float column keeps the sign
+    assert t.schema.field("ad.restart").type == pa.uint8()

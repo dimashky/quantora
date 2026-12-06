@@ -35,6 +35,7 @@ def golden_in() -> KernelInput:
         volume=d["volume"],
         volume_missing=d["volume_missing"].astype(np.bool_),
         anchor=d["anchor"].astype(np.int64),
+        periods_per_year=252.0,
     )
 
 

@@ -66,3 +66,193 @@ def relvol(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[
             val = x.volume[idx] / mean
         out[idx] = np.where(mean != 0, val, np.nan)
     return {"value": out}, {"tail_volume": [float(v) for v in pool[max(0, len(pool) - n) :]]}
+
+
+def _roll(new: F64, tail: F64, n: int) -> tuple[F64, F64]:
+    """Windows of length n ending at each new value, given the tail carried from before.
+
+    Rows are NaN where fewer than n values (tail included) exist. Returns the rows and the new
+    tail (the last n-1 values).
+    """
+    full = np.concatenate([tail, new])
+    rows = np.full((len(new), n), np.nan, dtype=np.float64)
+    if len(full) >= n:
+        w = sliding_window_view(full, n)
+        first = max(0, n - 1 - len(tail))
+        rows[first:] = w[len(tail) + first - (n - 1) :]
+    return rows, full[max(0, len(full) - (n - 1)) :]
+
+
+def _floats(a: F64) -> list[float]:
+    return [float(v) for v in a]
+
+
+def _range(rows_h: F64, rows_l: F64) -> tuple[F64, F64, F64]:
+    """Highest high, lowest low and their span (NaN while incomplete; 0 when flat)."""
+    hh = rows_h.max(axis=-1)
+    ll = rows_l.min(axis=-1)
+    return hh, ll, hh - ll
+
+
+def stoch(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """%K = SMA(k) of raw %K over n bars; %D = SMA(d) of %K. A flat window makes raw %K, and
+    every smoothing window containing it, NaN. Lookback is n + k + d - 3 bars."""
+    n, k, d = int(rs.params["n"]), int(rs.params["k"]), int(rs.params["d"])
+    rows_h, keep_h = _roll(x.high, _tail(state, "tail_high"), n)
+    rows_l, keep_l = _roll(x.low, _tail(state, "tail_low"), n)
+    _, keep_c = _roll(x.close, _tail(state, "tail_close"), n)
+    hh, ll, span = _range(rows_h, rows_l)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        raw = np.where(span > 0.0, 100.0 * (x.close - ll) / span, np.nan)
+    rows_r, keep_r = _roll(raw, _tail(state, "tail_raw"), k)
+    pct_k = rows_r.mean(axis=-1)
+    rows_k, keep_k = _roll(pct_k, _tail(state, "tail_k"), d)
+    pct_d = rows_k.mean(axis=-1)
+    new: State = {
+        "tail_high": _floats(keep_h),
+        "tail_low": _floats(keep_l),
+        "tail_close": _floats(keep_c),
+        "tail_raw": _floats(keep_r),
+        "tail_k": _floats(keep_k),
+    }
+    return {"k": pct_k, "d": pct_d}, new
+
+
+def willr(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    n = int(rs.params["n"])
+    rows_h, keep_h = _roll(x.high, _tail(state, "tail_high"), n)
+    rows_l, keep_l = _roll(x.low, _tail(state, "tail_low"), n)
+    hh, ll, span = _range(rows_h, rows_l)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        out = np.where(span > 0.0, -100.0 * (hh - x.close) / span, np.nan)
+    return {"value": out}, {"tail_high": _floats(keep_h), "tail_low": _floats(keep_l)}
+
+
+def roc(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """100 * (C / C[n] - 1); needs the n-th previous close, so n values are carried."""
+    n = int(rs.params["n"])
+    rows, keep = _roll(x.close, _tail(state, "tail_close"), n + 1)
+    base = rows[:, 0]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        out = np.where(base != 0.0, 100.0 * (x.close / base - 1.0), np.nan)
+    return {"value": out}, {"tail_close": _floats(keep)}
+
+
+def cci(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """(TP - SMA(TP)) / (0.015 * mean absolute deviation about the window mean)."""
+    n = int(rs.params["n"])
+    tp = (x.high + x.low + x.close) / 3.0
+    rows, keep = _roll(tp, _tail(state, "tail_tp"), n)
+    mean = rows.mean(axis=-1)
+    mad = np.abs(rows - mean[:, None]).mean(axis=-1)
+    flat = rows.max(axis=-1) == rows.min(axis=-1)  # rounding must not turn a flat window into noise
+    with np.errstate(invalid="ignore", divide="ignore"):
+        out = np.where((mad > 0.0) & ~flat, (tp - mean) / (0.015 * mad), np.nan)
+    return {"value": out}, {"tail_tp": _floats(keep)}
+
+
+def cmf(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """Sum(CLV * volume) / sum(volume) over n bars; CLV is 0 on a flat bar (H = L).
+
+    Null while the window holds a missing-volume bar, or when its volume sums to zero.
+    """
+    n = int(rs.params["n"])
+    span = x.high - x.low
+    with np.errstate(invalid="ignore", divide="ignore"):
+        clv = np.where(span > 0.0, ((x.close - x.low) - (x.high - x.close)) / span, 0.0)
+    rows_f, keep_f = _roll(clv * x.volume, _tail(state, "tail_flow"), n)
+    rows_v, keep_v = _roll(x.volume, _tail(state, "tail_volume"), n)
+    rows_m, keep_m = _roll(x.volume_missing.astype(np.float64), _tail(state, "tail_missing"), n)
+    total = rows_v.sum(axis=-1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        out = np.where(total > 0.0, rows_f.sum(axis=-1) / total, np.nan)
+    out = np.where(rows_m.max(axis=-1) > 0.0, np.nan, out)  # a NaN window row stays NaN
+    new: State = {
+        "tail_flow": _floats(keep_f),
+        "tail_volume": _floats(keep_v),
+        "tail_missing": _floats(keep_m),
+    }
+    return {"value": out}, new
+
+
+def mfi(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """100 - 100 / (1 + positive / negative money flow) over n flows (n + 1 bars).
+
+    A bar's raw flow (typical price * volume) is positive or negative by its typical price
+    against the previous bar's. No negative flow with some positive gives 100; no flow at all,
+    a missing-volume bar in the n + 1 bars, or a short window give null.
+    """
+    n = int(rs.params["n"])
+    tp = (x.high + x.low + x.close) / 3.0
+    rows_t, keep_t = _roll(tp, _tail(state, "tail_tp"), n + 1)
+    rows_f, keep_f = _roll(tp * x.volume, _tail(state, "tail_flow"), n + 1)
+    rows_m, keep_m = _roll(x.volume_missing.astype(np.float64), _tail(state, "tail_missing"), n + 1)
+    step = np.diff(rows_t, axis=-1)
+    flow = rows_f[:, 1:]
+    pos = np.where(step > 0.0, flow, 0.0).sum(axis=-1)
+    neg = np.where(step < 0.0, flow, 0.0).sum(axis=-1)
+    with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
+        out = np.where(
+            neg > 0.0, 100.0 - 100.0 / (1.0 + pos / neg), np.where(pos > 0.0, 100.0, np.nan)
+        )
+    out = np.where(np.isnan(rows_t[:, 0]) | (rows_m.max(axis=-1) > 0.0), np.nan, out)
+    new: State = {
+        "tail_tp": _floats(keep_t),
+        "tail_flow": _floats(keep_f),
+        "tail_missing": _floats(keep_m),
+    }
+    return {"value": out}, new
+
+
+def hv(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """Sample stdev (ddof=1) of the last n log returns, annualised: * sqrt(bars/year) * 100.
+
+    A constant series has zero volatility (defined), not null. The previous close is carried.
+    """
+    n = int(rs.params["n"])
+    prev = np.empty(len(x.close), dtype=np.float64)
+    if len(x.close):
+        last = float(state["last_close"]) if state is not None and "last_close" in state else np.nan
+        prev[0] = last
+        prev[1:] = x.close[:-1]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ret = np.log(x.close / prev)
+    rows, keep = _roll(ret, _tail(state, "tail_ret"), n)
+    with np.errstate(invalid="ignore"):
+        out = rows.std(axis=-1, ddof=1) * (np.sqrt(x.periods_per_year) * 100.0)
+    last_close = (
+        float(x.close[-1])
+        if len(x.close)
+        else (float(state["last_close"]) if state is not None and "last_close" in state else np.nan)
+    )
+    return {"value": out}, {"tail_ret": _floats(keep), "last_close": last_close}
+
+
+def ichimoku(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """Midpoints of the highest high and lowest low over three windows, all unshifted.
+
+    tenkan and kijun are (HH + LL) / 2 over their windows, senkou A is their mean, senkou B the
+    midpoint over its own window, and chikou is the close itself. The chart applies the
+    displacement by bar index, so each value belongs to the bar it is computed on.
+    """
+    tail_h = _tail(state, "tail_high")
+    tail_l = _tail(state, "tail_low")
+
+    def mid(n: int) -> F64:
+        rows_h, _ = _roll(x.high, tail_h, n)
+        rows_l, _ = _roll(x.low, tail_l, n)
+        return np.asarray((rows_h.max(axis=-1) + rows_l.min(axis=-1)) / 2.0, dtype=np.float64)
+
+    nt, nk, nb = int(rs.params["tenkan"]), int(rs.params["kijun"]), int(rs.params["senkou_b"])
+    tenkan, kijun = mid(nt), mid(nk)
+    w = max(nt, nk, nb)
+    _, keep_h = _roll(x.high, tail_h, w)
+    _, keep_l = _roll(x.low, tail_l, w)
+    out = {
+        "tenkan": tenkan,
+        "kijun": kijun,
+        "senkou_a": (tenkan + kijun) / 2.0,
+        "senkou_b": mid(nb),
+        "chikou": x.close.copy(),
+    }
+    return out, {"tail_high": _floats(keep_h), "tail_low": _floats(keep_l)}

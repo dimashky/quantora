@@ -27,10 +27,14 @@ class OutputDef(BaseModel):
     kind: Literal["float", "flag"]
 
 
+Cluster = Literal["trend_following", "oscillator", "volatility_band", "volume_flow"]
+
+
 class IndicatorDef(BaseModel):
     id: str
     label: str
     family: Literal["trend", "momentum", "volatility", "volume"]
+    cluster: Cluster
     inputs: tuple[str, ...]
     outputs: tuple[OutputDef, ...]
     params: tuple[ParamSpec, ...]
@@ -56,6 +60,11 @@ def _period(name: str, default: int) -> ParamSpec:
     return ParamSpec(name=name, kind="int", default=default, min=2, max=1000)
 
 
+def _count(name: str, default: int) -> ParamSpec:
+    """A smoothing length: a whole number from 1 (no smoothing) to 1000."""
+    return ParamSpec(name=name, kind="int", default=default, min=1, max=1000)
+
+
 def _out(*names: str, flag: tuple[str, ...] = ()) -> tuple[OutputDef, ...]:
     return tuple(OutputDef(name=n, kind="flag" if n in flag else "float") for n in names)
 
@@ -64,6 +73,7 @@ def _def(
     id_: str,
     label: str,
     family: Literal["trend", "momentum", "volatility", "volume"],
+    cluster: Cluster,
     inputs: tuple[str, ...],
     outputs: tuple[OutputDef, ...],
     params: tuple[ParamSpec, ...],
@@ -76,6 +86,7 @@ def _def(
         id=id_,
         label=label,
         family=family,
+        cluster=cluster,
         inputs=inputs,
         outputs=outputs,
         params=params,
@@ -92,6 +103,7 @@ REGISTRY: dict[str, IndicatorDef] = {
             "sma",
             "Simple moving average",
             "trend",
+            "trend_following",
             ("close",),
             _out("value"),
             (_period("n", 50),),
@@ -101,6 +113,7 @@ REGISTRY: dict[str, IndicatorDef] = {
             "ema",
             "Exponential moving average",
             "trend",
+            "trend_following",
             ("close",),
             _out("value"),
             (_period("n", 20),),
@@ -110,6 +123,7 @@ REGISTRY: dict[str, IndicatorDef] = {
             "bbands",
             "Bollinger bands",
             "volatility",
+            "volatility_band",
             ("close",),
             _out("mid", "upper", "lower"),
             (_period("n", 20), ParamSpec(name="k", kind="float", default=2.0, min=0.1, max=10.0)),
@@ -119,6 +133,7 @@ REGISTRY: dict[str, IndicatorDef] = {
             "rsi",
             "Relative strength index",
             "momentum",
+            "oscillator",
             ("close",),
             _out("value"),
             (_period("n", 14),),
@@ -128,6 +143,7 @@ REGISTRY: dict[str, IndicatorDef] = {
             "macd",
             "MACD",
             "momentum",
+            "trend_following",
             ("close",),
             _out("macd", "signal", "hist"),
             (_period("fast", 12), _period("slow", 26), _period("signal", 9)),
@@ -137,6 +153,7 @@ REGISTRY: dict[str, IndicatorDef] = {
             "atr",
             "Average true range",
             "volatility",
+            "volatility_band",
             ("high", "low", "close"),
             _out("value"),
             (_period("n", 14),),
@@ -146,6 +163,7 @@ REGISTRY: dict[str, IndicatorDef] = {
             "obv",
             "On-balance volume",
             "volume",
+            "volume_flow",
             ("close", "volume"),
             _out("value", "restart", flag=("restart",)),
             (),
@@ -156,6 +174,7 @@ REGISTRY: dict[str, IndicatorDef] = {
             "vwap",
             "Volume-weighted average price",
             "volume",
+            "volume_flow",
             ("high", "low", "close", "volume"),
             _out("value"),
             (),
@@ -167,14 +186,170 @@ REGISTRY: dict[str, IndicatorDef] = {
             "relvol",
             "Relative volume",
             "volume",
+            "volume_flow",
             ("volume",),
             _out("value"),
             (_period("n", 20),),
             recursive=False,
             needs_volume=True,
         ),
+        _def(
+            "stoch",
+            "Stochastic oscillator",
+            "momentum",
+            "oscillator",
+            ("high", "low", "close"),
+            _out("k", "d"),
+            (_period("n", 14), _count("k", 3), _count("d", 3)),
+            recursive=False,
+        ),
+        _def(
+            "willr",
+            "Williams %R",
+            "momentum",
+            "oscillator",
+            ("high", "low", "close"),
+            _out("value"),
+            (_period("n", 14),),
+            recursive=False,
+        ),
+        _def(
+            "roc",
+            "Rate of change",
+            "momentum",
+            "oscillator",
+            ("close",),
+            _out("value"),
+            (_period("n", 12),),
+            recursive=False,
+        ),
+        _def(
+            "cci",
+            "Commodity channel index",
+            "momentum",
+            "oscillator",
+            ("high", "low", "close"),
+            _out("value"),
+            (_period("n", 20),),
+            recursive=False,
+        ),
+        _def(
+            "cmf",
+            "Chaikin money flow",
+            "volume",
+            "volume_flow",
+            ("high", "low", "close", "volume"),
+            _out("value"),
+            (_period("n", 20),),
+            recursive=False,
+            needs_volume=True,
+        ),
+        _def(
+            "mfi",
+            "Money flow index",
+            "volume",
+            "volume_flow",
+            ("high", "low", "close", "volume"),
+            _out("value"),
+            (_period("n", 14),),
+            recursive=False,
+            needs_volume=True,
+        ),
+        _def(
+            "hv",
+            "Historical volatility",
+            "volatility",
+            "volatility_band",
+            ("close",),
+            _out("value"),
+            (_period("n", 20),),
+            recursive=False,
+        ),
+        _def(
+            "adx",
+            "Average directional index",
+            "trend",
+            "trend_following",
+            ("high", "low", "close"),
+            _out("adx", "plus_di", "minus_di"),
+            (_period("n", 14),),
+            recursive=True,
+        ),
+        _def(
+            "supertrend",
+            "Supertrend",
+            "trend",
+            "trend_following",
+            ("high", "low", "close"),
+            # direction is +1 / -1, so it is a float column: flag columns are cast to uint8
+            # when read, which would lose the sign.
+            _out("value", "direction"),
+            (
+                _period("n", 10),
+                ParamSpec(name="mult", kind="float", default=3.0, min=0.1, max=10.0),
+            ),
+            recursive=True,
+        ),
+        _def(
+            "keltner",
+            "Keltner channel",
+            "volatility",
+            "volatility_band",
+            ("high", "low", "close"),
+            _out("mid", "upper", "lower"),
+            (
+                _period("ema", 20),
+                _period("atr", 10),
+                ParamSpec(name="mult", kind="float", default=2.0, min=0.1, max=10.0),
+            ),
+            recursive=True,
+        ),
+        _def(
+            "ad",
+            "Accumulation/distribution",
+            "volume",
+            "volume_flow",
+            ("high", "low", "close", "volume"),
+            _out("value", "restart", flag=("restart",)),
+            (),
+            recursive=True,
+            needs_volume=True,
+        ),
+        _def(
+            "stochrsi",
+            "Stochastic RSI",
+            "momentum",
+            "oscillator",
+            ("close",),
+            _out("k", "d"),
+            (_period("rsi", 14), _period("stoch", 14), _count("k", 3), _count("d", 3)),
+            recursive=True,
+        ),
+        _def(
+            "ichimoku",
+            "Ichimoku cloud",
+            "trend",
+            "trend_following",
+            ("high", "low", "close"),
+            # All five are unshifted: the chart applies the displacement by bar index.
+            _out("tenkan", "kijun", "senkou_a", "senkou_b", "chikou"),
+            (_period("tenkan", 9), _period("kijun", 26), _period("senkou_b", 52)),
+            recursive=False,
+        ),
     )
 }
+
+
+def volume_window(rs: ResolvedSpec) -> int:
+    """Bars (ending at, and including, the current one) whose volume feeds one output value.
+
+    A missing-volume bar anywhere in that span makes the value null for that reason.
+    """
+    if rs.id == "cmf":
+        return int(rs.params["n"])
+    if rs.id == "mfi":
+        return int(rs.params["n"]) + 1  # n flows need n + 1 bars
+    return 1
 
 
 def _bad(message: str, hint: str) -> BadParams:

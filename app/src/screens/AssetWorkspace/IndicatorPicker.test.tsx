@@ -24,6 +24,7 @@ function def(
   return {
     id,
     family,
+    cluster: "trend_following",
     label: id.toUpperCase(),
     inputs: ["close"],
     intraday_only: false,
@@ -49,6 +50,27 @@ const DEFS: IndicatorDef[] = [
     { name: "k", kind: "float", default: 2, min: 0.5, max: 5 },
   ]),
   def("vwap", "volume", [], { intraday_only: true, needs_volume: true }),
+  def(
+    "stoch",
+    "momentum",
+    [{ name: "n", kind: "int", default: 14, min: 2, max: 1000 }],
+    { cluster: "oscillator" },
+  ),
+  def(
+    "keltner",
+    "volatility",
+    [{ name: "n", kind: "int", default: 20, min: 2, max: 500 }],
+    { cluster: "volatility_band" },
+  ),
+  def(
+    "cmf",
+    "volume",
+    [{ name: "n", kind: "int", default: 20, min: 2, max: 500 }],
+    {
+      cluster: "volume_flow",
+      needs_volume: true,
+    },
+  ),
 ];
 
 beforeAll(() => {
@@ -115,6 +137,32 @@ describe("IndicatorPicker", () => {
     expect(onChange).toHaveBeenLastCalledWith([
       { id: "sma", params: { n: 20 } },
     ]);
+  });
+
+  it("picker_lists_new_indicators_by_family", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(trigger());
+    const item = (name: RegExp) => screen.getByRole("menuitem", { name });
+    // Each sits under its family, and the help text names its cluster.
+    const group = (title: string): HTMLElement => {
+      const el = screen.getByText(title).closest<HTMLElement>("[role=group]");
+      if (el === null) throw new Error(`no group for ${title}`);
+      return el;
+    };
+    expect(
+      within(group("Momentum")).getByRole("menuitem", { name: /^STOCH/ }),
+    ).toBeTruthy();
+    expect(
+      within(group("Volatility")).getByRole("menuitem", { name: /^KELTNER/ }),
+    ).toBeTruthy();
+    expect(
+      within(group("Volume")).getByRole("menuitem", { name: /^CMF/ }),
+    ).toBeTruthy();
+    expect(item(/^STOCH/).textContent).toContain("Oscillator");
+    expect(item(/^KELTNER/).textContent).toContain("Volatility band");
+    expect(item(/^CMF/).textContent).toContain("Volume flow");
+    expect(item(/^SMA/).textContent).toContain("Trend following");
   });
 
   it("edits parameters in a dialog and writes the resolved params", async () => {

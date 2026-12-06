@@ -6,7 +6,8 @@ from numpy.typing import NDArray
 
 from quantora_engine.analysis.kernels import KERNELS, KernelInput, run_kernel
 from quantora_engine.analysis.kernels.state import anchor_keys, decode_state, encode_state
-from quantora_engine.analysis.registry import ResolvedSpec, Spec, validate_specs
+from quantora_engine.analysis.registry import REGISTRY, ResolvedSpec, Spec, validate_specs
+from tests.analysis.test_golden import _read
 
 NAN = float("nan")
 
@@ -31,6 +32,7 @@ def kin(
         volume=vol,
         volume_missing=np.array(missing if missing is not None else [False] * n, dtype=np.bool_),
         anchor=np.zeros(n, dtype=np.int64),
+        periods_per_year=252.0,
     )
 
 
@@ -43,6 +45,7 @@ def sl(x: KernelInput, a: int, b: int) -> KernelInput:
         x.volume[a:b],
         x.volume_missing[a:b],
         x.anchor[a:b],
+        x.periods_per_year,
     )
 
 
@@ -171,3 +174,493 @@ def test_anchor_keys_equity_across_dst_change() -> None:
 def test_anchor_keys_unknown_asset_class() -> None:
     with pytest.raises(ValueError):
         anchor_keys(np.array([0], dtype=np.int64), "fx")
+
+
+# ---- group A: stoch, willr, roc, cci -------------------------------------------------------
+
+
+def khlc(high: list[float], low: list[float], close: list[float]) -> KernelInput:
+    x = kin(close)
+    return KernelInput(
+        x.ts,
+        np.array(high, dtype=np.float64),
+        np.array(low, dtype=np.float64),
+        x.close,
+        x.volume,
+        x.volume_missing,
+        x.anchor,
+        x.periods_per_year,
+    )
+
+
+def _golden_input() -> KernelInput:
+    d = _read("golden_input.csv")
+    return KernelInput(
+        ts=d["ts"].astype(np.int64),
+        high=d["high"],
+        low=d["low"],
+        close=d["close"],
+        volume=d["volume"],
+        volume_missing=d["volume_missing"].astype(np.bool_),
+        anchor=d["anchor"].astype(np.int64),
+        periods_per_year=252.0,
+    )
+
+
+def _assert_golden(indicator: str) -> None:
+    want_all = _read("golden_expected.csv")
+    rs = validate_specs([Spec(id=indicator)], tf="30m")[0]
+    out, _ = run_kernel(rs, _golden_input(), None)
+    assert out
+    for name, got in out.items():
+        want = want_all[f"{indicator}.{name}"]
+        assert np.isfinite(want).sum() > 300, f"{indicator}.{name} golden is mostly empty"
+        assert np.array_equal(np.isnan(got), np.isnan(want)), f"{indicator}.{name} null pattern"
+        np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-12, equal_nan=True)
+
+
+def test_stoch_matches_golden() -> None:
+    _assert_golden("stoch")
+
+
+def test_willr_matches_golden() -> None:
+    _assert_golden("willr")
+
+
+def test_cci_matches_golden() -> None:
+    _assert_golden("cci")
+
+
+def test_stoch_hand_values_and_warmup() -> None:
+    # n=2, k=2, d=2: raw valid from bar 1, %K from bar 2, %D from bar 3 (n+k+d-3 = 3 -> index 3)
+    h = [10.0, 12.0, 14.0, 13.0, 15.0]
+    low = [8.0, 9.0, 10.0, 10.0, 11.0]
+    c = [9.0, 11.0, 13.0, 11.0, 14.0]
+    out, _ = run_kernel(spec("stoch", n=2, k=2, d=2), khlc(h, low, c), None)
+    raw1 = 100 * (11 - 8) / (12 - 8)  # 75
+    raw2 = 100 * (13 - 9) / (14 - 9)  # 80
+    raw3 = 100 * (11 - 10) / (14 - 10)  # 25
+    raw4 = 100 * (14 - 10) / (15 - 10)  # 80
+    k2, k3, k4 = (raw1 + raw2) / 2, (raw2 + raw3) / 2, (raw3 + raw4) / 2
+    assert np.array_equal(out["k"], [NAN, NAN, k2, k3, k4], equal_nan=True)
+    assert np.array_equal(out["d"], [NAN, NAN, NAN, (k2 + k3) / 2, (k3 + k4) / 2], equal_nan=True)
+
+
+def test_stoch_flat_window_is_nan() -> None:
+    # bars 1-3 are flat (HH == LL): raw undefined there, and it poisons the smoothing windows
+    h = [10.0, 10.0, 10.0, 10.0, 12.0, 13.0, 14.0]
+    low = [8.0, 10.0, 10.0, 10.0, 9.0, 10.0, 11.0]
+    c = [9.0, 10.0, 10.0, 10.0, 11.0, 12.0, 13.0]
+    out, _ = run_kernel(spec("stoch", n=2, k=1, d=1), khlc(h, low, c), None)
+    assert np.isnan(out["k"][2:4]).all()  # windows [1,2] and [2,3] have HH == LL == 10
+    assert not np.isnan(out["k"][1])  # [0,1]: HH 10, LL 8
+    assert np.isfinite(out["k"][4:]).all()
+    assert np.array_equal(out["k"], out["d"], equal_nan=True)  # k = d = 1 is a pass-through
+    assert not np.isinf(out["k"]).any()
+
+
+def test_willr_hand_values() -> None:
+    out, _ = run_kernel(spec("willr", n=2), khlc([10, 12, 14], [8, 9, 10], [9, 11, 13]), None)
+    want = [NAN, -100 * (12 - 11) / (12 - 8), -100 * (14 - 13) / (14 - 9)]
+    assert np.array_equal(out["value"], want, equal_nan=True)
+
+
+def test_willr_flat_window_is_nan() -> None:
+    out, _ = run_kernel(spec("willr", n=2), khlc([5, 5, 6], [5, 5, 4], [5, 5, 5]), None)
+    assert np.isnan(out["value"][:2]).all()  # warm-up, then HH == LL == 5
+    assert out["value"][2] == -50.0
+
+
+def test_roc_matches_hand_case() -> None:
+    out, _ = run_kernel(spec("roc", n=2), kin([10, 11, 12]), None)
+    assert np.isnan(out["value"][:2]).all()
+    assert out["value"][2] == pytest.approx(20.0, rel=1e-12)  # 100 * (12 / 10 - 1) in floats
+
+
+def test_roc_zero_base_is_nan() -> None:
+    out, _ = run_kernel(spec("roc", n=2), kin([0, 1, 2]), None)
+    assert np.isnan(out["value"]).all()
+
+
+def test_cci_hand_value() -> None:
+    # n=4, high=low=close so TP = close: window 1,2,3,6 -> mean 3, MAD (2+1+0+3)/4 = 1.5
+    out, _ = run_kernel(spec("cci", n=4), kin([1, 2, 3, 6]), None)
+    assert np.isnan(out["value"][:3]).all()
+    assert out["value"][3] == (6 - 3) / (0.015 * 1.5)
+
+
+def test_cci_zero_deviation_is_nan() -> None:
+    out, _ = run_kernel(spec("cci", n=3), kin([0.1, 0.1, 0.1, 0.1, 0.3]), None)
+    assert np.isnan(out["value"][:4]).all()
+    assert np.isfinite(out["value"][4])
+
+
+GROUP_A = ["stoch", "willr", "roc", "cci"]
+
+
+@settings(max_examples=150, deadline=None)
+@given(
+    data=st.data(),
+    m=st.integers(1, 100),
+    n=st.integers(2, 12),
+    k=st.integers(1, 6),
+    d=st.integers(1, 6),
+    ind=st.sampled_from(GROUP_A),
+    flat=st.booleans(),
+)
+def test_rolling_group_a_chunked_equals_one_shot(
+    data: st.DataObject, m: int, n: int, k: int, d: int, ind: str, flat: bool
+) -> None:
+    close = data.draw(st.lists(st.floats(0.01, 1e4, allow_nan=False), min_size=m, max_size=m))
+    up = data.draw(st.lists(st.floats(0.0, 50.0), min_size=m, max_size=m))
+    dn = data.draw(st.lists(st.floats(0.0, 50.0), min_size=m, max_size=m))
+    if flat:  # long flat stretches exercise the undefined (NaN) path across chunk edges
+        up = [0.0] * m
+        dn = [0.0] * m
+        close = [close[0]] * (m // 2) + close[m // 2 :]
+    hi = [c + u for c, u in zip(close, up, strict=True)]
+    lo = [c - v * 0.0001 for c, v in zip(close, dn, strict=True)]
+    params: dict[str, float] = {"stoch": {"n": n, "k": k, "d": d}}.get(ind, {"n": n})  # type: ignore[assignment]
+    rs = spec(ind, **params)
+    x = khlc(hi, lo, close)
+    cuts = data.draw(st.lists(st.integers(0, m), max_size=6))
+    whole, _ = run_kernel(rs, x, None)
+    chunk = _chunked(rs, x, cuts)
+    assert whole.keys() == chunk.keys()
+    for name in whole:
+        assert whole[name].shape == (m,)
+        assert np.array_equal(whole[name], chunk[name], equal_nan=True)
+        assert whole[name].tobytes() == chunk[name].tobytes()
+
+
+def test_group_a_state_is_bounded_by_lookback() -> None:
+    x = khlc(*([list(np.linspace(1, 50, 80))] * 3))
+    _, st_ = run_kernel(spec("stoch", n=5, k=3, d=4), x, None)
+    assert len(st_["tail_close"]) == 4  # n-1
+    assert len(st_["tail_raw"]) == 2  # k-1
+    assert len(st_["tail_k"]) == 3  # d-1
+    _, st2 = run_kernel(spec("roc", n=7), x, None)
+    assert len(st2["tail_close"]) == 7
+
+
+def test_group_a_registry() -> None:
+    for id_, outs, inputs in (
+        ("stoch", ("k", "d"), ("high", "low", "close")),
+        ("willr", ("value",), ("high", "low", "close")),
+        ("roc", ("value",), ("close",)),
+        ("cci", ("value",), ("high", "low", "close")),
+    ):
+        d = REGISTRY[id_]
+        assert (d.family, d.cluster, d.recursive) == ("momentum", "oscillator", False)
+        assert d.inputs == inputs
+        assert tuple(o.name for o in d.outputs) == outs
+        assert not d.needs_volume and not d.intraday_only
+    assert spec("stoch").key == "stoch(d=3,k=3,n=14)"
+    assert spec("stoch").prefix == "stoch_14_3_3"
+    assert spec("willr").prefix == "willr_14"
+    assert spec("roc").prefix == "roc_12"
+    assert spec("cci").prefix == "cci_20"
+    assert spec("stoch", k=1, d=1000).params["d"] == 1000
+    for bad in ({"n": 1}, {"n": 1001}, {"k": 0}, {"d": 1001}, {"k": 2.5}):
+        with pytest.raises(Exception):  # noqa: B017,PT011 - BadParams
+            spec("stoch", **bad)
+    for id_ in ("willr", "roc", "cci"):
+        for n in (1, 1001):
+            with pytest.raises(Exception):  # noqa: B017,PT011
+                spec(id_, n=n)
+
+
+def khlcv(
+    high: list[float],
+    low: list[float],
+    close: list[float],
+    volume: list[float],
+    missing: list[bool] | None = None,
+) -> KernelInput:
+    x = khlc(high, low, close)
+    return KernelInput(
+        x.ts,
+        x.high,
+        x.low,
+        x.close,
+        np.array(volume, dtype=np.float64),
+        np.array(missing if missing is not None else [False] * len(close), dtype=np.bool_),
+        x.anchor,
+        x.periods_per_year,
+    )
+
+
+def test_cmf_matches_golden() -> None:
+    _assert_golden("cmf")
+
+
+def test_mfi_matches_golden() -> None:
+    _assert_golden("mfi")
+
+
+def test_hv_matches_golden() -> None:
+    _assert_golden("hv")
+
+
+def test_cmf_hand_values_and_flat_bar_clv_is_zero() -> None:
+    # CLV: 0, +1, -1 (as H-L = 2 each); a flat bar (H = L) counts as CLV 0.
+    x = khlcv([10, 10, 10, 5], [8, 8, 8, 5], [9, 10, 8, 5], [100, 200, 100, 100])
+    out, _ = run_kernel(spec("cmf", n=2), x, None)
+    np.testing.assert_allclose(
+        out["value"], [NAN, 200 / 300, 100 / 300, -100 / 200], rtol=1e-14, equal_nan=True
+    )
+
+
+def test_cmf_zero_volume_sum_is_nan() -> None:
+    x = khlcv([10, 10, 10], [8, 8, 8], [9, 10, 8], [0, 0, 5])  # genuine zero volume, not missing
+    out, _ = run_kernel(spec("cmf", n=2), x, None)
+    assert np.isnan(out["value"][1])
+    assert out["value"][2] == pytest.approx(-1.0)
+
+
+def test_cmf_null_while_window_has_missing_volume() -> None:
+    m = 10
+    c = [10.0 + i for i in range(m)]
+    miss = [i == 4 for i in range(m)]
+    x = khlcv(
+        [v + 1 for v in c], [v - 1 for v in c], c, [0.0 if i == 4 else 50.0 for i in range(m)], miss
+    )
+    out, _ = run_kernel(spec("cmf", n=3), x, None)
+    v = out["value"]
+    assert np.isnan(v[:2]).all()
+    assert np.isfinite(v[2]) and np.isfinite(v[3])
+    assert np.isnan(v[4:7]).all()  # the windows holding bar 4
+    assert np.isfinite(v[7:]).all()
+
+
+def test_mfi_hand_values() -> None:
+    # n=2 uses 3 bars: typical price (h = l = c) 10, 11, 10, 12 with volumes 1..4.
+    c = [10.0, 11.0, 10.0, 12.0]
+    x = khlcv(c, c, c, [1.0, 2.0, 3.0, 4.0])
+    out, _ = run_kernel(spec("mfi", n=2), x, None)
+    want = [NAN, NAN, 100 - 100 / (1 + 22 / 30), 100 - 100 / (1 + 48 / 30)]
+    np.testing.assert_allclose(out["value"], want, rtol=1e-13, equal_nan=True)
+
+
+def test_mfi_all_gains_is_100() -> None:
+    c = [10.0 + i for i in range(8)]
+    out, _ = run_kernel(spec("mfi", n=3), khlcv(c, c, c, [5.0] * 8), None)
+    assert np.isnan(out["value"][:3]).all()
+    assert (out["value"][3:] == 100.0).all()
+
+
+def test_mfi_flat_window_and_all_losses() -> None:
+    flat = [10.0] * 6
+    out, _ = run_kernel(spec("mfi", n=3), khlcv(flat, flat, flat, [5.0] * 6), None)
+    assert np.isnan(out["value"]).all()  # no flow either way: undefined
+    c = [20.0 - i for i in range(6)]
+    out, _ = run_kernel(spec("mfi", n=3), khlcv(c, c, c, [5.0] * 6), None)
+    assert (out["value"][3:] == 0.0).all()
+
+
+def test_mfi_null_while_window_has_missing_volume() -> None:
+    m = 14
+    c = [10.0 + (i % 4) for i in range(m)]
+    miss = [i == 6 for i in range(m)]
+    x = khlcv(c, c, c, [0.0 if i == 6 else 5.0 for i in range(m)], miss)
+    out, _ = run_kernel(spec("mfi", n=3), x, None)
+    v = out["value"]
+    assert np.isfinite(v[5])
+    assert np.isnan(v[6:10]).all()  # windows of n+1 = 4 bars holding bar 6
+    assert np.isfinite(v[10:]).all()
+
+
+def test_hv_hand_value_annualised_by_periods_per_year() -> None:
+    c = [100.0, 110.0, 99.0, 104.0]
+    r = np.diff(np.log(c))
+    out, _ = run_kernel(spec("hv", n=3), kin(c), None)
+    assert np.isnan(out["value"][:3]).all()
+    assert out["value"][3] == pytest.approx(np.std(r, ddof=1) * np.sqrt(252.0) * 100.0, rel=1e-13)
+    x2 = KernelInput(**{**kin(c).__dict__, "periods_per_year": 365.0 * 1440})
+    out2, _ = run_kernel(spec("hv", n=3), x2, None)
+    assert out2["value"][3] / out["value"][3] == pytest.approx(np.sqrt(1440 * 365 / 252.0))
+
+
+def test_hv_constant_series_is_zero_not_nan() -> None:
+    out, _ = run_kernel(spec("hv", n=4), kin([50.0] * 9), None)
+    assert np.isnan(out["value"][:4]).all()
+    assert (out["value"][4:] == 0.0).all()
+
+
+def test_window_straddling_chunk_boundary_matches_one_shot() -> None:
+    rng = np.random.default_rng(7)
+    m = 90
+    close = list(100.0 * np.exp(np.cumsum(rng.normal(0, 0.01, m))))
+    hi = [v * 1.01 for v in close]
+    lo = [v * 0.99 for v in close]
+    vol = list(rng.uniform(1, 100, m))
+    miss = [i in (33, 61) for i in range(m)]
+    x = khlcv(hi, lo, close, vol, miss)
+    for ind, n in (("cmf", 10), ("mfi", 10), ("hv", 10)):
+        rs = spec(ind, n=n)
+        whole, _ = run_kernel(rs, x, None)
+        for cuts in ([33], [30, 31, 32], [5, 60, 61, 62], list(range(1, m))):
+            chunk = _chunked(rs, x, cuts)
+            assert whole["value"].tobytes() == chunk["value"].tobytes(), (ind, cuts)
+
+
+GROUP_B = ["cmf", "mfi", "hv"]
+
+
+@settings(max_examples=150, deadline=None)
+@given(
+    data=st.data(),
+    m=st.integers(1, 100),
+    n=st.integers(2, 12),
+    ind=st.sampled_from(GROUP_B),
+    flat=st.booleans(),
+)
+def test_rolling_group_b_chunked_equals_one_shot(
+    data: st.DataObject, m: int, n: int, ind: str, flat: bool
+) -> None:
+    close = data.draw(st.lists(st.floats(0.01, 1e4, allow_nan=False), min_size=m, max_size=m))
+    up = data.draw(st.lists(st.floats(0.0, 50.0), min_size=m, max_size=m))
+    dn = data.draw(st.lists(st.floats(0.0, 50.0), min_size=m, max_size=m))
+    vol = data.draw(st.lists(st.floats(0.0, 1e6), min_size=m, max_size=m))
+    miss = data.draw(st.lists(st.booleans(), min_size=m, max_size=m))
+    if flat:
+        up, dn = [0.0] * m, [0.0] * m
+        close = [close[0]] * (m // 2) + close[m // 2 :]
+    hi = [c + u for c, u in zip(close, up, strict=True)]
+    lo = [c - v * 0.0001 for c, v in zip(close, dn, strict=True)]
+    vol = [0.0 if mi else v for v, mi in zip(vol, miss, strict=True)]
+    rs = spec(ind, n=n)
+    x = khlcv(hi, lo, close, vol, miss)
+    cuts = data.draw(st.lists(st.integers(0, m), max_size=6))
+    whole, _ = run_kernel(rs, x, None)
+    chunk = _chunked(rs, x, cuts)
+    assert whole.keys() == chunk.keys()
+    for name in whole:
+        assert whole[name].shape == (m,)
+        assert whole[name].tobytes() == chunk[name].tobytes()
+
+
+def test_group_b_registry() -> None:
+    for id_, family, cluster, vol in (
+        ("cmf", "volume", "volume_flow", True),
+        ("mfi", "volume", "volume_flow", True),
+        ("hv", "volatility", "volatility_band", False),
+    ):
+        d = REGISTRY[id_]
+        assert (d.family, d.cluster, d.needs_volume) == (family, cluster, vol)
+        assert not d.recursive and not d.intraday_only
+        assert tuple(o.name for o in d.outputs) == ("value",)
+    assert REGISTRY["cmf"].inputs == ("high", "low", "close", "volume")
+    assert REGISTRY["mfi"].inputs == ("high", "low", "close", "volume")
+    assert REGISTRY["hv"].inputs == ("close",)
+    assert spec("cmf").prefix == "cmf_20" and spec("mfi").prefix == "mfi_14"
+    assert spec("hv").prefix == "hv_20"
+    for id_ in GROUP_B:
+        for n in (1, 1001):
+            with pytest.raises(Exception):  # noqa: B017,PT011
+                spec(id_, n=n)
+
+
+# ---- Phase 2B group E: ichimoku ----
+
+
+def _hlc(m: int, seed: int = 11) -> KernelInput:
+    rng = np.random.default_rng(seed)
+    c = 100.0 + np.cumsum(rng.normal(0.0, 1.0, m))
+    h = c + rng.uniform(0.0, 2.0, m)
+    lo = c - rng.uniform(0.0, 2.0, m)
+    return khlc(h.tolist(), lo.tolist(), c.tolist())
+
+
+def test_ichimoku_matches_golden() -> None:
+    _assert_golden("ichimoku")
+
+
+def test_ichimoku_short_series_first_valid_bars() -> None:
+    x = _hlc(60)
+    out, _ = run_kernel(spec("ichimoku"), x, None)
+    first = {k: int(np.argmax(~np.isnan(v))) for k, v in out.items()}
+    assert first == {"tenkan": 8, "kijun": 25, "senkou_a": 25, "senkou_b": 51, "chikou": 0}
+    for k, v in out.items():
+        assert np.isnan(v[: first[k]]).all() and not np.isnan(v[first[k] :]).any(), k
+    # fewer bars than any window: no error, only chikou is valid
+    short, _ = run_kernel(spec("ichimoku"), _hlc(5), None)
+    assert not np.isnan(short["chikou"]).any()
+    assert all(np.isnan(short[k]).all() for k in ("tenkan", "kijun", "senkou_a", "senkou_b"))
+    empty, st_ = run_kernel(spec("ichimoku"), _hlc(0), None)
+    assert all(len(v) == 0 for v in empty.values())
+    assert st_ is not None
+
+
+def test_ichimoku_senkou_values_are_unshifted() -> None:
+    x = _hlc(70)
+    out, _ = run_kernel(spec("ichimoku", tenkan=3, kijun=5, senkou_b=8), x, None)
+    i = 30
+    hh = lambda n: x.high[i - n + 1 : i + 1].max()  # noqa: E731
+    ll = lambda n: x.low[i - n + 1 : i + 1].min()  # noqa: E731
+    tenkan, kijun = (hh(3) + ll(3)) / 2, (hh(5) + ll(5)) / 2
+    assert out["tenkan"][i] == tenkan and out["kijun"][i] == kijun
+    assert out["senkou_a"][i] == (tenkan + kijun) / 2  # same bar, not 26 bars ahead
+    assert out["senkou_b"][i] == (hh(8) + ll(8)) / 2
+    assert np.array_equal(out["chikou"], x.close)  # same bar, not 26 bars back
+
+
+def test_ichimoku_prefix_registry_and_bounds() -> None:
+    from quantora_engine.analysis.registry import column_names
+
+    rs = spec("ichimoku")
+    assert rs.prefix == "ichimoku_9_26_52"
+    assert column_names(rs) == [
+        f"ichimoku_9_26_52.{n}" for n in ("tenkan", "kijun", "senkou_a", "senkou_b", "chikou")
+    ]
+    d = REGISTRY["ichimoku"]
+    assert (d.family, d.cluster, d.recursive, d.needs_volume) == (
+        "trend",
+        "trend_following",
+        False,
+        False,
+    )
+    assert d.inputs == ("high", "low", "close")
+    assert [p.name for p in d.params] == ["tenkan", "kijun", "senkou_b"]  # no displacement param
+    for bad in ({"tenkan": 1}, {"kijun": 1001}, {"senkou_b": 1.5}):
+        with pytest.raises(Exception):  # noqa: B017,PT011
+            spec("ichimoku", **bad)
+
+
+def test_composed_group_chunked_equals_one_shot_ichimoku_windows() -> None:
+    x = _hlc(130)
+    rs = spec("ichimoku", tenkan=4, kijun=9, senkou_b=17)
+    whole, _ = run_kernel(rs, x, None)
+    for cuts in ([3], [8, 9, 10], [16, 17, 18, 60], list(range(1, 130))):
+        part = _chunked(rs, x, cuts)
+        for k in whole:
+            assert whole[k].tobytes() == part[k].tobytes(), (k, cuts)
+
+
+@settings(max_examples=150, deadline=None)
+@given(
+    data=st.data(),
+    m=st.integers(0, 100),
+    t=st.integers(2, 5),
+    kj=st.integers(2, 9),
+    sb=st.integers(2, 14),
+)
+def test_composed_group_chunked_equals_one_shot(
+    data: st.DataObject, m: int, t: int, kj: int, sb: int
+) -> None:
+    steps = data.draw(st.lists(st.floats(-5.0, 5.0), min_size=m, max_size=m))
+    spread = data.draw(st.lists(st.floats(0.0, 5.0), min_size=m, max_size=m))
+    c = (np.cumsum(steps) + 1000.0).tolist()
+    x = khlc(
+        [v + s for v, s in zip(c, spread, strict=True)],
+        [v - s for v, s in zip(c, spread, strict=True)],
+        c,
+    )
+    rs = spec("ichimoku", tenkan=t, kijun=kj, senkou_b=sb)
+    cuts = data.draw(st.lists(st.integers(0, m), max_size=6))
+    whole, _ = run_kernel(rs, x, None)
+    chunk = _chunked(rs, x, cuts)
+    assert whole.keys() == chunk.keys()
+    for name in whole:
+        assert whole[name].shape == (m,)
+        assert whole[name].tobytes() == chunk[name].tobytes()

@@ -1,5 +1,6 @@
 import pytest
 
+from quantora_engine.analysis.annualise import periods_per_year
 from quantora_engine.analysis.errors import BadParams
 from quantora_engine.analysis.registry import REGISTRY, Spec, column_names, validate_specs
 
@@ -17,7 +18,30 @@ def test_defaults_fill_and_canonical_key() -> None:
 
 
 def test_registry_content() -> None:
-    assert set(REGISTRY) == {"sma", "ema", "bbands", "rsi", "macd", "atr", "obv", "vwap", "relvol"}
+    assert set(REGISTRY) == {
+        "sma",
+        "ema",
+        "bbands",
+        "rsi",
+        "macd",
+        "atr",
+        "obv",
+        "vwap",
+        "relvol",
+        "stoch",
+        "willr",
+        "roc",
+        "cci",
+        "cmf",
+        "mfi",
+        "hv",
+        "adx",
+        "supertrend",
+        "keltner",
+        "ad",
+        "stochrsi",
+        "ichimoku",
+    }
     assert one("macd").key == "macd(fast=12,signal=9,slow=26)"
     assert column_names(one("macd")) == [
         "macd_12_26_9.macd",
@@ -109,3 +133,72 @@ def test_vwap_refused_above_4h() -> None:
         assert "intraday" in (e.value.hint or "")
     for tf in ("1m", "1h", "4h"):
         assert one("vwap", tf=tf).id == "vwap"
+
+
+def test_every_indicator_has_a_cluster() -> None:
+    expected = {
+        "sma": "trend_following",
+        "ema": "trend_following",
+        "macd": "trend_following",
+        "rsi": "oscillator",
+        "bbands": "volatility_band",
+        "atr": "volatility_band",
+        "obv": "volume_flow",
+        "vwap": "volume_flow",
+        "relvol": "volume_flow",
+        "stoch": "oscillator",
+        "willr": "oscillator",
+        "roc": "oscillator",
+        "cci": "oscillator",
+        "cmf": "volume_flow",
+        "mfi": "volume_flow",
+        "hv": "volatility_band",
+        "adx": "trend_following",
+        "supertrend": "trend_following",
+        "keltner": "volatility_band",
+        "ad": "volume_flow",
+        "stochrsi": "oscillator",
+        "ichimoku": "trend_following",
+    }
+    assert {i: d.cluster for i, d in REGISTRY.items()} == expected
+
+
+def test_periods_per_year_table() -> None:
+    assert periods_per_year("1m", "crypto") == 525_600
+    assert periods_per_year("1D", "crypto") == 365
+    assert periods_per_year("4h", "crypto") == 365 * 6
+    assert periods_per_year("30m", "equity") == 252 * 13 == 3276
+    assert periods_per_year("5m", "etf") == 252 * 78
+    assert periods_per_year("1h", "equity") == 252 * 7
+    assert periods_per_year("1D", "equity") == 252
+    assert periods_per_year("1W", "equity") == 52
+    assert periods_per_year("1M", "crypto") == 12
+    with pytest.raises(ValueError):
+        periods_per_year("2h", "crypto")
+    with pytest.raises(ValueError):
+        periods_per_year("1D", "fx")
+
+
+def test_recursive_group_c_prefixes_and_outputs() -> None:
+    assert one("supertrend").prefix == "supertrend_10_3p0"
+    assert one("keltner").prefix == "keltner_20_10_2p0"
+    assert one("adx").prefix == "adx_14"
+    assert one("ad").prefix == "ad"
+    assert column_names(one("supertrend")) == [
+        "supertrend_10_3p0.value",
+        "supertrend_10_3p0.direction",
+    ]
+    assert column_names(one("keltner")) == [
+        "keltner_20_10_2p0.mid",
+        "keltner_20_10_2p0.upper",
+        "keltner_20_10_2p0.lower",
+    ]
+    assert column_names(one("adx")) == ["adx_14.adx", "adx_14.plus_di", "adx_14.minus_di"]
+    kinds = {o.name: o.kind for o in REGISTRY["supertrend"].outputs}
+    assert kinds == {"value": "float", "direction": "float"}  # -1 must survive the read path
+    assert {o.name: o.kind for o in REGISTRY["ad"].outputs}["restart"] == "flag"
+    assert REGISTRY["ad"].needs_volume and not REGISTRY["keltner"].needs_volume
+    assert all(REGISTRY[i].recursive for i in ("adx", "supertrend", "keltner", "ad"))
+    assert one("supertrend", {"mult": 2}).key == "supertrend(mult=2.0,n=10)"
+    with pytest.raises(BadParams):
+        one("supertrend", {"mult": 0.05})

@@ -744,6 +744,16 @@
       },
       "IndicatorDef": {
         "properties": {
+          "cluster": {
+            "enum": [
+              "trend_following",
+              "oscillator",
+              "volatility_band",
+              "volume_flow"
+            ],
+            "title": "Cluster",
+            "type": "string"
+          },
           "family": {
             "enum": [
               "trend",
@@ -800,6 +810,7 @@
           "id",
           "label",
           "family",
+          "cluster",
           "inputs",
           "outputs",
           "params",

@@ -27,10 +27,23 @@ KERNELS: dict[str, Kernel] = {
     "macd": recursive.macd,
     "atr": recursive.atr,
     "obv": recursive.obv,
+    "adx": recursive.adx,
+    "supertrend": recursive.supertrend,
+    "keltner": recursive.keltner,
+    "ad": recursive.ad,
+    "stochrsi": recursive.stochrsi,
     "vwap": recursive.vwap,
     "sma": rolling.sma,
     "bbands": rolling.bbands,
     "relvol": rolling.relvol,
+    "stoch": rolling.stoch,
+    "willr": rolling.willr,
+    "roc": rolling.roc,
+    "cci": rolling.cci,
+    "cmf": rolling.cmf,
+    "mfi": rolling.mfi,
+    "hv": rolling.hv,
+    "ichimoku": rolling.ichimoku,
 }
 
 

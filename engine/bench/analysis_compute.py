@@ -12,7 +12,7 @@ whether the cache held everything, because the cap decides recompute time, never
 
 The default is the 8 distinct indicators with the most output columns (23 columns, one request),
 the heaviest set the app can ask for without repeating an indicator. `--indicators all` is a
-stress run of all 22 in three requests (39 columns, more than the Economy cache holds), and
+stress run of all 25 in four requests (more columns than the Economy cache holds), and
 `--indicators a,b,c` runs that subset in requests of at most 8. Eight instances of one
 multi-output indicator with different parameters can be heavier than either (8 Ichimoku is 40
 columns). Each cold or append run is a `compute_analysis` task, as the app would run it.
@@ -369,7 +369,7 @@ def main() -> int:
     parser.add_argument(
         "--indicators",
         default=None,
-        help="`all` (all 22, stress) or comma-separated ids; default: the 8 heaviest",
+        help="`all` (all 25, stress) or comma-separated ids; default: the 8 heaviest",
     )
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()

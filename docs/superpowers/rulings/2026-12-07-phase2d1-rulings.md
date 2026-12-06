@@ -1,0 +1,37 @@
+# Phase 2D.1 engine rulings
+
+Decisions made while building the swing indicator, the levels endpoint and the multi-timeframe summary (plan `docs/superpowers/plans/2026-12-07-phase2d1-structure.md`, tasks E1 to E4). Machine for the benchmarks: Apple M3 Pro, 18 GB RAM, macOS 27.2.1, Python 3.12. Offline, tmp data folder. Chart-side rulings are appended by the chart tasks.
+
+## Rulings made while writing the plan
+
+- **(a) Pivot tie rule.** A high is a pivot when it is strictly greater than the k highs before it and greater than or equal to the k highs after it (lows symmetrically). Equal highs therefore give one pivot, the first.
+- **(b) `swing.lag` is a float column** equal to k on every row from the first valid bar, not a flag-kind column, so the chart needs no parameter lookup (as in 2C ruling C1, flag columns are cast to uint8).
+- **(c) Levels and MTF are inline only and uncached**, as `/analysis/stats` is.
+- **(d) `definitions_version` is `"2d.1"`** in the levels and MTF responses.
+- **(e) ATR and the history horizon.** The levels' ATR is Wilder ATR(14) from the existing kernel, evaluated at the latest pivot's confirmation bar; `held` and `broke` use a fixed 10-bar horizon and a one-ATR exit.
+
+## Rulings made in E1 to E3
+
+- **Swing state.** The kernel keeps the last 2k highs and lows. In the combined (tail plus new) array, p >= 2k equals global index >= 2k, because the tail is full length by then.
+- **Swing inputs and lag** are ("high", "low") and a float `lag` (k from index 2k), as planned.
+- **Versions.** `ENGINE_VERSION` is "4". The engine-version-bump service test now patches to "5" and `test_versions` expects "4". `CACHE_SCHEMA_VERSION` is unchanged.
+- **Clustering ATR.** The ATR is taken at the latest-confirmed pivot of the open cluster before the candidate is added. If that ATR is still warming up, the first valid ATR of the window is used; with no valid ATR in the window, `levels` is `[]`.
+- **Short windows.** A window with fewer than 2k + 1 bars returns `levels` `[]` and `pivots` {0, 0}. `pivots` counts every confirmed pivot in the window, not only clustered ones.
+- **Level history.** It starts after the confirmation bar of the cluster's second pivot (that bar is used only to know whether price was already in contact). "Within the next 10 bars" means bars b + 1 to b + 10 after the test bar b. The first close at or beyond band_high + ATR(c) or band_low − ATR(c) decides: the side price came from (the side of close[b − 1]) is `held`, the opposite is `broke`. Bars with an undefined ATR are skipped. Unsettled tests count only in `tests`.
+- **Ranking and bounds.** Levels are ranked by distance from the band edge (0 inside the band) in ATR at the last valid bar, ties by distance from the level price, capped at 12. `min_touches` is 2 to 50, `tolerance_atr` is above 0 to 10, `k` is 2 to 50.
+- **Wording and leases.** Levels and MTF notes say "not predictions". Both endpoints take the interactive lease, with an estimate from a minimal spec list (floor 32 MB).
+- **MTF uses the kernels directly (deviation from the design).** Design section 5 says MTF reuses the service; the task brief and the code run the kernels as pure functions on the 400-bar window instead, so MTF never reads or writes the analysis cache. The service gained `datasets()` (coverage rows with bars, longest timeframe first, the primary rule when `source` is null) and `read_latest()` (the latest n bars and their flags). The design's wording is superseded for this endpoint; ANALYSIS.md and KNOWN_LIMITATIONS.md state what the code does.
+- **MTF trend.** slope = (SMA50[−1] / SMA50[−11] − 1) × 100; boundaries are strict (exactly ±0.1 % is flat). `range_position` needs 100 bars. `atr_percentile` is 100 × the share of valid window ATRs at or below the last. `flagged_bars` counts bars with any gap or quality flag bit.
+- **MTF top-level evidence.** `timeframe` is the comma list of the timeframes returned, `source` the single source or "primary per timeframe", `volume_scope` "unknown" when mixed, flagged counts summed, `provisional` if any timeframe is. A requested timeframe without a dataset (or an empty one) goes to `omitted` with reason "no data"; no dataset at all, or an unknown source, gives 404 `bars.no_data`.
+- **Agreement sentences.** All equal: "A, B and C trends agree: up". Mixed: groups joined by "; " ("A and B trends are up; C trend is down"). One known: "Only A has enough data to state a trend: up". None: "No timeframe has enough data to state a trend". A timeframe with a null trend adds "X has too few bars to state a trend". Flat is reported as a value, never merged.
+- **Shared helpers.** `kernel_input()` in `analysis/stats.py`, and `_window_evidence()`, `_stat_bars()` and `_tf_provisional()` in `api/routes/analysis.py`; stats now uses them with unchanged behaviour. `make typegen` was run after E2 and E3; `openapi.json` and `schema.d.ts` are committed.
+- **Tests updated for 26 indicators** (registry set and clusters, API list tests).
+
+## Rulings made in E4
+
+- **Bench smoke edits outside the E1 brief.** After E1, `analysis_compute.py --indicators all` listed every registry id, so the bench smoke tests failed. In E1 `swing` was added to the last entry of `GROUPS` (a group of 4) and the expected count in `tests/bench/test_analysis_bench_smoke.py` changed from 24 to 25 (all 26 ids minus `relvol_tod`, which crypto 1m refuses). These edits were unrequested but needed for a green `make test`; they stay.
+- **The default bench set now includes `swing`.** The default is the 8 distinct indicators with the most output columns. `swing` has 3 columns, so it enters and `ad` (2 columns, one of several 2-column ties) leaves: `ichimoku, swing, adx, keltner, bbands, macd, supertrend, stoch`, 24 columns. Results are not directly comparable with the 2C default row. The docstrings say 24 columns and 25 ids on crypto 1m.
+- **Levels and MTF latency are benchmarked by a new script**, `engine/bench/structure_latency.py` (tmp data folder, in-process through the real app), because `level_history` is a Python loop run once per cluster over up to 20,000 bars and was not covered by the analysis bench. Measured: levels 0.2 s at defaults, 0.8 s in the worst case tried; MTF 0.03 s; see HARDWARE.md. Under the 1 s threshold, so no latency limitation is recorded beyond the scaling note.
+- **The integration test passed on its first run.** `test_levels_and_mtf_on_seeded_dataset` exercises behaviour built and tested in E2 and E3, so there was no red step to observe; it was checked to assert on specific values (levels 110.5 and 99.5, timeframes ["1D", "1h"], no lease left held) rather than only on status codes. `seed_zigzag` gained `tf` and `step` parameters (defaults unchanged) to seed the daily dataset.
+- **Units.** `*_mb` fields in the result files are MiB (`MB = 2**20` in the bench); HARDWARE.md states MiB.
+- **`make lint` was not clean at the repo level during E4** because the concurrent chart work in `app/` (not touched here) had a failing `pnpm -C app lint` (`pivotLegend` and `swingMarkers` not yet exported). The engine checks (ruff check, ruff format, mypy --strict) were clean.

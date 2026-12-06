@@ -4,7 +4,7 @@
   "profile": "economy",
   "engine_budget_mb": 2560,
   "cache_cap_mb": 512,
-  "commit": "af56dc6",
+  "commit": "ca74a9b",
   "dirty": false,
   "timeframe": "1m",
   "bars": 2600000,
@@ -13,59 +13,59 @@
   "chunk_bars": 4096,
   "indicators": [
     "ichimoku",
+    "swing",
     "adx",
     "keltner",
     "bbands",
     "macd",
     "supertrend",
-    "stoch",
-    "ad"
+    "stoch"
   ],
-  "outputs": 23,
+  "outputs": 24,
   "window_bars": 20000,
   "interactive_ceiling_rows": 50000,
-  "synthesise_seconds": 3.3,
-  "synthesise_peak_footprint_mb": 205.7,
+  "synthesise_seconds": 3.1,
+  "synthesise_peak_footprint_mb": 210.0,
   "cold": {
-    "seconds": 35.99,
+    "seconds": 31.54,
     "chunks_computed": 636,
     "stale_chunks_after": 0,
-    "read_seconds": 0.439,
-    "peak_footprint_mb": 972.5
+    "read_seconds": 0.357,
+    "peak_footprint_mb": 615.8
   },
   "warm": {
     "stale_chunks": 0,
-    "plan_seconds": 0.085,
-    "read_seconds": 0.379,
+    "plan_seconds": 0.087,
+    "read_seconds": 0.215,
     "window_rows": 20000,
     "task_seconds": 0.15,
     "task_chunks_computed": 0,
-    "peak_footprint_mb": 361.0
+    "peak_footprint_mb": 457.3
   },
   "append": {
     "seconds": 0.36,
     "chunks_computed": 1,
     "stale_chunks": 1,
     "stale_chunks_after": 0,
-    "read_seconds": 0.353,
-    "peak_footprint_mb": 425.5
+    "read_seconds": 0.221,
+    "peak_footprint_mb": 747.1
   },
   "first_valid_scan": {
     "spec": "ichimoku(kijun=26,senkou_b=52,tenkan=9)",
     "chunks": 636,
-    "seconds": 5.94
+    "seconds": 6.8
   },
-  "baseline_footprint_mb": 75.1,
-  "peak_footprint_mb": 972.5,
-  "samples": 193,
+  "baseline_footprint_mb": 71.0,
+  "peak_footprint_mb": 747.1,
+  "samples": 176,
   "sample_interval_ms": 250,
-  "cache_bytes_after_cold": 483945437,
-  "cache_disk_bytes_after_cold": 749663378,
-  "cache_bytes": 483963837,
-  "cache_disk_bytes": 750112941,
+  "cache_bytes_after_cold": 505076670,
+  "cache_disk_bytes_after_cold": 821804524,
+  "cache_bytes": 505095870,
+  "cache_disk_bytes": 822273135,
   "within_budget": true,
   "cache_within_cap": true,
   "cache_thrash": false,
   "ok": true,
-  "finished_at": "2026-12-06T11:02:55+00:00"
+  "finished_at": "2026-12-06T12:29:18+00:00"
 }

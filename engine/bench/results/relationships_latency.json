@@ -1,0 +1,55 @@
+{
+  "correlation": {
+    "3 instruments": {
+      "min_s": 0.062,
+      "median_s": 0.068,
+      "max_s": 0.21,
+      "runs": 5,
+      "last": {
+        "n": 19999,
+        "aligned_bars": 20000,
+        "rolling_points": 400
+      }
+    },
+    "12 instruments": {
+      "min_s": 0.356,
+      "median_s": 0.381,
+      "max_s": 0.401,
+      "runs": 5,
+      "last": {
+        "n": 19999,
+        "aligned_bars": 20000,
+        "rolling_points": 400
+      }
+    }
+  },
+  "regimes": {
+    "1 instrument": {
+      "min_s": 0.07,
+      "median_s": 0.071,
+      "max_s": 0.086,
+      "runs": 5,
+      "last": {
+        "segments": {
+          "trend": 200,
+          "volatility": 200,
+          "momentum": 200,
+          "drawdown": 148
+        },
+        "current": {
+          "trend": "up",
+          "volatility": "normal",
+          "momentum": "none",
+          "drawdown": "none"
+        }
+      }
+    }
+  },
+  "bars_per_instrument": 20000,
+  "timeframe": "1h",
+  "machine": "Apple M3 Pro, 18 GB",
+  "macos": "27.2.1",
+  "commit": "3550ca9",
+  "dirty": false,
+  "finished_at": "2026-12-06T19:30:36+00:00"
+}

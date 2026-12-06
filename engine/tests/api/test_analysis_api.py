@@ -148,6 +148,43 @@ def test_series_202_when_over_ceiling_then_result_after_task(
     assert after.content == inline.content
 
 
+def _evict_middle_sma_chunk(ctx: EngineContext) -> None:
+    def drop(conn: Any) -> None:
+        conn.execute(
+            "DELETE FROM ac.chunks WHERE spec_key LIKE 'sma%' AND chunk_start = "
+            "(SELECT chunk_start FROM ac.chunks WHERE spec_key LIKE 'sma%' "
+            "ORDER BY chunk_start OFFSET 2 LIMIT 1)"
+        )
+
+    ctx.market_db.cache_write(drop)
+
+
+def test_series_one_evicted_rolling_chunk_is_served_inline(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext,
+    monkeypatch: pytest.MonkeyPatch, aapl: int,
+) -> None:  # fmt: skip
+    first = post(client, auth, body(aapl))
+    assert first.status_code == 200
+    _evict_middle_sma_chunk(ctx)
+    # The plan says every chunk after the hole is stale (a rolling spec's upper bound), but
+    # one chunk of work is all it takes: the request must not become a task.
+    monkeypatch.setattr(route, "interactive_ceiling_rows", lambda _p: 3 * chunks.CHUNK_BARS)
+    again = post(client, auth, body(aapl))
+    assert again.status_code == 200
+    assert again.content == first.content
+    assert ctx.queue.active("compute_analysis") == []
+
+
+def test_series_large_cold_request_still_202_after_bounded_inline_work(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch, aapl: int
+) -> None:
+    monkeypatch.setattr(route, "interactive_ceiling_rows", lambda _p: 2 * chunks.CHUNK_BARS)
+    r = post(client, auth, body(aapl))  # 7 chunks cold, 2 allowed inline
+    assert r.status_code == 202
+    assert wait_task(client, auth, r.json()["task_id"])["state"] == "completed"
+    assert post(client, auth, body(aapl)).status_code == 200
+
+
 def test_series_provisional_while_history_floor_set(
     client: TestClient, auth: dict[str, str], ctx: EngineContext, aapl: int
 ) -> None:

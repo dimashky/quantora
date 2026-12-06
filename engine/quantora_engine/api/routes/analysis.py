@@ -99,9 +99,13 @@ def _finished_notes(ctx: EngineContext, req: SeriesRequest) -> list[str]:
 
 
 def _run_inline(
-    ctx: EngineContext, plan: Plan, provisional: bool, notes: list[str]
-) -> tuple[pa.Table, EvidenceMeta]:
-    ctx.analysis.execute(plan, max_chunks=max(1, len(plan.chunks)))
+    ctx: EngineContext, plan: Plan, provisional: bool, notes: list[str], max_chunks: int
+) -> tuple[pa.Table, EvidenceMeta] | None:
+    """Compute at most `max_chunks` chunks, then read. None when chunks are still stale (the
+    work is larger than the interactive ceiling): the caller starts a task instead."""
+    ctx.analysis.execute(plan, max_chunks=max_chunks)
+    if plan.stale_chunks:
+        return None
     return ctx.analysis.read(plan, provisional=provisional, notes=notes)
 
 
@@ -143,21 +147,29 @@ async def post_series(body: SeriesBody, ctx: Ctx) -> Response:
     for _attempt in range(MAX_PLAN_ATTEMPTS):
         plan = await asyncio.to_thread(svc.plan, req)
         provisional = _provisional(ctx, body, floor_set)
-        if plan.stale_chunks * chunks.CHUNK_BARS > ceiling:
-            background = estimate(req, ctx.rm.profile.batch_rows, "background")
-            ctx.rm.check_budget(background)  # an immediate 422, not a failed task later
-            return _accepted(submit_compute(ctx, req))
+        # `stale_chunks` is an upper bound for rolling specs (one evicted chunk marks every
+        # later chunk stale until `execute` compares keys), so an over-ceiling plan still runs
+        # a bounded amount of work here and only becomes a task if chunks are still stale.
+        over = plan.stale_chunks * chunks.CHUNK_BARS > ceiling
+        budget = ceiling // chunks.CHUNK_BARS if over else max(1, len(plan.chunks))
         notes: list[str] = []
         if plan.stale_chunks == 0:
             notes = _finished_notes(ctx, req)
-        est = estimate(req, ctx.rm.profile.batch_rows, "interactive")
-        try:
-            async with ctx.rm.lease(est):
-                table, evidence = await asyncio.to_thread(
-                    _run_inline, ctx, plan, provisional, notes
-                )
-        except PlanOutdated:
-            continue  # a sync landed in between: plan again
+        result: tuple[pa.Table, EvidenceMeta] | None = None
+        if budget > 0:
+            est = estimate(req, ctx.rm.profile.batch_rows, "interactive")
+            try:
+                async with ctx.rm.lease(est):
+                    result = await asyncio.to_thread(
+                        _run_inline, ctx, plan, provisional, notes, budget
+                    )
+            except PlanOutdated:
+                continue  # a sync landed in between: plan again
+        if result is None:
+            background = estimate(req, ctx.rm.profile.batch_rows, "background")
+            ctx.rm.check_budget(background)  # an immediate 422, not a failed task later
+            return _accepted(submit_compute(ctx, req))
+        table, evidence = result
         return _response(table, evidence, body.adjust, provisional)
     raise DataChanged(
         "The data changed several times while Quantora was calculating the indicators, "

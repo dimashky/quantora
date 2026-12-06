@@ -179,3 +179,11 @@ The engine-side checks are automated: `make lint test` (the analysis tests under
 | No cloud backend | §1; check 10 | check 10; check 2's egress audit (allowlisted hosts only) |
 | §20 documents | §1–§15 | `docs/ARCHITECTURE.md`, `SECURITY.md`, `DATA.md`, `RESOURCE_MANAGEMENT.md`, `MODEL_LIFECYCLE.md`, `DEPENDENCIES.md`, ADRs 001–006 in `docs/adr/` |
 
+
+## Phase 2A.2 owner checks (pending)
+- **e2e:** close the dev app, then run `make e2e` once. `app/e2e/indicators.spec.ts` has not been run.
+- **Eye check:** DEMO 30m with SMA, RSI, OBV in both themes and in colour-blind mode: series separable, legend readable, sub-panes sensible.
+- **VoiceOver:** reads the indicator legend (labels and values) and the state messages.
+- **Provisional mark:** appears during a history sync and clears after it.
+- **Safari Timelines:** the chart with 8 indicators stays smooth (no main-thread task over 50 ms).
+- **16 GB Mac:** memory and smoothness with 8 indicators on a large window: pending.

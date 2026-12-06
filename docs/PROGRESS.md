@@ -55,3 +55,10 @@ Plan: `docs/superpowers/plans/2026-12-05-phase2a1-analysis-engine.md`. Design: `
 - **M3 Service, task and API:** windowed read with evidence, resource policy and the `compute_analysis` task, `/analysis/series`, `/analysis/indicators`, `/analysis/cache/clear`, the `analysis.updated` event, cache cleanup on instrument delete.
 - **M4 Benchmark and docs:** `engine/bench/analysis_compute.py` (smoke test in `make test`). Economy, 2.6M 1m bars, nine indicators: cold 31.4 s, cold peak footprint 329.8 MB (the whole-run peak, 412.4 MB, was reached during the append; budget 2,560 MB), cache 281 MiB (cap 512 MiB); see [HARDWARE.md](HARDWARE.md). The benchmark found slow cache reads (ruling R4); the fix landed (51bbae2 uncompressed chunk payloads, cache schema 2; 6e1aa75 one first-valid scan per spec): a 20,000-bar window reads in 0.44 s (measured at 51bbae2).
 - Not started: the chart side (indicators drawn on the chart) is a later plan; no UI work is part of 2A.1.
+
+## Phase 2A.2 Chart indicators (done in code, 2026-12-06; owner checks pending; branch `feat/phase2a-analysis`)
+Plan: `docs/superpowers/plans/2026-12-06-phase2a2-chart-indicators.md`. Chart behaviour: [ANALYSIS.md](ANALYSIS.md#chart); rulings: `docs/superpowers/rulings/2026-12-06-phase2a2-chart-rulings.md`.
+- **Engine fixes (T1):** an over-ceiling plan with an active task returns that task's 202 before doing inline work; rolling-key refinement runs before the budget break.
+- **Chart and picker (M1 to M4):** overlays and sub-panes, legend, indicator picker with edit dialog, saved selection per instrument, workspace data hook with stale-response guards.
+- **States and evidence (T7, T8):** calculating, provisional, no-volume and flagged-bar states; Evidence drawer indicators section.
+- **M5 Tests:** vitest for the chart, picker, hook and states. `app/e2e/indicators.spec.ts` (keyboard-only flow on DEMO 30m) is written but **has not been run**: port 1420 was held by the owner's dev app. Run `make e2e` once it is closed.

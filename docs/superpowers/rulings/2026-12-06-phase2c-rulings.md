@@ -1,0 +1,67 @@
+# Phase 2C engine rulings
+
+Decisions made while building the volume indicators and the statistics endpoint (plan `docs/superpowers/plans/2026-12-06-phase2c-volume-stats.md`, tasks E1 to E4). Machine for the benchmark: Apple M3 Pro, 18 GB RAM, macOS 27.2.1, Python 3.12. Offline, tmp data folder. Chart-side rulings are in the chart tasks' own records.
+
+## C1. `pv_flow.div` and `breakout.dir` are float columns
+
+The service casts flag-kind columns to uint8 (`nan_to_num`), which would turn -1 into 255 and a null into 0. Both columns hold +1, -1 or 0 with nulls, so they are registered with kind `float`, as `supertrend.direction` is. The plan's "flag-kind column test" became a test that these outputs are float.
+
+## C2. `/analysis/stats` is inline only
+
+The route reads at most the 20,000-bar window cap (the same `check_window` rule as the series route; over the cap it returns the existing plain-language error), so it needs no lease escalation, task or cache. The design said "same policy"; at 20,000 bars an interactive lease is bounded. The body uses `instrument_id`, as the series body does (not `instrument`).
+
+## C3. `KernelInput.slot`
+
+`KernelInput` gains a required `slot` field after `anchor`: the bar's time-of-day slot, minutes since midnight in New York time for equities and ETFs and in UTC for crypto, so DST is handled because it is computed in the local zone. `AnalysisService._read` fills it only when `relvol_tod` is in the batch (`slot_keys` is not free); other batches get zeros. All kernel test constructors were updated. `ENGINE_VERSION` is "3"; `CACHE_SCHEMA_VERSION` is unchanged.
+
+## C4. `pv_flow` edge rules
+
+- The first bar of the series has no previous close, so it is treated like a missing-volume bar: null, and not in the window.
+- The previous close is carried across chunks, including over missing-volume bars (the close itself is valid).
+- `div` measures the close change from the previous close of the window's oldest bar to the current close, which equals the n-bar change when the bars are contiguous.
+
+## C5. `breakout` edge rules
+
+`breakout.dir` is computed on missing-volume bars, because highs and lows are valid there; only `value` is null on such a bar. Missing-volume bars stay out of the relative-volume mean. `_relvol_values` was extracted from `relvol` and shared; `relvol`'s output is unchanged. It gained `over="ignore"` in its error state (a subnormal mean overflowed in a hypothesis case).
+
+## C6. Intraday-only refusal text
+
+`relvol_tod` joins `vwap` as intraday-only, so the refusal hint is generic: "<label> needs intraday bars (4h or shorter), because it works within a day."
+
+## C7. Statistics definitions
+
+- The sample standard deviation (n - 1) is used for `stdev`; skew and excess kurtosis use population central moments. Both are documented in `docs/ANALYSIS.md#statistics`.
+- The histogram is `null` when there are fewer than 3 returns or the 0.5 and 99.5 percentiles coincide; quantiles are a dict of `null` values when there are fewer than 3 returns.
+- A constant series is detected by a relative threshold on the second moment (1e-24 of max(1, mean squared)), so rounding dust counts as zero spread and skew and kurtosis are `null`.
+- Breakouts call the `breakout` kernel directly with rv = 20, so the relative volume is over the previous 20 non-missing volumes (stated in the evidence notes). The prior-range extremes used for "reversed" are recomputed as the maximum high and minimum low of the previous n bars, the same definition.
+- `count_up` and `count_down` count all breakouts; `reversed_*` are among the classed ones; a breakout without n bars after it is in neither the reversed nor the held median.
+- `volume_by_time` skips slots whose mean volume is 0 and is `null` for timeframes outside `INTRADAY_TFS`.
+- The response is serialised as strict JSON (`json.dumps(..., allow_nan=False)` of `model_dump(mode="json")`), with `response_model` declared so the typegen sees the schema.
+- The evidence is an `EvidenceMeta` with no indicators, the window's flagged counts, and notes (definitions, the no-order-book caveat, the volume scope).
+
+## C8. `relvol_tod` state size and cost
+
+See the benchmark section below and `docs/KNOWN_LIMITATIONS.md`. The carried state holds up to n volumes per slot, as hex floats in JSON.
+
+## C9. Benchmark
+
+Apple M3 Pro, 18 GB, macOS 27.2.1, Economy, 2,600,000 synthetic 1m bars (636 chunks), commit 9bd1663 for the default run and 585a33b (engine tree identical, a chart commit on top) for the rest; the JSONs say `dirty` because the default result file was already modified when they ran.
+
+| Run | Outputs | Cold | Warm read (20k bars) | +100 bars | Peak footprint | Cache counted |
+|---|---|---|---|---|---|---|
+| Default (the 8 heaviest, unchanged) | 23 | 35.8 s | 0.49 s | 0.41 s | 888 MB (630 MB on a second run; 440 MB at 2B) | 461.5 MB |
+| `relvol_tod` alone | 1 | 48.0 s | 2.4 s | 1.1 s | 738 MB | 426.6 MB |
+| `relvol_tod, pv_flow, breakout` | 5 | 73.2 s | 3.1 s | 1.4 s | 897 MB | 508.1 MB |
+| `--indicators all` (25, four requests) | 44 | 128.7 s | n/a (all chunks evicted) | 136.7 s | 1,324 MB | 495 MB |
+
+Findings:
+- **`relvol_tod` is the expensive one**, not `pv_flow` or `breakout`. Its state holds up to n volumes per slot as JSON hex floats, about 0.7 MB per chunk at n = 20, so one column costs about 20 times an ordinary column in cache (447 MB counted for one column against about 21 MB), and it takes 48 s cold against about 36 s for eight indicators. Finding the first value of a never-valid output scans every chunk's state: 116 s for `relvol_tod`.
+- The default 8-indicator run does not change (cold 35.8 s against 35.7 s at 2B); its peak footprint varies between runs (440, 630 and 888 MB) with machine load, not with the code: the new ids are not computed there. The default set stays the same eight, since none of the new indicators has more output columns than the least of them (`pv_flow` and `breakout` have 2, `relvol_tod` 1); by cache cost `relvol_tod` is the heaviest, so a `relvol_tod` stress is the separate `--indicators relvol_tod` run.
+- With all 25 the Economy cache holds nothing (2,544 of 2,544 chunks stale after the cold run), so every request recomputes (about 130 s as a task). Correctness is unaffected.
+- Not fixed in this task: compacting the `relvol_tod` state (a float array instead of JSON hex, or fewer slots kept) is a candidate follow-up if `relvol_tod` is wanted on 1m series over many years.
+
+
+## Deferred
+
+- The app's indicator catalogue (REFERENCE and INDICATOR_IDS in `app/src/screens/AssetWorkspace`) is extended by the chart tasks; until then the UI lists 22.
+- Early-close days are covered by construction (slots are computed in local time and absent slots just get no entry) but only DST is directly tested through `slot_keys`.

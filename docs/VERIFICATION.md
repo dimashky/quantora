@@ -165,6 +165,14 @@ Automated: `make lint test` (vitest for placement, displacement, the cloud primi
 - Supertrend: up segments solid in the rise colour, down segments dashed in the fall colour, and the legend ends with "up" or "down" as you move the crosshair.
 - The new sub-panes (ADX, stochastic, CCI and the rest) show their reference lines and are readable at 8 instruments.
 
+## Phase 2C (volume analysis and statistics, engine)
+The engine-side checks are automated: `make lint test` (the kernel, registry, service, stats and API tests under `engine/tests/analysis/` and `engine/tests/api/test_analysis_api.py`, and the benchmark smoke test, which covers all 25 ids), and the benchmark in [HARDWARE.md](HARDWARE.md).
+
+**Owner-run checks, on a real instrument with the app running (after the chart tasks land):**
+- `relvol_tod` on an intraday timeframe of a liquid equity: the value is about 1 near the open on an ordinary day and clearly above 1 on a news day; the first n sessions show no value.
+- `/analysis/stats` on a daily and an intraday range of one instrument: the count of returns, the histogram and the quantiles look plausible for that instrument, `volume_by_time` is absent on daily, and the notes name the volume scope and say OHLCV cannot show the order book.
+- A range over 20,000 bars is refused with a plain-language message, not a crash.
+
 ## Traceability (design §13)
 
 | Spec item | Covered by | Evidence |

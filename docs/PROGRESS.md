@@ -77,3 +77,11 @@ Chart behaviour: [ANALYSIS.md](ANALYSIS.md#chart); rulings: `docs/superpowers/ru
 - **Supertrend:** the line is split by direction, solid rise colour up and dashed fall colour down, with "up"/"down" in the legend text.
 - **Tests:** vitest for placement, displacement, cloud maths, picker and legend; `app/e2e/indicators.spec.ts` now adds and removes Ichimoku by keyboard.
 - Pending: the owner eye check below.
+
+## Phase 2C Volume analysis and statistics, engine (branch `feat/phase2c-volume-stats`)
+Plan: `docs/superpowers/plans/2026-12-06-phase2c-volume-stats.md`. Design: `docs/superpowers/specs/2026-12-06-phase2c-volume-stats-design.md`. Definitions: [ANALYSIS.md](ANALYSIS.md); rulings: `docs/superpowers/rulings/2026-12-06-phase2c-rulings.md`.
+- **Three indicators** (25 in the registry): `relvol_tod` (relative volume at the same time of day), `pv_flow` (signed-volume flow and divergence) and `breakout` (breakout direction and its relative volume), each with hand cases, an independent reference, and a chunked-equals-one-shot test. `ENGINE_VERSION` "3", `KernelInput.slot`.
+- **`POST /analysis/stats`:** return distribution (mean, stdev, skew, excess kurtosis, quantiles, histogram, historical VaR and ES), volume by time of day, and breakout reversal counts, inline over at most 20,000 bars, strict JSON.
+- **Integration and bench:** the three ids served through the service chunked equals one-shot with a missing-volume stretch and an append; `analysis_compute.py` has a fourth group and runs all 25 with `--indicators all`. Numbers: [HARDWARE.md](HARDWARE.md).
+- Chart side (placement, breakout markers, Statistics tab): separate tasks.
+- **Bench finding:** `relvol_tod` is slow and its state is large on 1m series (48 s cold, about 430 MB of the 512 MiB Economy cache for one column at n = 20); see [HARDWARE.md](HARDWARE.md).

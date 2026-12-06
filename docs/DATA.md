@@ -31,6 +31,7 @@ Source: design §5.
 ## Analysis outputs
 Indicator values from the analysis engine (`/analysis/series`) are **`calculated`** evidence, never `observed`: they are derived from stored bars of one named source, adjust mode and session filter, and carry that dataset's `volume_scope`. Their evidence (fingerprint, first valid bar, flagged and null counts, notes, provisional state) travels in the Arrow schema metadata. They are stored only in the disposable analysis cache, never in `market.duckdb`. Definitions and rules: [ANALYSIS.md](ANALYSIS.md).
 
+**Volume scope per statistic.** Every volume-based result states the dataset's `volume_scope` in its evidence: `relvol`, `relvol_tod`, `pv_flow`, `breakout` (its relative volume) and the statistics' `volume_by_time` and breakout volume medians. Binance volume is a single venue (base asset in `volume`); Alpaca SIP volume is consolidated, and Alpaca 1D volume includes extended hours; derived 1h and 4h equity bars carry regular-session volume only. `relvol_tod` compares like with like inside one dataset (one slot of one source), never across sources. Return statistics (`/analysis/stats`) use closes only and are not affected by volume scope. OHLCV cannot show order-book activity or who traded.
 ## Units
 Crypto volume is in the base asset and turnover in the quote asset. Equity volume is in shares, and no turnover is stored (`turnover_kind=none`).
 

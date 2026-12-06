@@ -26,7 +26,16 @@ import {
   FLAG_REVISED,
   type Timeframe,
 } from "../../engine/bars";
+import {
+  type IndicatorDef,
+  type IndicatorEvidence,
+  type IndicatorSpec,
+  columnPrefixFor,
+} from "../../engine/indicators";
+import { formatInZone } from "../../shared/time";
 import type { CorporateAction, Coverage, Instrument, Issue } from "./data";
+import { instanceLabel } from "./indicatorSeries";
+import { specKey } from "./layout";
 import type { BarWindow } from "./window";
 import {
   corporateActionLabel,
@@ -64,6 +73,14 @@ export interface EvidenceDrawerProps {
   issues: Loadable<{ items: Issue[]; total: number }>;
   corporateActions: Loadable<CorporateAction[]>;
   onFocusIssue: (ts: number) => void;
+  /** The indicators on the chart and what the engine said about them. */
+  indicators?: {
+    evidence: IndicatorEvidence | null;
+    selection: IndicatorSpec[];
+    defs?: IndicatorDef[];
+    /** The display zone for times; UTC when absent. */
+    zone?: string;
+  } | null;
 }
 
 const ROW_HEIGHT = 52;
@@ -172,6 +189,7 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
           onFocusIssue={props.onFocusIssue}
         />
         <MarksSection win={win} />
+        <IndicatorsSection indicators={props.indicators ?? null} />
         <CorporateActionsSection
           instrument={instrument}
           actions={props.corporateActions}
@@ -415,6 +433,162 @@ function MarksSection({ win }: { win: BarWindow | undefined }) {
           );
         })}
       </ul>
+    </Section>
+  );
+}
+
+const ADJUST_LABEL: Record<string, string> = {
+  split: "Split-adjusted",
+  none: "Raw prices",
+};
+
+const NULL_REASON: Record<string, string> = {
+  warmup: "warm-up",
+  undefined: "undefined",
+  missing_volume: "missing volume",
+};
+
+function IndicatorsSection({
+  indicators,
+}: {
+  indicators: EvidenceDrawerProps["indicators"] | null;
+}) {
+  const selection = indicators?.selection ?? [];
+  if (!indicators || selection.length === 0)
+    return (
+      <Section title="Indicators">
+        <p className="q-ev-empty">No indicators on the chart.</p>
+      </Section>
+    );
+  const { evidence, defs, zone = "UTC" } = indicators;
+  if (!evidence)
+    return (
+      <Section title="Indicators">
+        <p className="q-ev-empty">Not calculated yet.</p>
+      </Section>
+    );
+  const scope = volumeScope(evidence.volume_scope, "");
+  const time = (ms: number | null) =>
+    ms === null ? "—" : formatInZone(ms, zone);
+  const flagged = Object.entries(evidence.flagged_counts).filter(
+    ([, n]) => n > 0,
+  );
+  return (
+    <Section title="Indicators">
+      <dl className="q-ev-facts">
+        <Fact
+          term="Evidence"
+          value="Calculated"
+          detail="Built by Quantora from the bars on the chart. Not a signal."
+        />
+        <Fact
+          term="Source"
+          value={evidence.source}
+          detail={`${evidence.timeframe} bars`}
+        />
+        <Fact
+          term="Range"
+          value={`${time(evidence.range_start)} to ${time(evidence.range_end)}`}
+          detail="Times in the display zone."
+        />
+        <Fact
+          term="Adjust"
+          value={ADJUST_LABEL[evidence.adjust] ?? evidence.adjust}
+          detail="How prices were read for the calculation."
+        />
+        <Fact
+          term="Sessions"
+          value={
+            evidence.sessions === "regular" ? "Regular hours" : "All hours"
+          }
+          detail="Which bars were used."
+        />
+        <Fact term="Volume" value={scope.label} detail={scope.detail} />
+        <Fact
+          term="Engine"
+          value={evidence.engine_version}
+          detail="Version of the calculation code."
+        />
+        <Fact
+          term="Inputs"
+          value={evidence.input_fingerprint}
+          detail="Fingerprint of the bars used."
+        />
+      </dl>
+      <ul className="q-ev-indicators">
+        {selection.map((spec) => {
+          const key = specKey(spec);
+          const def = defs?.find((d) => d.id === spec.id);
+          const prefix = def ? `${columnPrefixFor(def, spec.params)}.` : null;
+          const cols = prefix
+            ? Object.keys(evidence.first_valid)
+                .concat(Object.keys(evidence.null_counts))
+                .filter(
+                  (c, i, all) => c.startsWith(prefix) && all.indexOf(c) === i,
+                )
+            : [];
+          const firsts = cols.flatMap((c) => {
+            const v = evidence.first_valid[c];
+            return typeof v === "number" ? [v] : [];
+          });
+          const nulls = cols.flatMap((c) => {
+            const parts = Object.entries(evidence.null_counts[c] ?? {})
+              .filter(([, n]) => n > 0)
+              .map(([r, n]) => `${NULL_REASON[r] ?? r} ${formatCount(n)}`);
+            return parts.length
+              ? [`${c.slice(prefix?.length ?? 0)}: ${parts.join(", ")}`]
+              : [];
+          });
+          // The settings in the registry's order, defaults filled in.
+          const params = (
+            def?.params.map((p) => p.name) ?? Object.keys(spec.params)
+          )
+            .map((k) => {
+              const v =
+                spec.params[k] ??
+                def?.params.find((p) => p.name === k)?.default;
+              return v === undefined ? null : `${k} ${String(v)}`;
+            })
+            .filter((x) => x !== null)
+            .join(", ");
+          return (
+            <li key={key}>
+              <span className="q-ev-value">{instanceLabel(spec, def)}</span>
+              <span className="q-ev-detail">
+                {params ? `Settings: ${params}` : "No settings"}
+              </span>
+              <span className="q-ev-detail">
+                {firsts.length
+                  ? `First valid bar: ${time(Math.min(...firsts))}`
+                  : "No valid bar in the series yet"}
+              </span>
+              {nulls.map((n) => (
+                <span key={n} className="q-ev-detail">
+                  Empty values, {n}
+                </span>
+              ))}
+            </li>
+          );
+        })}
+      </ul>
+      {flagged.length > 0 && (
+        <p className="q-ev-detail">
+          Flagged bars in the window:{" "}
+          {flagged
+            .map(([k, n]) => `${issueLabel(k)} ${formatCount(n)}`)
+            .join(", ")}
+        </p>
+      )}
+      {evidence.notes.map((n) => (
+        <p key={n} className="q-ev-detail">
+          {n}
+        </p>
+      ))}
+      {evidence.provisional.active && (
+        <p className="q-ev-provisional">
+          {evidence.provisional.message ?? "Provisional"}
+        </p>
+      )}
     </Section>
   );
 }

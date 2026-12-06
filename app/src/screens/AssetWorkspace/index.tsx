@@ -483,6 +483,16 @@ export function AssetWorkspace() {
               error: issues.error,
             }}
             corporateActions={{ data: actions.data, error: actions.error }}
+            indicators={
+              indicators.items.length > 0
+                ? {
+                    evidence: indicators.result?.evidence ?? null,
+                    selection: indicators.items.map((i) => i.spec),
+                    ...(defs ? { defs } : {}),
+                    zone,
+                  }
+                : null
+            }
             onFocusIssue={focusAsset}
           />
         </div>

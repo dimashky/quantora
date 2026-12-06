@@ -343,7 +343,23 @@ beforeEach(() => {
         tsDisplay: ts,
         flags: new Uint8Array(n),
         columns: [],
-        evidence: {} as never,
+        evidence: {
+          kind: "calculated",
+          engine_version: "test",
+          source: "binance",
+          adjust: "split",
+          sessions: "all",
+          volume_scope: "single_venue",
+          range_start: args.start,
+          range_end: args.end,
+          first_valid: {},
+          indicators: [],
+          input_fingerprint: "none",
+          flagged_counts: {},
+          null_counts: {},
+          notes: [],
+          provisional: { active: false, message: null },
+        } as never,
         provisional: false,
       },
     };
@@ -1881,6 +1897,115 @@ describe("AssetWorkspace opened from Data at a dataset and time", () => {
       expect(
         screen.getByRole("button", { name: "Indicators: 1" }),
       ).toBeTruthy();
+    });
+
+    describe("evidence drawer", () => {
+      const EVIDENCE = {
+        kind: "calculated",
+        engine_version: "0.9.3",
+        schema_version: 1,
+        instrument_id: 2,
+        timeframe: "1h",
+        source: "binance",
+        adjust: "split",
+        sessions: "all",
+        volume_scope: "single_venue",
+        range_start: T0,
+        range_end: T0 + 99 * HOUR,
+        series_start: T0,
+        first_valid: { "sma_20.value": T0 + 19 * HOUR },
+        indicators: [],
+        input_fingerprint: "fp-3f9a1c",
+        flagged_counts: { gap: 2, outlier: 1 },
+        null_counts: { "sma_20.value": { warmup: 19 } },
+        notes: ["Volume is from one venue only."],
+        provisional: { active: true, message: "The newest bar is still open." },
+      };
+
+      async function open() {
+        engineAnswers({
+          instruments: [BTC],
+          coverage: { 2: [cov(2, "1h", "binance")] },
+        });
+        fetchBars.mockResolvedValue(page(100));
+        fetchIndicators.mockImplementation((args) => {
+          const n = Math.round((args.end - args.start) / HOUR) + 1;
+          const ts = Float64Array.from(
+            { length: n },
+            (_, i) => args.start + i * HOUR,
+          );
+          return Promise.resolve({
+            kind: "ready" as const,
+            result: {
+              ts,
+              tsDisplay: ts,
+              flags: new Uint8Array(n),
+              columns: [],
+              evidence: EVIDENCE as never,
+              provisional: true,
+            },
+          });
+        });
+        renderWorkspace();
+        await screen.findByTestId("chart");
+        return screen.getByRole("complementary", { name: "Evidence" });
+      }
+
+      it("shows_source_range_adjust_sessions_engine_version_and_fingerprint", async () => {
+        withSma();
+        const drawer = await open();
+        const section = await within(drawer).findByRole("region", {
+          name: "Indicators",
+        });
+        await waitFor(() => {
+          expect(section.textContent).toContain("0.9.3");
+        });
+        expect(section.textContent).toContain("Calculated");
+        expect(section.textContent).toContain("binance");
+        expect(section.textContent).toContain("Split-adjusted");
+        expect(section.textContent).toContain("All hours");
+        expect(section.textContent).toContain("fp-3f9a1c");
+        expect(section.textContent).toMatch(/1 Nov 2026, \d\d:00 UTC to /);
+      });
+
+      it("shows_first_valid_bar_per_indicator_in_display_zone", async () => {
+        withSma();
+        const drawer = await open();
+        const section = await within(drawer).findByRole("region", {
+          name: "Indicators",
+        });
+        await waitFor(() => {
+          expect(section.textContent).toContain("SMA (20)");
+        });
+        // T0 is 1 Nov 00:00 UTC; the 20th bar opens at 19:00 UTC.
+        expect(section.textContent).toContain("Settings: n 20");
+        expect(section.textContent).toContain(
+          "First valid bar: 1 Nov 2026, 19:00 UTC",
+        );
+      });
+
+      it("shows_flagged_counts_and_notes_and_provisional_reason", async () => {
+        withSma();
+        const drawer = await open();
+        const section = await within(drawer).findByRole("region", {
+          name: "Indicators",
+        });
+        await waitFor(() => {
+          expect(section.textContent).toContain("Gap 2");
+        });
+        expect(section.textContent).toContain("Outlier 1");
+        expect(section.textContent).toContain("warm-up 19");
+        expect(section.textContent).toContain("Volume is from one venue only.");
+        expect(section.textContent).toContain("The newest bar is still open.");
+      });
+
+      it("empty_state_when_no_indicators_selected", async () => {
+        const drawer = await open();
+        const section = within(drawer).getByRole("region", {
+          name: "Indicators",
+        });
+        expect(section.textContent).toContain("No indicators on the chart.");
+      });
     });
 
     it("says so when the engine refuses the indicators", async () => {

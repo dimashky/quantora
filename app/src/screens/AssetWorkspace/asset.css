@@ -1061,3 +1061,25 @@
 .q-ind-status-hint {
   color: var(--q-mist);
 }
+
+.q-ev-indicators {
+  display: grid;
+  gap: var(--q-space-3);
+  margin: var(--q-space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-ev-indicators li {
+  display: grid;
+}
+
+.q-ev-fact .q-ev-value {
+  overflow-wrap: anywhere;
+}
+
+/* Amber, as the other evidence marks: a note about the newest bars. */
+.q-ev-provisional {
+  margin: var(--q-space-2) 0 0;
+  color: var(--q-amber-text);
+}

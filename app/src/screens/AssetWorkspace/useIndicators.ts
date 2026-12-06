@@ -107,6 +107,24 @@ function isAbort(err: unknown): boolean {
   return err instanceof DOMException && err.name === "AbortError";
 }
 
+/** What a result is for, apart from the window's range: a refresh of it is not a first load. */
+function datasetOf(
+  w: BarWindow,
+  sessions: Sessions,
+  selection: IndicatorSpec[],
+): string {
+  return [
+    w.instrumentId,
+    w.tf,
+    w.source,
+    sessions,
+    selection.map(specKey).join("|"),
+  ].join("/");
+}
+
+/** Safety net: a queued calculation whose end was never heard of is asked about again. */
+const CALCULATING_RECHECK_MS = 60_000;
+
 interface Phase {
   rk: string;
   status: IndicatorStatus;
@@ -149,6 +167,8 @@ export function useIndicators(args: UseIndicatorsArgs): UseIndicators {
 
   const [held, setHeld] = useState<{
     rk: string;
+    /** `datasetOf` the result was read for. */
+    ds: string;
     result: IndicatorResult;
   } | null>(null);
   const [phase, setPhase] = useState<Phase | null>(null);
@@ -186,7 +206,11 @@ export function useIndicators(args: UseIndicatorsArgs): UseIndicators {
         ? p
         : {
             rk: key,
-            status: heldRef.current?.rk === key ? "idle" : "loading",
+            // A refresh of what is on screen (same dataset, new range) is not a load.
+            status:
+              heldRef.current?.ds === datasetOf(w, a.sessions, a.selection)
+                ? "idle"
+                : "loading",
             error: null,
             taskId: null,
           },
@@ -238,7 +262,11 @@ export function useIndicators(args: UseIndicatorsArgs): UseIndicators {
           return;
         }
         retried.current = null;
-        setHeld({ rk: key, result: outcome.result });
+        setHeld({
+          rk: key,
+          ds: datasetOf(w, a.sessions, a.selection),
+          result: outcome.result,
+        });
         setPhase({ rk: key, status: "idle", error: null, taskId: null });
       })
       .catch((err: unknown) => {
@@ -304,6 +332,7 @@ export function useIndicators(args: UseIndicatorsArgs): UseIndicators {
     phase?.rk === rk && phase.status === "calculating" ? phase.taskId : null;
   useEffect(() => {
     if (waitingFor === null) return;
+    const recheck = setTimeout(run, CALCULATING_RECHECK_MS);
     const check = () => {
       const task = qc.getQueryData<{ state?: string }>(
         queryKeys.tasks.detail(waitingFor),
@@ -326,10 +355,14 @@ export function useIndicators(args: UseIndicatorsArgs): UseIndicators {
       }
     };
     check();
-    return qc.getQueryCache().subscribe((event) => {
+    const off = qc.getQueryCache().subscribe((event) => {
       const k = event.query.queryKey as readonly unknown[];
       if (k[0] === "tasks" && k[1] === "detail" && k[2] === waitingFor) check();
     });
+    return () => {
+      clearTimeout(recheck);
+      off();
+    };
   }, [waitingFor, qc, run]);
 
   const refetch = useCallback(() => {
@@ -368,7 +401,11 @@ export function useIndicators(args: UseIndicatorsArgs): UseIndicators {
   return {
     items,
     result,
-    status: p?.status ?? (result ? "idle" : "loading"),
+    status:
+      p?.status ??
+      (result || (win && held?.ds === datasetOf(win, sessions, selection))
+        ? "idle"
+        : "loading"),
     error: p?.error ?? null,
     refetch,
     onMisaligned,

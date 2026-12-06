@@ -289,6 +289,62 @@ describe("useIndicators", () => {
     expect(fetchIndicators).toHaveBeenCalledTimes(2);
   });
 
+  it("stays idle while the same dataset loads another range", async () => {
+    const w = win(10);
+    const calls = deferred();
+    const { result, rerender } = setup({ win: w });
+    await waitFor(() => {
+      expect(calls).toHaveLength(1);
+    });
+    expect(result.current.status).toBe("loading");
+    await act(async () => {
+      calls[0]?.resolve(ready(resultFor(w)));
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(result.current.status).toBe("idle");
+    });
+    // Older bars arrive: a new range, the same dataset.
+    const longer = win(13, T0 - 3 * HOUR);
+    rerender({
+      dataset: DATASET,
+      sessions: "all",
+      display: DISPLAY,
+      win: longer,
+      selection: [SMA],
+      ready: true,
+    });
+    expect(result.current.status).toBe("idle");
+    await waitFor(() => {
+      expect(calls).toHaveLength(2);
+    });
+    expect(result.current.status).toBe("idle");
+    expect(result.current.result).toBeNull();
+  });
+
+  it("asks again once if a calculation's end is never heard of", async () => {
+    vi.useFakeTimers();
+    try {
+      const w = win(10);
+      fetchIndicators
+        .mockResolvedValueOnce({ kind: "queued", taskId: "t1" })
+        .mockResolvedValue(ready(resultFor(w)));
+      const { result } = setup({ win: w });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.status).toBe("calculating");
+      expect(fetchIndicators).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(fetchIndicators).toHaveBeenCalledTimes(2);
+      expect(result.current.status).toBe("idle");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows an error when the queued task fails", async () => {
     fetchIndicators.mockResolvedValue({ kind: "queued", taskId: "t1" });
     const { result } = setup();

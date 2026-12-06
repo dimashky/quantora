@@ -417,24 +417,32 @@ function formatIndicator(id: string, v: number | undefined, precision: number) {
   return id === "obv" ? formatCompact(v) : v.toFixed(2);
 }
 
-/** Writes bar `idx` (the last bar when off the data) into the indicator legend. */
+/**
+ * Writes bar `idx` of `win` (the last bar when off the data) into the indicator legend.
+ * The values belong to the window the series were drawn for, which may differ from `win`
+ * (a page merged since): the bar is found there by its UTC time, else a dash.
+ */
 function paintIndicators(
   root: HTMLElement,
   entries: Map<string, IndEntry>,
   precision: number,
-  n: number,
+  win: BarWindow,
   idx: number,
 ): void {
+  const n = win.ts.length;
   if (n === 0) return;
-  const i = Math.min(Math.max(0, idx), n - 1);
+  const ts = win.ts[Math.min(Math.max(0, idx), n - 1)] ?? 0;
   for (const el of root.querySelectorAll<HTMLElement>("[data-ik]")) {
     const entry = entries.get(el.dataset.ik ?? "");
     if (!entry) continue;
+    const drawn = entry.drawnWin;
+    const at = drawn ? lowerBound(drawn.ts, ts) : -1;
+    const found = drawn !== null && drawn.ts[at] === ts;
     el.textContent = entry.parts
       .map((p) =>
         formatIndicator(
           entry.item.spec.id,
-          entry.values.get(p.out.name)?.[i],
+          found ? entry.values.get(p.out.name)?.[at] : undefined,
           precision,
         ),
       )
@@ -498,7 +506,7 @@ export function Chart({
         indLegendRef.current,
         ind.current,
         latest.current.precision,
-        latest.current.win.ts.length,
+        latest.current.win,
         idx,
       );
   };
@@ -715,8 +723,19 @@ export function Chart({
         entry.item = item;
       }
       for (const part of entry.parts) applyPartColor(part, item, colors);
+      if (!indResult) {
+        // No answer for this window yet. The same dataset keeps what is drawn (points are
+        // keyed by time, so they stay where they belong); another one must not show it.
+        if (entry.drawnWin && entry.drawnWin.key !== win.key) {
+          for (const part of entry.parts) part.api.setData([]);
+          entry.values.clear();
+          entry.drawnWin = null;
+          entry.drawnResult = null;
+        }
+        continue;
+      }
       const def = indDefs?.find((d) => d.id === item.spec.id);
-      if (!indResult || !def) continue;
+      if (!def) continue;
       if (entry.drawnWin === win && entry.drawnResult === indResult) continue;
       entry.drawnWin = win;
       entry.drawnResult = indResult;

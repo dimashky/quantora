@@ -741,6 +741,62 @@ describe("Chart indicators", () => {
     expect(screen.queryByRole("group", { name: "Indicators" })).toBeNull();
   });
 
+  it("switch_clears_indicator_series_when_result_null", () => {
+    const w = fullWindow(50);
+    const view = render(<Chart {...props(w, [SMA])} />);
+    const line = lwc.seriesOf("line")[0];
+    expect(line?.data).toHaveLength(50);
+    // Another instrument opens; its indicators have not arrived.
+    const other = windowFromPage(page(T0, 50, false), {
+      key: "3|1h|binance|all|UTC",
+      instrumentId: 3,
+      tf: "1h",
+      source: "binance",
+      zone: "UTC",
+    });
+    act(() => {
+      view.rerender(<Chart {...props(other, [SMA], false)} />);
+    });
+    expect(line?.data).toEqual([]);
+    expect(lwc.seriesCount()).toBe(baseline + 1);
+    const group = screen.getByRole("group", { name: "Indicators" });
+    expect(group.querySelector("[data-ik]")?.textContent).toBe("\u2014");
+  });
+
+  it("prepend_keeps_series_and_legend_reads_by_ts", () => {
+    const w = fullWindow(50);
+    const view = render(<Chart {...props(w, [SMA])} />);
+    const line = lwc.seriesOf("line")[0];
+    const drawn = line?.data;
+    // Three older bars are merged in front; the result for it has not arrived.
+    const longer = windowFromPage(page(T0 - 3 * HOUR, 53, false), {
+      key: "2|1h|binance|all|UTC",
+      instrumentId: 2,
+      tf: "1h",
+      source: "binance",
+      zone: "UTC",
+    });
+    act(() => {
+      view.rerender(<Chart {...props(longer, [SMA], false)} />);
+    });
+    expect(line?.data).toBe(drawn);
+    const text = () =>
+      screen
+        .getByRole("group", { name: "Indicators" })
+        .querySelector("[data-ik]")?.textContent;
+    // The last bar is still bar 49 of the drawn window.
+    expect(text()).toBe("59.00");
+    const hover = (logical: number) => {
+      act(() => {
+        for (const l of lwc.state.moves) l({ logical });
+      });
+    };
+    hover(1); // a prepended bar: nothing drawn for it
+    expect(text()).toBe("\u2014");
+    hover(5); // drawn bar 2 (the first with a value)
+    expect(text()).toBe("12.00");
+  });
+
   it("a result that does not line up draws nothing and says so", () => {
     const w = fullWindow(50);
     const onMisaligned = vi.fn();

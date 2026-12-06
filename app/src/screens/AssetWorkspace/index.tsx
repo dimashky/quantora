@@ -562,6 +562,22 @@ function StageLoading() {
   );
 }
 
+/** True once `on` has held for `ms`. */
+function useAfter(on: boolean, ms: number): boolean {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    const t = setTimeout(() => {
+      setLate(true);
+    }, ms);
+    return () => {
+      clearTimeout(t);
+      setLate(false);
+    };
+  }, [on, ms]);
+  return on && late;
+}
+
 /** What the indicators are doing, when it is not "drawn": loading, calculating, or failed. */
 function IndicatorStatusLine({
   status,
@@ -572,7 +588,9 @@ function IndicatorStatusLine({
   error: Error | null;
   onRetry: () => void;
 }) {
-  if (status === "idle") return null;
+  // A short load is not worth a row: it would push the chart down and back.
+  const slow = useAfter(status === "loading", 250);
+  if (status === "idle" || (status === "loading" && !slow)) return null;
   if (status === "error" || status === "out_of_step") {
     const hint =
       error && "hint" in error && typeof error.hint === "string"

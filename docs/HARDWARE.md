@@ -9,14 +9,14 @@ Results from `engine/bench/` are recorded here with machine, macOS version, prof
 
 | Step | Time | Peak `phys_footprint` |
 |---|---|---|
-| Synthesise and store the bars | 2.8 s | 120.1 MB (baseline 73.1 MB) |
-| Cold: compute every chunk | 32.65 s (1,272 chunks: 636 per request) | 418.6 MB |
-| Cold: read the last 20,000 bars | 3.55 s | |
-| Warm: plan (0 stale) / task finds nothing to do / read the window | 0.13 s / 0.21 s / 3.51 s | 143.5 MB |
-| After 100 appended bars: task (1 chunk per request) / read the window | 1.24 s / 3.56 s | 147.1 MB |
+| Synthesise and store the bars | 2.9 s | 137.9 MB (baseline 73.6 MB) |
+| Cold: compute every chunk | 31.44 s (1,272 chunks: 636 per request) | 329.8 MB |
+| Cold: read the last 20,000 bars | 0.50 s | |
+| Warm: plan (0 stale) / task finds nothing to do / read the window | 0.13 s / 0.20 s / 0.44 s | 330.0 MB |
+| After 100 appended bars: task (1 chunk per request) / read the window | 0.51 s (2 chunks: 1 per request) / 0.43 s | 412.4 MB |
 
-  Peak over the whole run 412.4 MB (Economy budget 2,560 MB). Cold compute 31.4 s; warm plan 0.13 s; 100 appended bars 0.51 s. Cache after the cold run: 294.9 MB stored (281.3 MiB; cap 512 MiB), 428 MB on disk (408 MiB, 45% above the cap's count because `payload` is stored uncompressed); the cache file grew by 0.3 MB after the append. Interactive ceiling kept at 50,000 rows (ruling R4).
-- **Cached reads** (same run, after the fix of Task 11): reading a 20,000-bar window of cached values (two requests, 14 outputs) takes 0.44 s warm and 0.43 s after the append, down from 3.5 s. The scan `read` does for an output that never becomes valid (it loads every earlier chunk) takes 3.5 s for one such output over 636 chunks (about 5.5 ms a chunk), down from 45.5 s. Cause of the slowness, found by profiling: fetching a chunk from the ZSTD-compressed `payload` column cost about 46 ms; the column is now stored uncompressed (about 0.2 ms per fetch in isolation, 25 times faster on a synthetic table). Ordinary outputs find their first value in chunk 0, so the scan only matters for an output that is never valid.
+  Peak over the whole run 412.4 MB (Economy budget 2,560 MB). Cache after the cold run: 294.9 MB stored (281.3 MiB; cap 512 MiB), 428 MB on disk (408 MiB, 45% above the cap's count because `payload` is stored uncompressed; at the 512 MiB cap the file would be about 742 MiB); the cache file grew by 0.3 MB after the append. Interactive ceiling kept at 50,000 rows (ruling R4).
+- **Cached reads** (same run): reading a 20,000-bar window of cached values (two requests, 14 outputs) takes 0.44 s warm and 0.43 s after the append (the table above). The scan `read` does for an output that never becomes valid (it loads every earlier chunk) takes 3.53 s for one such output over 636 chunks (about 5.5 ms a chunk). Cause of the slowness, found by profiling: fetching a chunk from the ZSTD-compressed `payload` column cost about 46 ms; the column is now stored uncompressed (about 0.2 ms per fetch on a synthetic table, 25 times faster). The numbers from before the fix are kept in ruling R4 only. Ordinary outputs find their first value in chunk 0, so the scan only matters for an output that is never valid.
 
 ## Memory pressure (M7 check 5)
 On the reference machine (2026-12-05, commit 62b93da), Economy with a background 1m sync and re-touched ballast added in steps: **elevated** at 7 GB of ballast (level 2, compressed Δ 3.8 GB/60 s), **critical** at 8 GB (swap Δ 1.26 GB/60 s). 6 GB added at once went straight to critical (swap Δ 3.8 GB). Pageouts stayed at 0/s. Critical cleared about a minute later even with the ballast still held, once macOS had finished swapping. No threshold changed. Details in `docs/VERIFICATION.md`, check 5.

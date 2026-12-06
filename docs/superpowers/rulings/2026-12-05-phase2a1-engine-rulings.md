@@ -26,6 +26,8 @@ The two loop variants also agree with each other bit for bit. Ruling: recursive 
 
 `uv run python bench/analysis_compute.py --profile economy --bars 2600000 --tf 1m` (Task 11; 2026-12-06, commit 7ccba64, same machine; offline, tmp data folder; result in `engine/bench/results/analysis_compute_economy.json`). 2.6M bars, 636 chunks, nine indicators (14 outputs) in two requests, run as `compute_analysis` tasks.
 
+Before the fix (first run, commit 7ccba64; the fix is described below):
+
 | Measure | Result | Limit |
 |---|---|---|
 | Peak `phys_footprint`, whole run | 418.6 MB (cold compute 418.6, warm 143.5, append 147.1, synthesis 120.1; baseline 73.1) | Economy budget 2,560 MB |
@@ -41,7 +43,7 @@ Ruling: **`interactive_ceiling_rows` stays `batch_rows` (50,000 / 100,000 / 250,
 
 Re-run (`bench/analysis_compute.py --profile economy --bars 2600000 --tf 1m`, commit 51bbae2): peak 412.4 MB; cold 31.44 s; warm read of the 20,000-bar window 0.44 s (was 3.5 s; 0.43 s after the append); append 0.51 s; first_valid scan 3.53 s (was 45.5 s); cache 294.9 MB counted, 428 MB on disk (was 366 MB), cap unchanged.
 
-Accepted: the cap counts logical bytes, so on-disk size is about 45% above it (about 740 MB at the 512 MiB cap on Economy). The remaining 3.5 s scan applies only to a never-valid output on a 2.6M-bar series (about 5.5 ms a chunk, dominated by decoding the Arrow payload). Storing the first valid index per spec in the cache would remove it; not built (it needs a cache layout change and design).
+Accepted: the cap counts logical bytes, so on-disk size is about 45% above it (about 742 MiB at the 512 MiB cap on Economy). The remaining 3.5 s scan applies only to a never-valid output on a 2.6M-bar series (about 5.5 ms a chunk, dominated by decoding the Arrow payload). Storing the first valid index per spec in the cache would remove it; not built (it needs a cache layout change and design).
 
 ## R5. Task 8 checkpoint granularity: per batch, accepted
 

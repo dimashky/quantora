@@ -42,8 +42,8 @@ _INPUT_COLUMNS = 6  # ts, high, low, close, volume, flags
 
 def interactive_ceiling_rows(profile: Profile) -> int:
     """The most uncached bar rows a request may compute inline (interactive leases never
-    shrink or hold under pressure, so this bounds their memory). Starting value; the
-    bench tunes it."""
+    shrink or hold under pressure, so this bounds their memory). The value was
+    confirmed by the Economy bench (ruling R4)."""
     return profile.batch_rows
 
 

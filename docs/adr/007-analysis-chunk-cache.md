@@ -20,7 +20,7 @@ Chunk validity rests on 64-bit hashes (the input hash and the chain key). A stal
 ## Consequences
 - A first view of a long series costs one pass over the stale chunks; later views and new candles cost almost nothing. Measured numbers are in [HARDWARE.md](../HARDWARE.md).
 - A prepend makes recursive indicators recompute from the break to the end of the series when next viewed, and their values shift slightly. Results are marked provisional while history is pending.
-- The cap counts the stored payload and state bytes, not the size of the file on disk (see KNOWN_LIMITATIONS).
+- The cap counts the stored payload and state bytes, not the size of the file on disk (see KNOWN_LIMITATIONS). Chunk payloads are stored uncompressed (schema version 2): a point fetch of the ZSTD-compressed column took about 46 ms against 0.3 ms, so the file on disk is about 45% larger than the logical bytes the cap counts.
 - Changing a kernel or an indicator definition needs an `ENGINE_VERSION` bump; changing the table layout needs a `CACHE_SCHEMA_VERSION` bump. Either discards stale chunks without a migration.
 
 ## Alternatives

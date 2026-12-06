@@ -14,7 +14,8 @@ class Profile:
     batch_rows: int
     bg_concurrency: int
     headroom_mb: int
-    analysis_cache_mb: int = 512  # cap of the on-disk analysis cache
+    # Logical cap (stored bytes) of the analysis cache; the file on disk is ~45% larger.
+    analysis_cache_mb: int = 512
 
 
 PROFILES: dict[str, Profile] = {

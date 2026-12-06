@@ -19,6 +19,7 @@ Any number that is undefined is null.
 
 import math
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 from pydantic import BaseModel
@@ -43,17 +44,21 @@ NOTES = [
 ]
 
 
+Trend = Literal["up", "down", "flat"]
+RsiZone = Literal["overbought", "oversold", "neutral"]
+
+
 class TimeframeSummary(BaseModel):
     tf: str
     source: str
     last_ts: int | None
     bars_used: int
-    trend: str | None
+    trend: Trend | None
     close_vs_sma50_pct: float | None
     sma50_slope_pct_10: float | None
     adx: float | None
     rsi: float | None
-    rsi_zone: str | None
+    rsi_zone: RsiZone | None
     atr_pct: float | None
     atr_percentile: float | None
     range_position: float | None
@@ -64,7 +69,7 @@ class TimeframeSummary(BaseModel):
 
 class Omitted(BaseModel):
     tf: str
-    reason: str
+    reason: Literal["no data", "no primary dataset"]
 
 
 class MtfResponse(BaseModel):
@@ -91,7 +96,7 @@ def _f(x: float) -> float | None:
     return v if math.isfinite(v) else None
 
 
-def classify_trend(close: float, sma: float, slope_pct: float) -> str:
+def classify_trend(close: float, sma: float, slope_pct: float) -> Trend:
     if close > sma and slope_pct > FLAT_BAND_PCT:
         return "up"
     if close < sma and slope_pct < -FLAT_BAND_PCT:
@@ -126,11 +131,11 @@ def summarize(series: MtfSeries) -> TimeframeSummary:
             if n >= MIN_TREND_BARS and float(sma[-11]) != 0.0
             else math.nan
         )
-    trend = None
+    trend: Trend | None = None
     if n >= MIN_TREND_BARS and math.isfinite(slope) and math.isfinite(sma_last):
         trend = classify_trend(close, sma_last, slope)
     rsi_last = float(rsi[-1])
-    zone = None
+    zone: RsiZone | None = None
     if math.isfinite(rsi_last):
         zone = "overbought" if rsi_last > 70 else "oversold" if rsi_last < 30 else "neutral"
     valid_atr = atr[np.isfinite(atr)]
@@ -174,7 +179,7 @@ def _names(tfs: list[str]) -> str:
 def agreement(rows: list[TimeframeSummary]) -> list[str]:
     """Sentences about which timeframes agree on `trend`, from the rows only. Flat and null
     trends are reported as such, never merged into a direction."""
-    known = [(r.tf, r.trend) for r in rows if r.trend is not None]
+    known: list[tuple[str, str]] = [(r.tf, r.trend) for r in rows if r.trend is not None]
     unknown = [r.tf for r in rows if r.trend is None]
     out: list[str] = []
     if not known:
@@ -187,6 +192,8 @@ def agreement(rows: list[TimeframeSummary]) -> list[str]:
             ((trend, tfs),) = groups.items()
             if len(tfs) == 1:
                 out.append(f"Only {tfs[0]} has enough data to state a trend: {trend}")
+            elif trend == "flat":
+                out.append(f"{', '.join(tfs)}: trend is flat on all")
             else:
                 out.append(f"{_names(tfs)} trends agree: {trend}")
         else:
@@ -196,5 +203,6 @@ def agreement(rows: list[TimeframeSummary]) -> list[str]:
                 parts.append(f"{_names(tfs)} {verb} {trend}")
             out.append("; ".join(parts))
     if unknown and known:
-        out.append(f"{_names(unknown)} has too few bars to state a trend")
+        verb = "has" if len(unknown) == 1 else "have"
+        out.append(f"{_names(unknown)} {verb} too few bars to state a trend")
     return out

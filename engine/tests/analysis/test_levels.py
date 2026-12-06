@@ -219,3 +219,87 @@ def test_levels_capped_at_12_nearest_first(monkeypatch: pytest.MonkeyPatch) -> N
     kept = {x.price for x in res.levels}
     dropped = [p for p in all_prices if p not in kept]
     assert min(abs(p - last) for p in dropped) >= max(dist)
+
+
+def test_compute_levels_hand_case_end_to_end() -> None:
+    # peaks at 110.5 (three), troughs at 99.5 (two) plus one lone higher peak that must not
+    # become a level with min_touches 2
+    legs = [105.0, 110, 100, 110, 100, 110, 100, 125, 100, 110, 100, 105, 104, 105, 104]
+    bars = zigzag([float(v) for v in legs])
+    res = run(bars)
+    prices = {round(x.price, 1) for x in res.levels}
+    assert 125.5 not in prices and 99.5 in prices
+    assert all(x.touches >= 2 for x in res.levels)
+    only = {round(x.price, 1): x for x in run(bars, min_touches=1).levels}
+    assert 125.5 in only and only[125.5].touches == 1  # present once the minimum allows it
+
+
+def test_compute_levels_changes_before_first_pivot_never_change_counts() -> None:
+    legs = [105.0, 110, 100, 110, 100, 110, 100, 110, 100, 110, 100, 108, 101, 109, 101]
+    body = zigzag([float(v) for v in legs])
+
+    def with_lead(level: float) -> StatBars:
+        lead = np.full(20, level)
+        return StatBars(
+            ts=np.arange(20 + len(body.close), dtype=np.int64) * DAY,
+            high=np.concatenate([lead, body.high]),
+            low=np.concatenate([lead, body.low]),
+            close=np.concatenate([lead, body.close]),
+            volume=np.full(20 + len(body.close), 1000.0),
+            volume_missing=np.zeros(20 + len(body.close), dtype=np.bool_),
+        )
+
+    def counts(bars: StatBars) -> dict[float, tuple[int, int, int]]:
+        return {round(x.price, 1): (x.tests, x.held, x.broke) for x in run(bars).levels}
+
+    a, b = counts(with_lead(100.0)), counts(with_lead(105.0))  # bars before any pivot differ
+    assert a == b and a  # a level with a non-trivial history exists
+    assert any(v[0] > 0 for v in a.values())
+
+
+def test_levels_rank_and_cap_before_history(monkeypatch: pytest.MonkeyPatch) -> None:
+    bars = zigzag([105.0, 110.0, 100.0, 110.0, 100.0, 110.0, 100.0, 110.0, 100.0])
+    calls: list[int] = []
+    real = lv.level_history
+
+    def spy(*a, **k):  # type: ignore[no-untyped-def]
+        calls.append(1)
+        return real(*a, **k)
+
+    def fake(pivots: list[Pivot], atr: np.ndarray, tol: float) -> list[Cluster]:
+        return [
+            Cluster([Pivot(100.0 + 10 * j, 3, 9), Pivot(100.0 + 10 * j, 5, 12)]) for j in range(40)
+        ]
+
+    monkeypatch.setattr(lv, "level_history", spy)
+    monkeypatch.setattr(lv, "cluster_pivots", fake)
+    res = run(bars)
+    assert len(res.levels) == 12 and len(calls) == 12  # history only for the capped set
+
+
+def test_levels_under_cap_unchanged_by_ranking_first() -> None:
+    """Pins the result to the older order of work: history for every cluster, then rank."""
+    legs = [105.0, 110, 100, 110, 100, 110, 100, 110, 100, 108, 101, 109, 101]
+    bars = zigzag([float(v) for v in legs])
+    res = run(bars)
+    assert 0 < len(res.levels) <= 12
+    x = lv.kernel_input(bars)
+    rs = lv.validate_specs(
+        [lv.Spec(id="swing", params={"k": 2}), lv.Spec(id="atr", params={"n": 14})], tf="1D"
+    )
+    sw = lv.run_kernel(rs[0], x, None)[0]
+    atr = lv.run_kernel(rs[1], x, None)[0]["value"]
+    pivots, _, _ = lv._pivots_of(sw, 2)
+    last = float(bars.close[-1])
+    old = []
+    for cl in cluster_pivots(pivots, atr, 0.5):
+        if len(cl.pivots) < 2:
+            continue
+        confs = sorted(p.conf for p in cl.pivots)
+        hist = level_history(bars.high, bars.low, bars.close, atr, cl.band, confs[1])
+        gap = max(cl.band[0] - last, last - cl.band[1], 0.0)
+        old.append((gap, abs(cl.price - last), cl.price, hist))
+    old.sort(key=lambda r: (r[0], r[1]))
+    assert [(x.price, (x.tests, x.held, x.broke)) for x in res.levels] == [
+        (p, h) for _, _, p, h in old
+    ]

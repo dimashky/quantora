@@ -135,7 +135,7 @@ def test_mtf_agreement_sentences_from_numbers() -> None:
     assert agreement([row("1D", "up"), row("1h", "up"), row("5m", "down")]) == [
         "1D and 1h trends are up; 5m trend is down"
     ]
-    assert agreement([row("1D", "flat"), row("1h", "flat")]) == ["1D and 1h trends agree: flat"]
+    assert agreement([row("1D", "flat"), row("1h", "flat")]) == ["1D, 1h: trend is flat on all"]
     assert agreement([row("1D", "up"), row("1h", "flat")]) == ["1D trend is up; 1h trend is flat"]
     assert agreement([row("1D", None), row("5m", None)]) == [
         "No timeframe has enough data to state a trend"
@@ -144,6 +144,10 @@ def test_mtf_agreement_sentences_from_numbers() -> None:
     assert agreement([row("1D", "down"), row("5m", None)]) == [
         "Only 1D has enough data to state a trend: down",
         "5m has too few bars to state a trend",
+    ]
+    assert agreement([row("1D", "up"), row("1h", None), row("5m", None)]) == [
+        "Only 1D has enough data to state a trend: up",
+        "1h and 5m have too few bars to state a trend",
     ]
 
 

@@ -411,7 +411,18 @@ def _mtf_work(ctx: EngineContext, body: MtfBody) -> MtfResponse:
         )
     wanted = list(dict.fromkeys(body.timeframes)) if body.timeframes is not None else None
     chosen = [tf for tf in available if wanted is None or tf in wanted]
-    omitted = [Omitted(tf=tf, reason="no data") for tf in (wanted or []) if tf not in available]
+    has_bars = {c.timeframe for c in ctx.coverage.get(body.instrument_id) if c.bar_count > 0}
+
+    def missing(tf: str) -> Omitted:
+        # with no source named only the primary dataset of a timeframe is read
+        non_primary = body.source is None and tf in has_bars
+        return Omitted(tf=tf, reason="no primary dataset" if non_primary else "no data")
+
+    omitted = [
+        missing(tf)
+        for tf in (wanted if wanted is not None else has_bars - set(available))
+        if tf not in available
+    ]
     series: list[MtfSeries] = []
     ts_all: list[NDArray[np.int64]] = []
     flag_all: list[NDArray[np.uint8]] = []

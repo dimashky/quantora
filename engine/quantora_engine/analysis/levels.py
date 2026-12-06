@@ -25,6 +25,7 @@ Any number that is undefined is null.
 
 import math
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -49,6 +50,9 @@ NOTES = [
 ]
 
 
+Side = Literal["support", "resistance", "at"]
+
+
 class Level(BaseModel):
     price: float
     band_low: float
@@ -56,7 +60,7 @@ class Level(BaseModel):
     touches: int
     first_ts: int
     last_ts: int
-    side: str  # "support" | "resistance" | "at"
+    side: Side
     tests: int
     held: int
     broke: int
@@ -164,7 +168,7 @@ def _pivots_of(out: dict[str, F64], k: int) -> tuple[list[Pivot], int, int]:
     return found, counts[0], counts[1]
 
 
-def _side(last: float, band: tuple[float, float]) -> str:
+def _side(last: float, band: tuple[float, float]) -> Side:
     if last > band[1]:
         return "support"
     if last < band[0]:
@@ -191,21 +195,32 @@ def compute_levels(
     last = float(bars.close[-1])
     last_atr = float(atr[np.isfinite(atr)][-1])
     scale = last_atr if last_atr > 0.0 else 1.0  # ranking only
-    ranked: list[tuple[float, float, Level]] = []
+    ranked: list[tuple[float, float, Cluster]] = []
     for cl in cluster_pivots(pivots, atr, tolerance_atr):
         if len(cl.pivots) < max(min_touches, 1):
             continue
         band = cl.band
+        gap = max(band[0] - last, last - band[1], 0.0)
+        ranked.append((gap / scale, abs(cl.price - last) / scale, cl))
+    ranked.sort(key=lambda r: (r[0], r[1]))
+    levels: list[Level] = []
+    for _, _, cl in ranked[:MAX_LEVELS]:  # history is the costly part: only for the kept ones
+        band = cl.band
         confs = sorted(p.conf for p in cl.pivots)
         start = confs[min(1, len(confs) - 1)]  # the second pivot's confirmation
         tests, held, broke = level_history(bars.high, bars.low, bars.close, atr, band, start)
-        gap = max(band[0] - last, last - band[1], 0.0)
-        level = Level(
-            price=cl.price, band_low=band[0], band_high=band[1], touches=len(cl.pivots),
-            first_ts=int(bars.ts[min(p.bar for p in cl.pivots)]),
-            last_ts=int(bars.ts[max(p.bar for p in cl.pivots)]),
-            side=_side(last, band), tests=tests, held=held, broke=broke,
-        )  # fmt: skip
-        ranked.append((gap / scale, abs(cl.price - last) / scale, level))
-    ranked.sort(key=lambda r: (r[0], r[1]))
-    return LevelsCore([r[2] for r in ranked[:MAX_LEVELS]], counts)
+        levels.append(
+            Level(
+                price=cl.price,
+                band_low=band[0],
+                band_high=band[1],
+                touches=len(cl.pivots),
+                first_ts=int(bars.ts[min(p.bar for p in cl.pivots)]),
+                last_ts=int(bars.ts[max(p.bar for p in cl.pivots)]),
+                side=_side(last, band),
+                tests=tests,
+                held=held,
+                broke=broke,
+            )  # fmt: skip
+        )
+    return LevelsCore(levels, counts)

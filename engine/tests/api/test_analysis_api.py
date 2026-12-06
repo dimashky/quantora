@@ -803,3 +803,34 @@ def test_levels_and_mtf_on_seeded_dataset(
 
     snap = ctx.rm.snapshot()
     assert snap["used_mb"] == 0 and snap["active"] == []
+
+
+def test_mtf_reports_timeframe_without_primary_dataset(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, multi: int
+) -> None:
+    ctx.market_db.write(
+        lambda con: con.execute(
+            "UPDATE coverage SET is_primary = false WHERE instrument_id = ? AND timeframe = '1D'",
+            [multi],
+        )
+    )
+    d = post_mtf(client, auth, mtf_body(multi)).json()
+    assert [t["tf"] for t in d["timeframes"]] == ["1h", "5m"]
+    assert d["omitted"] == [{"tf": "1D", "reason": "no primary dataset"}]
+    named = post_mtf(client, auth, mtf_body(multi, source="alpaca")).json()
+    assert [t["tf"] for t in named["timeframes"]] == ["1D", "1h", "5m"] and not named["omitted"]
+
+
+def test_mtf_every_dataset_empty_is_a_valid_empty_answer(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, multi: int
+) -> None:
+    # coverage still claims bars, but the bars are gone
+    ctx.market_db.write(
+        lambda con: con.execute("DELETE FROM bars WHERE instrument_id = ?", [multi])
+    )
+    r = post_mtf(client, auth, mtf_body(multi))
+    assert r.status_code == 200, r.text
+    d = json.loads(r.text, parse_constant=_no_constants)
+    assert d["timeframes"] == [] and len(d["omitted"]) == 3
+    assert d["evidence"]["timeframe"] == "" and d["evidence"]["range_start"] is None
+    assert d["agreement"] == ["No timeframe has enough data to state a trend"]

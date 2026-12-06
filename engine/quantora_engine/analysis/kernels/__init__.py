@@ -48,6 +48,7 @@ KERNELS: dict[str, Kernel] = {
     "mfi": rolling.mfi,
     "hv": rolling.hv,
     "ichimoku": rolling.ichimoku,
+    "swing": rolling.swing,
 }
 
 

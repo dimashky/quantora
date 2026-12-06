@@ -161,7 +161,12 @@ describe("PLACEMENT", () => {
     // Flags and direction are not drawn here.
     expect(names("obv")).toEqual(["value"]);
     expect(names("ad")).toEqual(["value"]);
-    expect(names("supertrend")).toEqual(["value"]);
+    // Supertrend's one value column is drawn as an up part and a down part.
+    expect(names("supertrend")).toEqual(["value", "value"]);
+    expect(PLACEMENT.supertrend?.outputs.map((o) => o.side)).toEqual([
+      "up",
+      "down",
+    ]);
   });
 
   it("reference_lines_cover_the_bounded_oscillators", () => {

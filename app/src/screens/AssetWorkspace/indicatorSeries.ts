@@ -20,6 +20,11 @@ export interface OutputPlacement {
   name: string;
   style: "line" | "histogram";
   role?: "band";
+  /**
+   * One column drawn as two series, split by the indicator's `direction` output: the
+   * `up` part holds the bars where it is positive, the `down` part where it is negative.
+   */
+  side?: "up" | "down";
 }
 
 const line = (name: string, role?: "band"): OutputPlacement =>
@@ -28,7 +33,7 @@ const value = [line("value")];
 
 /**
  * Where each indicator draws. Outputs not listed (the `restart` flags of OBV and A/D,
- * Supertrend's `direction`) are not drawn.
+ * Supertrend's `direction`, which only splits its line) are not drawn.
  */
 export const PLACEMENT: Record<
   string,
@@ -57,7 +62,13 @@ export const PLACEMENT: Record<
   atr: { kind: "sub", outputs: [{ name: "value", style: "line" }] },
   obv: { kind: "sub", outputs: [{ name: "value", style: "line" }] },
   relvol: { kind: "sub", outputs: [{ name: "value", style: "line" }] },
-  supertrend: { kind: "overlay", outputs: value },
+  supertrend: {
+    kind: "overlay",
+    outputs: [
+      { name: "value", style: "line", side: "up" },
+      { name: "value", style: "line", side: "down" },
+    ],
+  },
   keltner: {
     kind: "overlay",
     outputs: [line("mid"), line("upper", "band"), line("lower", "band")],

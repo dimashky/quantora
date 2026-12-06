@@ -569,6 +569,14 @@ describe("Chart indicators", () => {
       needs_volume: true,
     },
     defOf(
+      "supertrend",
+      ["value", "direction"],
+      [
+        { name: "n", default: 10 },
+        { name: "mult", default: 3, kind: "float" },
+      ],
+    ),
+    defOf(
       "ichimoku",
       ["tenkan", "kijun", "senkou_a", "senkou_b", "chikou"],
       [
@@ -767,6 +775,66 @@ describe("Chart indicators", () => {
     expect(sma?.options.color).toBe("#2F5FD0");
     expect(rsi?.options.color).toBe("#B0287A");
     expect(lwc.seriesCount()).toBe(baseline + 2);
+  });
+
+  describe("Supertrend", () => {
+    const ST = item(
+      "supertrend",
+      { n: 10, mult: 3 },
+      "supertrend(n=10,mult=3.0)",
+      "Supertrend (10, 3)",
+      0,
+    );
+    /** Up for bars 0..19, down from 20 on; the line is 10 + i from bar 2. */
+    const show = (w: BarWindow) => {
+      const r = resultFor(w, [
+        "supertrend_10_3p0.value",
+        "supertrend_10_3p0.direction",
+      ]);
+      const dir = r.columns[1];
+      if (dir)
+        dir.values = Float64Array.from(w.ts, (_, i) => (i < 20 ? 1 : -1));
+      return (
+        <Chart
+          win={w}
+          precision={2}
+          onEdge={() => undefined}
+          indicators={{ items: [ST], result: r, defs }}
+        />
+      );
+    };
+
+    it("supertrend_down_segments_are_dashed_and_fall_coloured", () => {
+      render(show(fullWindow(40)));
+      const [up, down] = lwc.seriesOf("line");
+      expect(lwc.seriesOf("line")).toHaveLength(2);
+      const vals = (s: typeof up) =>
+        (s?.data as { value?: number }[]).map((p) => p.value);
+      // Up bars carry the rise token, solid; down bars the fall token, dashed.
+      expect(up?.options.color).toBe(BASE_COLORS.rise);
+      expect(up?.options.lineStyle).toBe(0);
+      expect(down?.options.color).toBe(BASE_COLORS.fall);
+      expect(down?.options.lineStyle).toBe(2);
+      // Each series holds only its own bars (whitespace elsewhere); warm-up stays empty.
+      expect(vals(up)[1]).toBeUndefined();
+      expect(vals(up)[10]).toBe(20);
+      expect(vals(up)[20]).toBeUndefined();
+      expect(vals(down)[19]).toBeUndefined();
+      expect(vals(down)[20]).toBe(30);
+      expect(vals(down)[39]).toBe(49);
+    });
+
+    it("supertrend_legend_names_direction_in_text", () => {
+      render(show(fullWindow(40)));
+      const group = screen.getByRole("group", { name: "Indicators" });
+      const text = () => group.querySelector("[data-ik]")?.textContent;
+      // No crosshair: the last bar, which is down.
+      expect(text()).toBe("49.00 down");
+      act(() => {
+        for (const l of lwc.state.moves) l({ logical: 10 });
+      });
+      expect(text()).toBe("20.00 up");
+    });
   });
 
   describe("Ichimoku", () => {

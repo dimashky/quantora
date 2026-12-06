@@ -352,7 +352,11 @@ function lineOptions(
       out.name === "mid" || out.name === "signal" || out.name === "chikou"
         ? 1
         : 2,
-    lineStyle: out.name === "signal" ? LineStyle.Dashed : LineStyle.Solid,
+    // Dashed is the shape cue for "down" and for the signal line; colour is not alone.
+    lineStyle:
+      out.name === "signal" || out.side === "down"
+        ? LineStyle.Dashed
+        : LineStyle.Solid,
     priceLineVisible: false,
     lastValueVisible: false,
     crosshairMarkerVisible: false,
@@ -364,7 +368,11 @@ function applyPartColor(
   item: ChartIndicator,
   c: ColorTokens,
 ): void {
-  const color = seriesColor(c, item.colorIndex);
+  const color = part.out.side
+    ? part.out.side === "up"
+      ? c.rise
+      : c.fall
+    : seriesColor(c, item.colorIndex);
   if (part.out.style === "histogram")
     (part.api as ISeriesApi<"Histogram">).applyOptions({
       color: withAlpha(color, 0.5),
@@ -477,13 +485,17 @@ function paintIndicators(
     const at = drawn ? lowerBound(drawn.ts, ts) : -1;
     const found = drawn !== null && drawn.ts[at] === ts;
     el.textContent = entry.parts
-      .map((p) =>
-        formatIndicator(
-          entry.item.spec.id,
-          found ? entry.values.get(p.out.name)?.[at] : undefined,
-          precision,
-        ),
-      )
+      .filter((p) => p.out.side !== "down")
+      .map((p) => {
+        const v = found ? entry.values.get(p.out.name)?.[at] : undefined;
+        const text = formatIndicator(entry.item.spec.id, v, precision);
+        if (!p.out.side) return text;
+        // A split line reads as text too: the direction at this bar, not colour alone.
+        const d = found ? entry.values.get("direction")?.[at] : undefined;
+        return d === undefined || Number.isNaN(d) || text === "\u2014"
+          ? text
+          : `${text} ${d > 0 ? "up" : "down"}`;
+      })
       .join("  ");
   }
 }
@@ -805,11 +817,39 @@ export function Chart({
           continue;
         }
         const kijun = def.params.find((p) => p.name === "kijun")?.default;
+        const dirColumn = indResult.columns.find(
+          (c) => c.key === `${prefix}.direction`,
+        );
+        const dirPoints = dirColumn
+          ? seriesData(win, indResult, dirColumn)
+          : [];
+        if (PLACEMENT[item.spec.id]?.outputs.some((o) => o.side))
+          entry.values.set(
+            "direction",
+            Float64Array.from(dirPoints, (p) => p.value ?? NaN),
+          );
         for (const part of entry.parts) {
           const column = indResult.columns.find(
             (c) => c.key === `${prefix}.${part.out.name}`,
           );
           let points = column ? seriesData(win, indResult, column) : [];
+          if (part.out.side) {
+            // One column, two series: each keeps the bars of its own direction.
+            const want = part.out.side === "up" ? 1 : -1;
+            points = points.map((p, i) =>
+              p.value !== undefined &&
+              Math.sign(dirPoints[i]?.value ?? 0) === want
+                ? p
+                : { time: p.time },
+            );
+            entry.values.set(
+              "value",
+              Float64Array.from(
+                column ? seriesData(win, indResult, column) : [],
+                (p) => p.value ?? NaN,
+              ),
+            );
+          }
           // Ichimoku's spans and chikou are drawn displaced by index; the legend reads
           // the same displaced values.
           const shift = displacementFor(
@@ -832,7 +872,8 @@ export function Chart({
             });
           }
           part.api.setData(points);
-          entry.values.set(part.out.name, vals);
+          // A split line's legend reads the whole column, set above, not one side.
+          if (!part.out.side) entry.values.set(part.out.name, vals);
         }
         if (entry.cloud)
           entry.cloud.setData(

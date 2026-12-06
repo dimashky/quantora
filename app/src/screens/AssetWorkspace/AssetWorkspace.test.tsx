@@ -211,6 +211,9 @@ interface Answers {
   levels?: unknown;
   /** The answer to `POST /analysis/patterns` (a promise, or a value). */
   patterns?: unknown;
+  /** The answers to `POST /analysis/correlation` and `POST /analysis/regimes`. */
+  correlation?: unknown;
+  regimes?: unknown;
 }
 
 const EMPTY_LEVELS = {
@@ -225,6 +228,58 @@ const EMPTY_PATTERNS = {
   rules: {},
   definitions_version: "2d.2",
   evidence: { notes: [] },
+};
+
+const EMPTY_CORRELATION = {
+  n: 0,
+  aligned_bars: 0,
+  matrix: [[1]],
+  spearman: [[1]],
+  per_instrument: [],
+  pair: {
+    base_id: 2,
+    benchmark_id: 3,
+    window: 60,
+    beta: null,
+    alpha_per_bar: null,
+    r2: null,
+    corr: null,
+    residual_stdev: null,
+    recent: { corr: null, n: 0, lo: null, hi: null },
+    prior: { corr: null, n: 0, lo: null, hi: null },
+    full: { corr: null, n: 0, lo: null, hi: null },
+    change: null,
+    rolling: [],
+  },
+  notes: [],
+  definitions_version: "2e",
+  evidence: [],
+};
+
+const EMPTY_REGIMES = {
+  current: {
+    trend: {
+      label: null,
+      close: null,
+      sma50: null,
+      close_vs_sma50_pct: null,
+      sma50_slope_pct_10: null,
+    },
+    volatility: { label: null, atr_pct: null, percentile: null },
+    momentum: { label: null, roc_pct: null, percentile: null },
+    drawdown: {
+      label: null,
+      drawdown_pct: null,
+      high: null,
+      bars_since_correction: null,
+    },
+  },
+  segments: { trend: [], volatility: [], momentum: [], drawdown: [] },
+  summary: [],
+  min_history: 60,
+  notes: [],
+  definitions_version: "2e",
+  evidence: {},
 };
 
 const REGISTRY: IndicatorDef[] = [
@@ -279,6 +334,10 @@ function engineAnswers(a: Answers) {
         return Promise.resolve(a.levels ?? EMPTY_LEVELS);
       case "/analysis/patterns":
         return Promise.resolve(a.patterns ?? EMPTY_PATTERNS);
+      case "/analysis/correlation":
+        return Promise.resolve(a.correlation ?? EMPTY_CORRELATION);
+      case "/analysis/regimes":
+        return Promise.resolve(a.regimes ?? EMPTY_REGIMES);
       case "/settings/network-mode":
         return Promise.resolve({ network_mode: "sync" });
       case "/sync":
@@ -2138,6 +2197,90 @@ describe("AssetWorkspace opened from Data at a dataset and time", () => {
             name: "Chart patterns found",
           }),
         ).toBeTruthy();
+      });
+    });
+
+    describe("relationships and regimes", () => {
+      const callsTo = (p: string) =>
+        apiCall.mock.calls.filter(([, path]) => path === p);
+
+      it("comparison selection persists per instrument and asks only once a comparison is chosen", async () => {
+        engineAnswers({
+          instruments: [BTC, ETH],
+          coverage: {
+            2: [cov(2, "1h", "binance")],
+            3: [cov(3, "1h", "binance")],
+          },
+        });
+        fetchBars.mockResolvedValue(page(100));
+        const user = userEvent.setup();
+        renderWorkspace();
+        await screen.findByTestId("chart");
+        // Not opened: nothing asked for.
+        expect(callsTo("/analysis/correlation")).toHaveLength(0);
+        expect(callsTo("/analysis/regimes")).toHaveLength(0);
+
+        await user.click(screen.getByRole("tab", { name: "Relationships" }));
+        // Opened with no comparison: the picker explains, nothing is asked for.
+        expect(
+          screen.getByText(/Choose up to 5 other instruments/),
+        ).toBeTruthy();
+        expect(callsTo("/analysis/correlation")).toHaveLength(0);
+        expect(callsTo("/analysis/regimes")).toHaveLength(0);
+
+        await user.selectOptions(
+          screen.getByRole("combobox", {
+            name: "Add an instrument to compare",
+          }),
+          "3",
+        );
+        await waitFor(() => {
+          expect(callsTo("/analysis/correlation")).toHaveLength(1);
+        });
+        expect(callsTo("/analysis/correlation")[0]?.[2]).toMatchObject({
+          body: {
+            instrument_ids: [2, 3],
+            tf: "1h",
+            sources: { "2": "binance" },
+            start: T0,
+            end: T0 + 99 * HOUR,
+          },
+        });
+        // Saved with this instrument's layout, and no other's.
+        expect(useLayoutStore.getState().byInstrument[2]?.compare).toEqual([3]);
+        expect(useLayoutStore.getState().byInstrument[3]).toBeUndefined();
+        expect(callsTo("/analysis/regimes")).toHaveLength(0);
+
+        await user.click(screen.getByRole("tab", { name: "Regimes" }));
+        await waitFor(() => {
+          expect(callsTo("/analysis/regimes")).toHaveLength(1);
+        });
+        expect(callsTo("/analysis/regimes")[0]?.[2]).toMatchObject({
+          body: { instrument_id: 2, tf: "1h", source: "binance" },
+        });
+      });
+
+      it("a saved comparison is read back on the next visit", async () => {
+        engineAnswers({
+          instruments: [BTC, ETH],
+          coverage: {
+            2: [cov(2, "1h", "binance")],
+            3: [cov(3, "1h", "binance")],
+          },
+        });
+        fetchBars.mockResolvedValue(page(100));
+        useLayoutStore.getState().update(2, { compare: [3] });
+        const user = userEvent.setup();
+        renderWorkspace();
+        await screen.findByTestId("chart");
+        await user.click(screen.getByRole("tab", { name: "Relationships" }));
+        const list = await screen.findByRole("list", {
+          name: "Instruments compared with BTCUSDT",
+        });
+        expect(within(list).getByText("ETHUSDT")).toBeTruthy();
+        await waitFor(() => {
+          expect(callsTo("/analysis/correlation")).toHaveLength(1);
+        });
       });
     });
 

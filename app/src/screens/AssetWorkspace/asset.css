@@ -1269,3 +1269,97 @@
   font-size: var(--q-text-12);
   line-height: var(--q-leading-12);
 }
+
+/* Relationships tab: the instruments chosen to compare with, and the rolling line. */
+.q-compare-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--q-space-2);
+  margin: 0 0 var(--q-space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.q-compare-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--q-space-2);
+  padding: 2px var(--q-space-2);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-control);
+  font-size: var(--q-text-12);
+}
+
+.q-compare-remove {
+  padding: 0 var(--q-space-1);
+  border: 0;
+  background: none;
+  color: var(--q-mist);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.q-compare-remove:hover {
+  color: var(--q-snow);
+}
+
+.q-compare-add {
+  display: grid;
+  gap: var(--q-space-1);
+}
+
+.q-compare-label {
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+}
+
+.q-compare-select {
+  height: var(--q-control-height);
+  padding: 0 var(--q-space-2);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-control);
+  background: var(--q-night);
+  color: var(--q-snow);
+  font: inherit;
+}
+
+.q-compare-select:disabled {
+  color: var(--q-mist);
+}
+
+.q-compare-select:focus-visible,
+.q-compare-remove:focus-visible {
+  outline: 2px solid var(--q-accent);
+  outline-offset: 1px;
+}
+
+.q-rolling {
+  width: 100%;
+  height: auto;
+  margin-top: var(--q-space-2);
+}
+
+.q-rolling-line {
+  stroke: var(--q-series-3);
+  stroke-width: 1.5;
+}
+
+.q-rolling-dot {
+  fill: var(--q-series-3);
+}
+
+.q-rolling-zero {
+  stroke: var(--q-snow);
+  stroke-width: 1;
+}
+
+.q-rolling-grid {
+  stroke: var(--q-hairline);
+  stroke-dasharray: 2 3;
+}
+
+.q-rolling-values {
+  max-height: 12em;
+  overflow-y: auto;
+}

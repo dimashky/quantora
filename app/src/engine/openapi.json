@@ -258,6 +258,188 @@
         "title": "CorporateActionOut",
         "type": "object"
       },
+      "CorrelationBody": {
+        "additionalProperties": false,
+        "properties": {
+          "adjust": {
+            "default": "split",
+            "enum": [
+              "raw",
+              "split"
+            ],
+            "title": "Adjust",
+            "type": "string"
+          },
+          "benchmark_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Id"
+          },
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "instrument_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 12,
+            "minItems": 2,
+            "title": "Instrument Ids",
+            "type": "array"
+          },
+          "sessions": {
+            "default": "all",
+            "enum": [
+              "regular",
+              "all"
+            ],
+            "title": "Sessions",
+            "type": "string"
+          },
+          "sources": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sources"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          },
+          "tf": {
+            "enum": [
+              "1m",
+              "5m",
+              "15m",
+              "30m",
+              "1h",
+              "4h",
+              "1D",
+              "1W",
+              "1M"
+            ],
+            "title": "Tf",
+            "type": "string"
+          },
+          "window": {
+            "default": 60,
+            "maximum": 500.0,
+            "minimum": 10.0,
+            "title": "Window",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "instrument_ids",
+          "tf",
+          "start",
+          "end"
+        ],
+        "title": "CorrelationBody",
+        "type": "object"
+      },
+      "CorrelationResponse": {
+        "properties": {
+          "aligned_bars": {
+            "title": "Aligned Bars",
+            "type": "integer"
+          },
+          "definitions_version": {
+            "title": "Definitions Version",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceMeta"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "matrix": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "title": "Matrix",
+            "type": "array"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "pair": {
+            "$ref": "#/components/schemas/PairStats"
+          },
+          "per_instrument": {
+            "items": {
+              "$ref": "#/components/schemas/InstrumentCount"
+            },
+            "title": "Per Instrument",
+            "type": "array"
+          },
+          "spearman": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "title": "Spearman",
+            "type": "array"
+          }
+        },
+        "required": [
+          "matrix",
+          "spearman",
+          "n",
+          "aligned_bars",
+          "per_instrument",
+          "pair",
+          "notes",
+          "definitions_version",
+          "evidence"
+        ],
+        "title": "CorrelationResponse",
+        "type": "object"
+      },
       "Coverage": {
         "properties": {
           "bar_count": {
@@ -519,6 +701,30 @@
         "title": "CoverageRow",
         "type": "object"
       },
+      "Current": {
+        "properties": {
+          "drawdown": {
+            "$ref": "#/components/schemas/DrawdownNow"
+          },
+          "momentum": {
+            "$ref": "#/components/schemas/MomentumNow"
+          },
+          "trend": {
+            "$ref": "#/components/schemas/TrendNow"
+          },
+          "volatility": {
+            "$ref": "#/components/schemas/VolatilityNow"
+          }
+        },
+        "required": [
+          "trend",
+          "volatility",
+          "momentum",
+          "drawdown"
+        ],
+        "title": "Current",
+        "type": "object"
+      },
       "Deleted": {
         "properties": {
           "bars_deleted": {
@@ -682,6 +888,67 @@
           "detail"
         ],
         "title": "Detection",
+        "type": "object"
+      },
+      "DrawdownNow": {
+        "properties": {
+          "bars_since_correction": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bars Since Correction"
+          },
+          "drawdown_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawdown Pct"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "enum": [
+                  "correction",
+                  "recovery",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          }
+        },
+        "required": [
+          "label",
+          "drawdown_pct",
+          "high",
+          "bars_since_correction"
+        ],
+        "title": "DrawdownNow",
         "type": "object"
       },
       "EvidenceMeta": {
@@ -1469,6 +1736,34 @@
         "title": "Instrument",
         "type": "object"
       },
+      "InstrumentCount": {
+        "properties": {
+          "bars": {
+            "title": "Bars",
+            "type": "integer"
+          },
+          "dropped": {
+            "title": "Dropped",
+            "type": "integer"
+          },
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "integer"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instrument_id",
+          "symbol",
+          "bars",
+          "dropped"
+        ],
+        "title": "InstrumentCount",
+        "type": "object"
+      },
       "IssueOut": {
         "properties": {
           "detail": {
@@ -1890,6 +2185,55 @@
         "title": "Metrics",
         "type": "object"
       },
+      "MomentumNow": {
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "enum": [
+                  "strong_up",
+                  "none",
+                  "strong_down"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "percentile": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percentile"
+          },
+          "roc_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roc Pct"
+          }
+        },
+        "required": [
+          "label",
+          "roc_pct",
+          "percentile"
+        ],
+        "title": "MomentumNow",
+        "type": "object"
+      },
       "MtfBody": {
         "additionalProperties": false,
         "properties": {
@@ -2089,6 +2433,121 @@
           "kind"
         ],
         "title": "OutputDef",
+        "type": "object"
+      },
+      "PairStats": {
+        "properties": {
+          "alpha_per_bar": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpha Per Bar"
+          },
+          "base_id": {
+            "title": "Base Id",
+            "type": "integer"
+          },
+          "benchmark_id": {
+            "title": "Benchmark Id",
+            "type": "integer"
+          },
+          "beta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beta"
+          },
+          "change": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change"
+          },
+          "corr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corr"
+          },
+          "full": {
+            "$ref": "#/components/schemas/WindowCorr"
+          },
+          "prior": {
+            "$ref": "#/components/schemas/WindowCorr"
+          },
+          "r2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R2"
+          },
+          "recent": {
+            "$ref": "#/components/schemas/WindowCorr"
+          },
+          "residual_stdev": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Residual Stdev"
+          },
+          "rolling": {
+            "items": {
+              "$ref": "#/components/schemas/RollingPoint"
+            },
+            "title": "Rolling",
+            "type": "array"
+          },
+          "window": {
+            "title": "Window",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "base_id",
+          "benchmark_id",
+          "window",
+          "beta",
+          "alpha_per_bar",
+          "r2",
+          "corr",
+          "residual_stdev",
+          "recent",
+          "prior",
+          "full",
+          "change",
+          "rolling"
+        ],
+        "title": "PairStats",
         "type": "object"
       },
       "ParamSpec": {
@@ -2634,6 +3093,141 @@
         "title": "Rate",
         "type": "object"
       },
+      "RegimesBody": {
+        "additionalProperties": false,
+        "properties": {
+          "adjust": {
+            "default": "split",
+            "enum": [
+              "raw",
+              "split"
+            ],
+            "title": "Adjust",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "integer"
+          },
+          "sessions": {
+            "default": "all",
+            "enum": [
+              "regular",
+              "all"
+            ],
+            "title": "Sessions",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          },
+          "tf": {
+            "enum": [
+              "1m",
+              "5m",
+              "15m",
+              "30m",
+              "1h",
+              "4h",
+              "1D",
+              "1W",
+              "1M"
+            ],
+            "title": "Tf",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instrument_id",
+          "tf",
+          "start",
+          "end"
+        ],
+        "title": "RegimesBody",
+        "type": "object"
+      },
+      "RegimesResponse": {
+        "properties": {
+          "bars": {
+            "title": "Bars",
+            "type": "integer"
+          },
+          "current": {
+            "$ref": "#/components/schemas/Current"
+          },
+          "definitions_version": {
+            "title": "Definitions Version",
+            "type": "string"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/EvidenceMeta"
+          },
+          "min_history": {
+            "title": "Min History",
+            "type": "integer"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "segments": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/Segment"
+              },
+              "type": "array"
+            },
+            "propertyNames": {
+              "enum": [
+                "trend",
+                "volatility",
+                "momentum",
+                "drawdown"
+              ]
+            },
+            "title": "Segments",
+            "type": "object"
+          },
+          "summary": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryRow"
+            },
+            "title": "Summary",
+            "type": "array"
+          }
+        },
+        "required": [
+          "current",
+          "segments",
+          "summary",
+          "min_history",
+          "bars",
+          "notes",
+          "definitions_version",
+          "evidence"
+        ],
+        "title": "RegimesResponse",
+        "type": "object"
+      },
       "Resources": {
         "properties": {
           "active": {
@@ -2784,6 +3378,92 @@
           "es95"
         ],
         "title": "ReturnStats",
+        "type": "object"
+      },
+      "RollingPoint": {
+        "properties": {
+          "corr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corr"
+          },
+          "ts": {
+            "title": "Ts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ts",
+          "corr"
+        ],
+        "title": "RollingPoint",
+        "type": "object"
+      },
+      "Segment": {
+        "properties": {
+          "bars": {
+            "title": "Bars",
+            "type": "integer"
+          },
+          "end_ts": {
+            "title": "End Ts",
+            "type": "integer"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "enum": [
+                  "up",
+                  "down",
+                  "sideways"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "high",
+                  "normal",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "strong_up",
+                  "none",
+                  "strong_down"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "correction",
+                  "recovery",
+                  "none"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Label"
+          },
+          "start_ts": {
+            "title": "Start Ts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start_ts",
+          "end_ts",
+          "bars",
+          "label"
+        ],
+        "title": "Segment",
         "type": "object"
       },
       "SeriesBody": {
@@ -3254,6 +3934,114 @@
           "evidence"
         ],
         "title": "StatsResponse",
+        "type": "object"
+      },
+      "SummaryRow": {
+        "properties": {
+          "dimension": {
+            "enum": [
+              "trend",
+              "volatility",
+              "momentum",
+              "drawdown"
+            ],
+            "title": "Dimension",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "enum": [
+                  "up",
+                  "down",
+                  "sideways"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "high",
+                  "normal",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "strong_up",
+                  "none",
+                  "strong_down"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "correction",
+                  "recovery",
+                  "none"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Label"
+          },
+          "mean_duration_bars": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Duration Bars"
+          },
+          "mean_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Return"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "segments": {
+            "title": "Segments",
+            "type": "integer"
+          },
+          "share": {
+            "title": "Share",
+            "type": "number"
+          },
+          "stdev_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stdev Return"
+          }
+        },
+        "required": [
+          "dimension",
+          "label",
+          "share",
+          "segments",
+          "mean_duration_bars",
+          "mean_return",
+          "stdev_return",
+          "n"
+        ],
+        "title": "SummaryRow",
         "type": "object"
       },
       "SymbolHit": {
@@ -3887,6 +4675,79 @@
         "title": "TimeframeSummary",
         "type": "object"
       },
+      "TrendNow": {
+        "properties": {
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "close_vs_sma50_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Vs Sma50 Pct"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "enum": [
+                  "up",
+                  "down",
+                  "sideways"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "sma50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sma50"
+          },
+          "sma50_slope_pct_10": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sma50 Slope Pct 10"
+          }
+        },
+        "required": [
+          "label",
+          "close",
+          "sma50",
+          "close_vs_sma50_pct",
+          "sma50_slope_pct_10"
+        ],
+        "title": "TrendNow",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -3925,6 +4786,55 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VolatilityNow": {
+        "properties": {
+          "atr_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Atr Pct"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "normal",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "percentile": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percentile"
+          }
+        },
+        "required": [
+          "label",
+          "atr_pct",
+          "percentile"
+        ],
+        "title": "VolatilityNow",
         "type": "object"
       },
       "Watchlist": {
@@ -4122,6 +5032,55 @@
         },
         "title": "WatchlistSyncRequest",
         "type": "object"
+      },
+      "WindowCorr": {
+        "properties": {
+          "corr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corr"
+          },
+          "hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hi"
+          },
+          "lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lo"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "corr",
+          "n",
+          "lo",
+          "hi"
+        ],
+        "title": "WindowCorr",
+        "type": "object"
       }
     }
   },
@@ -4147,6 +5106,48 @@
           }
         },
         "summary": "Clear Cache",
+        "tags": [
+          "analysis"
+        ]
+      }
+    },
+    "/analysis/correlation": {
+      "post": {
+        "description": "Correlation, beta and rolling correlation of the aligned returns of 2 to 12\ninstruments. Inline only, never cached.",
+        "operationId": "post_correlation_analysis_correlation_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrelationBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrelationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Correlation",
         "tags": [
           "analysis"
         ]
@@ -4298,6 +5299,48 @@
           }
         },
         "summary": "Post Patterns",
+        "tags": [
+          "analysis"
+        ]
+      }
+    },
+    "/analysis/regimes": {
+      "post": {
+        "description": "Causal trend, volatility, momentum and drawdown labels of one bounded window. Inline\nonly, never cached.",
+        "operationId": "post_regimes_analysis_regimes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegimesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegimesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Regimes",
         "tags": [
           "analysis"
         ]

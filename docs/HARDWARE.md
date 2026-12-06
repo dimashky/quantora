@@ -64,6 +64,16 @@ Reading: **`relvol_tod` is slow and its cache blobs are large.** Its state holds
 
   Random-walk data; no case reached 1 s. The engine suite takes the same input shape in the tests.
 
+  - **Relationships latency (Phase 2E)** (`engine/bench/relationships_latency.py`, result in `engine/bench/results/relationships_latency.json`, run at commit 3550ca9 from a clean tree with no test run active): same machine (Apple M3 Pro, 18 GB, macOS 27.2.1), offline, tmp data folder, 20,000 1h random-walk bars per instrument seeded through the real stores, in-process through the real app, five requests per case (min / median / max). Memory was not measured for these requests.
+
+| Request | Min / median / max | Returned |
+|---|---|---|
+| `POST /analysis/correlation`, 3 instruments | 0.062 / 0.068 / 0.210 s | 19,999 aligned returns, 400 rolling points |
+| `POST /analysis/correlation`, 12 instruments (the cap) | 0.356 / 0.381 / 0.401 s | 19,999 aligned returns, 400 rolling points |
+| `POST /analysis/regimes`, 1 instrument | 0.070 / 0.071 / 0.086 s | 200 trend, volatility and momentum segments, 148 drawdown segments |
+
+  Random-walk data with identical bar times, so every bar aligns; no case reached 1 s.
+
 ## Memory pressure (M7 check 5)
 On the reference machine (2026-12-05, commit 62b93da), Economy with a background 1m sync and re-touched ballast added in steps: **elevated** at 7 GB of ballast (level 2, compressed Δ 3.8 GB/60 s), **critical** at 8 GB (swap Δ 1.26 GB/60 s). 6 GB added at once went straight to critical (swap Δ 3.8 GB). Pageouts stayed at 0/s. Critical cleared about a minute later even with the ballast still held, once macOS had finished swapping. No threshold changed. Details in `docs/VERIFICATION.md`, check 5.
 

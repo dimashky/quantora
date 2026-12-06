@@ -21,6 +21,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/analysis/correlation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Correlation
+         * @description Correlation, beta and rolling correlation of the aligned returns of 2 to 12
+         *     instruments. Inline only, never cached.
+         */
+        post: operations["post_correlation_analysis_correlation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analysis/indicators": {
         parameters: {
             query?: never;
@@ -94,6 +115,27 @@ export interface paths {
          *     cached.
          */
         post: operations["post_patterns_analysis_patterns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analysis/regimes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Regimes
+         * @description Causal trend, volatility, momentum and drawdown labels of one bounded window. Inline
+         *     only, never cached.
+         */
+        post: operations["post_regimes_analysis_regimes_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -839,6 +881,63 @@ export interface components {
             /** Source */
             source: string;
         };
+        /** CorrelationBody */
+        CorrelationBody: {
+            /**
+             * Adjust
+             * @default split
+             * @enum {string}
+             */
+            adjust: "raw" | "split";
+            /** Benchmark Id */
+            benchmark_id?: number | null;
+            /** End */
+            end: number;
+            /** Instrument Ids */
+            instrument_ids: number[];
+            /**
+             * Sessions
+             * @default all
+             * @enum {string}
+             */
+            sessions: "regular" | "all";
+            /** Sources */
+            sources?: {
+                [key: string]: string;
+            } | null;
+            /** Start */
+            start: number;
+            /**
+             * Tf
+             * @enum {string}
+             */
+            tf: "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1D" | "1W" | "1M";
+            /**
+             * Window
+             * @default 60
+             */
+            window: number;
+        };
+        /** CorrelationResponse */
+        CorrelationResponse: {
+            /** Aligned Bars */
+            aligned_bars: number;
+            /** Definitions Version */
+            definitions_version: string;
+            /** Evidence */
+            evidence: components["schemas"]["EvidenceMeta"][];
+            /** Matrix */
+            matrix: (number | null)[][];
+            /** N */
+            n: number;
+            /** Notes */
+            notes: string[];
+            pair: components["schemas"]["PairStats"];
+            /** Per Instrument */
+            per_instrument: components["schemas"]["InstrumentCount"][];
+            /** Spearman */
+            spearman: (number | null)[][];
+        };
         /** Coverage */
         Coverage: {
             /** Bar Count */
@@ -908,6 +1007,13 @@ export interface components {
             /** Volume Scope */
             volume_scope: string;
         };
+        /** Current */
+        Current: {
+            drawdown: components["schemas"]["DrawdownNow"];
+            momentum: components["schemas"]["MomentumNow"];
+            trend: components["schemas"]["TrendNow"];
+            volatility: components["schemas"]["VolatilityNow"];
+        };
         /** Deleted */
         Deleted: {
             /** Bars Deleted */
@@ -953,6 +1059,17 @@ export interface components {
              * @enum {string}
              */
             status: "confirmed" | "unconfirmed" | "pending";
+        };
+        /** DrawdownNow */
+        DrawdownNow: {
+            /** Bars Since Correction */
+            bars_since_correction: number | null;
+            /** Drawdown Pct */
+            drawdown_pct: number | null;
+            /** High */
+            high: number | null;
+            /** Label */
+            label: ("correction" | "recovery" | "none") | null;
         };
         /** EvidenceMeta */
         EvidenceMeta: {
@@ -1240,6 +1357,17 @@ export interface components {
             /** Tz */
             tz: string | null;
         };
+        /** InstrumentCount */
+        InstrumentCount: {
+            /** Bars */
+            bars: number;
+            /** Dropped */
+            dropped: number;
+            /** Instrument Id */
+            instrument_id: number;
+            /** Symbol */
+            symbol: string;
+        };
         /** IssueOut */
         IssueOut: {
             /** Detail */
@@ -1387,6 +1515,15 @@ export interface components {
             /** Wired Bytes */
             wired_bytes: number;
         };
+        /** MomentumNow */
+        MomentumNow: {
+            /** Label */
+            label: ("strong_up" | "none" | "strong_down") | null;
+            /** Percentile */
+            percentile: number | null;
+            /** Roc Pct */
+            roc_pct: number | null;
+        };
         /** MtfBody */
         MtfBody: {
             /**
@@ -1458,6 +1595,32 @@ export interface components {
             kind: "float" | "flag";
             /** Name */
             name: string;
+        };
+        /** PairStats */
+        PairStats: {
+            /** Alpha Per Bar */
+            alpha_per_bar: number | null;
+            /** Base Id */
+            base_id: number;
+            /** Benchmark Id */
+            benchmark_id: number;
+            /** Beta */
+            beta: number | null;
+            /** Change */
+            change: number | null;
+            /** Corr */
+            corr: number | null;
+            full: components["schemas"]["WindowCorr"];
+            prior: components["schemas"]["WindowCorr"];
+            /** R2 */
+            r2: number | null;
+            recent: components["schemas"]["WindowCorr"];
+            /** Residual Stdev */
+            residual_stdev: number | null;
+            /** Rolling */
+            rolling: components["schemas"]["RollingPoint"][];
+            /** Window */
+            window: number;
         };
         /** ParamSpec */
         ParamSpec: {
@@ -1657,6 +1820,53 @@ export interface components {
             /** Used */
             used: number;
         };
+        /** RegimesBody */
+        RegimesBody: {
+            /**
+             * Adjust
+             * @default split
+             * @enum {string}
+             */
+            adjust: "raw" | "split";
+            /** End */
+            end: number;
+            /** Instrument Id */
+            instrument_id: number;
+            /**
+             * Sessions
+             * @default all
+             * @enum {string}
+             */
+            sessions: "regular" | "all";
+            /** Source */
+            source?: string | null;
+            /** Start */
+            start: number;
+            /**
+             * Tf
+             * @enum {string}
+             */
+            tf: "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1D" | "1W" | "1M";
+        };
+        /** RegimesResponse */
+        RegimesResponse: {
+            /** Bars */
+            bars: number;
+            current: components["schemas"]["Current"];
+            /** Definitions Version */
+            definitions_version: string;
+            evidence: components["schemas"]["EvidenceMeta"];
+            /** Min History */
+            min_history: number;
+            /** Notes */
+            notes: string[];
+            /** Segments */
+            segments: {
+                [key: string]: components["schemas"]["Segment"][];
+            };
+            /** Summary */
+            summary: components["schemas"]["SummaryRow"][];
+        };
         /** Resources */
         Resources: {
             /** Active */
@@ -1693,6 +1903,24 @@ export interface components {
             stdev: number | null;
             /** Var95 */
             var95: number | null;
+        };
+        /** RollingPoint */
+        RollingPoint: {
+            /** Corr */
+            corr: number | null;
+            /** Ts */
+            ts: number;
+        };
+        /** Segment */
+        Segment: {
+            /** Bars */
+            bars: number;
+            /** End Ts */
+            end_ts: number;
+            /** Label */
+            label: ("up" | "down" | "sideways") | ("high" | "normal" | "low") | ("strong_up" | "none" | "strong_down") | ("correction" | "recovery" | "none");
+            /** Start Ts */
+            start_ts: number;
         };
         /** SeriesBody */
         SeriesBody: {
@@ -1863,6 +2091,28 @@ export interface components {
             returns: components["schemas"]["ReturnStats"];
             /** Volume By Time */
             volume_by_time: components["schemas"]["SlotVolume"][] | null;
+        };
+        /** SummaryRow */
+        SummaryRow: {
+            /**
+             * Dimension
+             * @enum {string}
+             */
+            dimension: "trend" | "volatility" | "momentum" | "drawdown";
+            /** Label */
+            label: ("up" | "down" | "sideways") | ("high" | "normal" | "low") | ("strong_up" | "none" | "strong_down") | ("correction" | "recovery" | "none");
+            /** Mean Duration Bars */
+            mean_duration_bars: number | null;
+            /** Mean Return */
+            mean_return: number | null;
+            /** N */
+            n: number;
+            /** Segments */
+            segments: number;
+            /** Share */
+            share: number;
+            /** Stdev Return */
+            stdev_return: number | null;
         };
         /**
          * SymbolHit
@@ -2041,6 +2291,19 @@ export interface components {
             /** Trend */
             trend: ("up" | "down" | "flat") | null;
         };
+        /** TrendNow */
+        TrendNow: {
+            /** Close */
+            close: number | null;
+            /** Close Vs Sma50 Pct */
+            close_vs_sma50_pct: number | null;
+            /** Label */
+            label: ("up" | "down" | "sideways") | null;
+            /** Sma50 */
+            sma50: number | null;
+            /** Sma50 Slope Pct 10 */
+            sma50_slope_pct_10: number | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -2053,6 +2316,15 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** VolatilityNow */
+        VolatilityNow: {
+            /** Atr Pct */
+            atr_pct: number | null;
+            /** Label */
+            label: ("high" | "normal" | "low") | null;
+            /** Percentile */
+            percentile: number | null;
         };
         /** Watchlist */
         Watchlist: {
@@ -2107,6 +2379,17 @@ export interface components {
             /** Timeframes */
             timeframes?: string[] | null;
         };
+        /** WindowCorr */
+        WindowCorr: {
+            /** Corr */
+            corr: number | null;
+            /** Hi */
+            hi: number | null;
+            /** Lo */
+            lo: number | null;
+            /** N */
+            n: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -2132,6 +2415,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CacheCleared"];
+                };
+            };
+        };
+    };
+    post_correlation_analysis_correlation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrelationBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorrelationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2242,6 +2558,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PatternsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_regimes_analysis_regimes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegimesBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegimesResponse"];
                 };
             };
             /** @description Validation Error */

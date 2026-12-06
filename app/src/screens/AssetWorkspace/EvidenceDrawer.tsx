@@ -48,12 +48,17 @@ import type {
   Issue,
   Sessions,
 } from "./data";
+import { RegimesPanel } from "./RegimesPanel";
+import { chosenComparisons } from "./comparisons";
+import { RelationshipsPanel } from "./RelationshipsPanel";
 import { StatsPanel } from "./StatsPanel";
 import { StructurePanel } from "./StructurePanel";
 import { TimeframesPanel } from "./TimeframesPanel";
 import type { UseLevels } from "./useLevels";
 import type { UsePatterns } from "./usePatterns";
 import { useMtf } from "./useMtf";
+import { useRegimes } from "./useRegimes";
+import { useRelationships } from "./useRelationships";
 import { useStats } from "./useStats";
 import { instanceLabel } from "./indicatorSeries";
 import { specKey } from "./layout";
@@ -67,6 +72,7 @@ import {
   formatDateTime,
   issueLabel,
   plural,
+  pricePrecision,
   volumeScope,
 } from "./format";
 import { MarkGlyph } from "./icons";
@@ -122,14 +128,31 @@ export interface EvidenceDrawerProps {
     precision?: number;
     patterns?: { on: boolean; result: UsePatterns; tf?: Timeframe };
   } | null;
+  /**
+   * The Relationships tab's picker: the instruments that can be chosen, the ids chosen to
+   * compare the open one with (in the order chosen) and how to change them.
+   */
+  relationships?: {
+    candidates: readonly Instrument[];
+    selected: readonly number[];
+    onSelected: (ids: number[]) => void;
+  } | null;
 }
 
-type TabId = "evidence" | "statistics" | "structure" | "timeframes";
+type TabId =
+  | "evidence"
+  | "statistics"
+  | "structure"
+  | "timeframes"
+  | "relationships"
+  | "regimes";
 const TABS: readonly { id: TabId; label: string }[] = [
   { id: "evidence", label: "Evidence" },
   { id: "statistics", label: "Statistics" },
   { id: "structure", label: "Structure" },
   { id: "timeframes", label: "Timeframes" },
+  { id: "relationships", label: "Relationships" },
+  { id: "regimes", label: "Regimes" },
 ];
 
 const ROW_HEIGHT = 52;
@@ -184,6 +207,8 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
     statistics: null,
     structure: null,
     timeframes: null,
+    relationships: null,
+    regimes: null,
   });
 
   /** Arrow keys, Home and End move between tabs (and select them). */
@@ -347,6 +372,39 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
           stats={props.stats ?? null}
         />
       </div>
+      <div
+        className="q-drawer-body"
+        role="tabpanel"
+        id={`${tabsId}-panel-relationships`}
+        aria-labelledby={`${tabsId}-tab-relationships`}
+        hidden={tab !== "relationships"}
+        tabIndex={0}
+      >
+        <RelationshipsTab
+          active={tab === "relationships" && open}
+          instrument={instrument}
+          tf={tf}
+          stats={props.stats ?? null}
+          win={win}
+          relationships={props.relationships ?? null}
+        />
+      </div>
+      <div
+        className="q-drawer-body"
+        role="tabpanel"
+        id={`${tabsId}-panel-regimes`}
+        aria-labelledby={`${tabsId}-tab-regimes`}
+        hidden={tab !== "regimes"}
+        tabIndex={0}
+      >
+        <RegimesTab
+          active={tab === "regimes" && open}
+          instrument={instrument}
+          tf={tf}
+          stats={props.stats ?? null}
+          win={win}
+        />
+      </div>
     </aside>
   );
 }
@@ -390,6 +448,74 @@ function TimeframesTab({
     enabled: active && stats?.ready === true,
   });
   return <TimeframesPanel mtf={result} />;
+}
+
+function RelationshipsTab({
+  active,
+  instrument,
+  tf,
+  stats,
+  win,
+  relationships,
+}: {
+  active: boolean;
+  instrument: Instrument | undefined;
+  tf: Timeframe;
+  stats: EvidenceDrawerProps["stats"] | null;
+  win: BarWindow | undefined;
+  relationships: EvidenceDrawerProps["relationships"] | null;
+}) {
+  const candidates = relationships?.candidates ?? [];
+  const selected = relationships?.selected ?? [];
+  // A saved choice that is no longer an instrument is not asked for.
+  const compareIds = chosenComparisons(
+    selected,
+    candidates,
+    instrument?.id,
+  ).map((i) => i.id);
+  const result = useRelationships({
+    win: win ?? null,
+    sessions: stats?.sessions ?? "all",
+    compareIds,
+    enabled: active && stats?.ready === true,
+  });
+  return (
+    <RelationshipsPanel
+      result={result}
+      base={instrument}
+      candidates={candidates}
+      selected={selected}
+      onSelected={relationships?.onSelected ?? (() => undefined)}
+      tf={tf}
+    />
+  );
+}
+
+function RegimesTab({
+  active,
+  instrument,
+  tf,
+  stats,
+  win,
+}: {
+  active: boolean;
+  instrument: Instrument | undefined;
+  tf: Timeframe;
+  stats: EvidenceDrawerProps["stats"] | null;
+  win: BarWindow | undefined;
+}) {
+  const result = useRegimes({
+    win: win ?? null,
+    sessions: stats?.sessions ?? "all",
+    enabled: active && stats?.ready === true,
+  });
+  return (
+    <RegimesPanel
+      result={result}
+      tf={tf}
+      precision={pricePrecision(instrument, win?.c[win.c.length - 1])}
+    />
+  );
 }
 
 function Section({

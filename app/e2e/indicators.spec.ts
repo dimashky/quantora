@@ -194,7 +194,7 @@ test("indicators: add, read, remove and restore by keyboard", async ({
   );
 
   // Swing pivots by keyboard, then the Structure toggle: the legend names the indicator,
-  // and the Structure and Timeframes tabs answer in words (never a score or a direction).
+  // and the Structure, Timeframes and Relationships tabs answer in words (never a score or a direction).
   await tabTo(page, trigger, 40);
   await page.keyboard.press("Enter");
   await expect(menu).toBeVisible();
@@ -246,6 +246,19 @@ test("indicators: add, read, remove and restore by keyboard", async ({
   await expect(
     timeframesPanel.getByRole("columnheader", { name: /score|direction/i }),
   ).toHaveCount(0);
+  // Relationships is the next stop: with nothing chosen it says what to pick and
+  // calculates nothing (no tables). The picker itself is covered by the unit tests.
+  await page.keyboard.press("ArrowRight");
+  const relationshipsTab = page.getByRole("tab", { name: "Relationships" });
+  await expect(relationshipsTab).toBeFocused();
+  await expect(relationshipsTab).toHaveAttribute("aria-selected", "true");
+  const relationshipsPanel = page.getByRole("tabpanel", {
+    name: "Relationships",
+  });
+  await expect(relationshipsPanel).toContainText(
+    /Choose up to 5 other instruments to compare DEMO with\. Nothing is calculated until you choose one\.|There are no other instruments to compare DEMO with/,
+  );
+  await expect(relationshipsPanel.getByRole("table")).toHaveCount(0);
   await page.keyboard.press("Home");
   await expect(page.getByRole("tab", { name: "Evidence" })).toHaveAttribute(
     "aria-selected",

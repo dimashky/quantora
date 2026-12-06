@@ -1,13 +1,13 @@
 /**
  * The Asset workspace's layout, remembered per instrument: whether the Evidence drawer is
  * open, how wide it is, how much of the chart the volume pane takes, and which indicators
- * are on the chart (each an id plus numeric params), and the datasets whose Structure
- * and Patterns toggles are on.
+ * are on the chart (each an id plus numeric params), the datasets whose Structure
+ * and Patterns toggles are on, and the instruments chosen to compare it with.
  *
  * Persisted to `localStorage` under `quantora.layout.v1`, keyed by instrument id. Only layout
  * numbers, booleans, indicator specs and the Structure and Patterns toggle keys (dataset keys such as
- * `1h:binance`: a timeframe and a source name, no prices or credentials) are stored: nothing
- * else goes into localStorage. Whatever is
+ * `1h:binance`: a timeframe and a source name, no prices or credentials) and the ids of the
+ * comparison instruments are stored: nothing else goes into localStorage. Whatever is
  * read back is validated and clamped, so a hand-edited value cannot break the layout.
  */
 
@@ -27,6 +27,8 @@ export const VOLUME_MAX = 0.4;
 export const VOLUME_STEP = 0.02;
 
 export const MAX_INDICATORS = 8;
+/** Instruments that can be compared with the open one (the engine takes 12 in all). */
+export const MAX_COMPARE = 5;
 export const INDICATOR_IDS: readonly string[] = [
   "sma",
   "ema",
@@ -107,6 +109,8 @@ export interface Layout {
   structure: string[];
   /** The datasets whose toolbar "Patterns" toggle is on, so chart patterns show. Off by default. */
   patterns: string[];
+  /** The ids of the instruments chosen to compare this one with (Relationships tab). */
+  compare: number[];
 }
 
 export const LAYOUT_DEFAULTS: Readonly<Layout> = {
@@ -116,7 +120,17 @@ export const LAYOUT_DEFAULTS: Readonly<Layout> = {
   indicators: [],
   structure: [],
   patterns: [],
+  compare: [],
 };
+
+function sanitizeCompare(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const ids = (raw as unknown[]).filter(
+    (v): v is number =>
+      typeof v === "number" && Number.isSafeInteger(v) && v > 0,
+  );
+  return [...new Set(ids)].slice(0, MAX_COMPARE);
+}
 
 function sanitizeStructure(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -159,6 +173,7 @@ function sanitize(raw: unknown): Layout {
     indicators: sanitizeIndicators(v.indicators),
     structure: sanitizeStructure(v.structure),
     patterns: sanitizeStructure(v.patterns),
+    compare: sanitizeCompare(v.compare),
   };
 }
 

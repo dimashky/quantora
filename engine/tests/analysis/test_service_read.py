@@ -25,6 +25,7 @@ from tests.analysis.test_service_core import (
     aligned_t0,
     one_shot,
     req,
+    revise,
     run_all,
     specs,
 )
@@ -74,6 +75,7 @@ def read(svc: AnalysisService, plan: service.Plan, **kw: Any) -> tuple[pa.Table,
     return table, ev
 
 
+SMA_EMA = specs(("sma", {"n": 3}), ("ema", {"n": 3}))
 ALL = specs(("sma", {"n": 3}), ("obv", {}), ("relvol", {"n": 3}), ("vwap", {}))
 
 
@@ -128,7 +130,10 @@ def test_empty_and_short_series(ctx: EngineContext, svc: AnalysisService) -> Non
                     if c.startswith("sma"):
                         assert table.column(c).null_count == n
         assert ev.first_valid["sma_5.value"] is None
-        assert ev.input_fingerprint == ("" if n == 0 else ev.input_fingerprint)
+        if n == 0:
+            assert ev.input_fingerprint == ""
+        else:
+            assert ev.input_fingerprint == f"{plan.specs[0].keys[-1]:016x}"
         if n == 0:
             assert ev.series_start is None
         assert [i.id for i in ev.indicators] == ["sma", "macd", "obv"]
@@ -287,17 +292,73 @@ def test_provisional_note_copy(ctx: EngineContext, svc: AnalysisService) -> None
 
 def test_data_changes_between_plan_and_read(ctx: EngineContext, svc: AnalysisService) -> None:
     iid = add_instrument(ctx, "AAA")
-    t0 = aligned_t0()
-    ts = seed_bars(ctx, iid, "1h", "alpaca", CHUNK + 5, t0=t0)
-    r = req(iid)
+    ts = seed_bars(ctx, iid, "1h", "alpaca", CHUNK + 5, t0=aligned_t0())
+    r = service.SeriesRequest(iid, "1h", "alpaca", "split", "all", 0, ts[CHUNK - 1], SMA_EMA)
     plan = run_all(svc, r)
     before, ev_before = read(svc, plan)
-    seed_bars(ctx, iid, "1h", "alpaca", 4, t0=ts[-1] + HOUR, base=7.0)  # lands after planning
+    # A pure append after the window's last chunk (a sync landing later in the series).
+    seed_bars(ctx, iid, "1h", "alpaca", 4, t0=ts[-1] + HOUR, base=7.0)
     after, ev_after = read(svc, plan)
     assert after.equals(before)
     assert ev_after.input_fingerprint == ev_before.input_fingerprint
-    assert after.num_rows == len(ts)
-    assert svc.plan(r).stale_chunks > 0
+    assert after.num_rows == CHUNK
+    assert svc.plan(req(iid)).stale_chunks > 0
+
+
+def _planned(ctx: EngineContext, svc: AnalysisService) -> tuple[int, list[int], service.Plan]:
+    iid = add_instrument(ctx, "AAA")
+    ts = seed_bars(ctx, iid, "1h", "alpaca", CHUNK - 3, t0=aligned_t0() + 3 * HOUR)
+    return iid, ts, run_all(svc, req(iid))
+
+
+def test_backfill_into_planned_chunk_is_outdated(ctx: EngineContext, svc: AnalysisService) -> None:
+    iid, ts, plan = _planned(ctx, svc)
+    seed_bars(ctx, iid, "1h", "alpaca", 3, t0=ts[0] - 3 * HOUR, base=5.0)
+    with pytest.raises(PlanOutdated):
+        read(svc, plan)
+    assert svc.plan(req(iid)).stale_chunks > 0
+
+
+def test_insert_inside_planned_chunk_is_outdated(ctx: EngineContext, svc: AnalysisService) -> None:
+    iid = add_instrument(ctx, "AAA")
+    ts = seed_bars(ctx, iid, "1h", "alpaca", CHUNK - 3, t0=aligned_t0(), skip={5})
+    plan = run_all(svc, req(iid))
+    seed_bars(ctx, iid, "1h", "alpaca", 1, t0=ts[4] + HOUR, base=50.0)
+    with pytest.raises(PlanOutdated):
+        read(svc, plan)
+
+
+@pytest.mark.parametrize("kind", ["missing_volume", "outlier"])
+def test_issue_added_after_execute_is_outdated(
+    ctx: EngineContext, svc: AnalysisService, kind: str
+) -> None:
+    iid, ts, plan = _planned(ctx, svc)
+    issue(ctx, iid, kind, ts[4], ts[4])
+    with pytest.raises(PlanOutdated):
+        read(svc, plan)
+
+
+def test_revised_bar_is_outdated(ctx: EngineContext, svc: AnalysisService) -> None:
+    iid, ts, plan = _planned(ctx, svc)
+    revise(ctx, iid, ts[4], 999.0)
+    with pytest.raises(PlanOutdated):
+        read(svc, plan)
+
+
+def test_first_valid_and_warmup_are_series_wide(ctx: EngineContext, svc: AnalysisService) -> None:
+    iid = add_instrument(ctx, "AAA")
+    ts = seed_bars(ctx, iid, "1h", "alpaca", 4 * CHUNK, t0=aligned_t0())
+    sp = specs(("sma", {"n": 5}), ("obv", {}))
+    deep = service.SeriesRequest(iid, "1h", "alpaca", "split", "all", ts[2 * CHUNK], ts[-1], sp)
+    _, ev = read(svc, run_all(svc, deep))
+    assert ev.first_valid["sma_5.value"] == ts[4]  # before the window
+    assert ev.first_valid["obv.value"] == ts[0]
+    assert "sma_5.value" not in ev.null_counts  # no window null is warm-up
+    assert ev.series_start == ts[0]
+    early = service.SeriesRequest(iid, "1h", "alpaca", "split", "all", ts[2], ts[9], sp)
+    _, ev = read(svc, run_all(svc, early))
+    assert ev.first_valid["sma_5.value"] == ts[4]
+    assert ev.null_counts["sma_5.value"] == {"warmup": 2}
 
 
 def test_chunk_removed_between_plan_and_read_needs_a_new_plan(

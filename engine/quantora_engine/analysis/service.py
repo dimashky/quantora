@@ -367,23 +367,37 @@ class AnalysisService:
             )
         return kept
 
-    def read(
-        self, plan: Plan, *, provisional: bool, notes: list[str]
-    ) -> tuple[pa.Table, EvidenceMeta]:
-        """The request window as a table (`ts`, every spec's output columns, `flags`) and its
-        evidence, assembled from the cached chunks the plan names (so it is exactly the data
-        the plan was made from: bars appended since are not included, and the fingerprint is
-        the plan's). The plan must be fully executed. Raises `WindowTooLarge` for more than
-        20,000 bars and `PlanOutdated` when a planned chunk's bars or values are gone."""
-        r = plan.req
-        _, sessions = _check(r)
-        if plan.stale_chunks:
-            raise ValueError("The plan still has stale chunks; execute it first.")
-        if self._window_bars(r, sessions) > MAX_WINDOW_BARS:
+    def check_window(self, req: SeriesRequest) -> None:
+        """Raise `WindowTooLarge` when `req.start..req.end` holds more than 20,000 bars.
+        Callers should call this before `plan` so no compute is spent on a refused request;
+        `read` calls it too."""
+        _, sessions = _check(req)
+        if self._window_bars(req, sessions) > MAX_WINDOW_BARS:
             raise WindowTooLarge(
                 f"That range holds more than {MAX_WINDOW_BARS:,} bars.",
                 "Ask for a shorter range.",
             )
+
+    def read(
+        self, plan: Plan, *, provisional: bool, notes: list[str]
+    ) -> tuple[pa.Table, EvidenceMeta]:
+        """The request window as a table (`ts`, every spec's output columns, `flags`) and its
+        evidence, assembled from the cached chunks the plan names. Each chunk overlapping the
+        window is re-checked against the plan: its bars (adjusted values, volume, session) and
+        data_issues rows must hash to the planned input hash and the row count must match, else
+        `PlanOutdated` (discard the plan and plan again). So the result is exactly the data the
+        plan was made from. The plan must be fully executed. Raises `WindowTooLarge` for more
+        than 20,000 bars, and `PlanOutdated` also when a needed chunk's values are gone.
+
+        `input_fingerprint` is the chain key of the first spec's last planned chunk: a chain
+        over all bars from the series start to the end of the planned series (the chunk holding
+        `req.end`), including the spec id, its params and the engine version. It depends on
+        which spec comes first. `first_valid` and the warm-up null count are series-wide."""
+        r = plan.req
+        _, sessions = _check(r)
+        if plan.stale_chunks:
+            raise ValueError("The plan still has stale chunks; execute it first.")
+        self.check_window(r)
         ts_parts: list[np.ndarray] = []
         flag_parts: list[np.ndarray] = []
         col_parts: dict[str, list[np.ndarray]] = {c: [] for rs in r.specs for c in column_names(rs)}
@@ -396,12 +410,14 @@ class AnalysisService:
                 start=ch.start, end=ch.start + span - 1, sessions=sessions,
                 adjust=cast(Adjust, r.adjust),
             )  # fmt: skip
-            if page.num_rows < ch.n_bars:
-                raise PlanOutdated(f"chunk {ch.start} lost bars after planning")
-            page = flag_page(
-                self._db, page.slice(0, ch.n_bars), r.instrument_id, r.tf, r.source,
-                sessions=sessions,
-            )  # fmt: skip
+            if page.num_rows != ch.n_bars:
+                raise PlanOutdated(f"chunk {ch.start} changed after planning")
+            page = flag_page(self._db, page, r.instrument_id, r.tf, r.source, sessions=sessions)
+            now = fp.page_input_hash(
+                self._db, page, r.instrument_id, r.tf, r.source, r.adjust, sessions, ch.start
+            )
+            if now != (ch.input_hash, ch.n_bars):
+                raise PlanOutdated(f"chunk {ch.start} changed after planning")
             ts_parts.append(page.column("ts").cast(pa.int64()).to_numpy())
             flag_parts.append(page.column("flags").to_numpy())
             for sp in plan.specs:
@@ -434,6 +450,28 @@ class AnalysisService:
         columns.append(pa.array(flags, pa.uint8()))
         schema = pa.schema(fields).with_metadata(to_schema_metadata(evidence))
         return pa.Table.from_arrays(columns, schema=schema), evidence
+
+    def _first_valid_ts(
+        self, plan: Plan, sp: SpecPlan, output: str, ts: np.ndarray, null: np.ndarray
+    ) -> int | None:
+        """Series-wide ts of the output's first non-null value. Looks through the chunks from
+        the series start up to the window's first chunk; from there the window holds it."""
+        r = plan.req
+        span = chunks.chunk_span_ms(r.tf)
+        for i, ch in enumerate(plan.chunks):
+            if self._in_window(plan, i):
+                break
+            vals = self._chunk_values(plan, sp, i).column(output).to_numpy()
+            valid = np.flatnonzero(~np.isnan(vals))
+            if len(valid):
+                page = read_bars(
+                    self._db, r.instrument_id, r.tf, r.source,
+                    start=ch.start, end=ch.start + span - 1,
+                    sessions=cast(Sessions, r.sessions), adjust=cast(Adjust, r.adjust),
+                )  # fmt: skip
+                return int(page.column("ts").cast(pa.int64()).to_numpy()[int(valid[0])])
+        valid = np.flatnonzero(~null)
+        return int(ts[valid[0]]) if len(valid) else None
 
     def _evidence(
         self,
@@ -469,16 +507,15 @@ class AnalysisService:
                     continue
                 name = f"{sp.spec.prefix}.{o.name}"
                 null = np.isnan(arrays[name])
-                valid = np.flatnonzero(~null)
-                first = int(valid[0]) if len(valid) else len(null)
-                first_valid[name] = int(ts[first]) if len(valid) else None
-                idx = np.arange(len(null))
+                fv = self._first_valid_ts(plan, sp, o.name, ts, null)
+                first_valid[name] = fv
+                early = ts < fv if fv is not None else np.ones(len(ts), dtype=bool)
                 by_volume = null & missing if ind.needs_volume else np.zeros_like(null)
                 rest = null & ~by_volume
                 reasons = {
                     "missing_volume": int(by_volume.sum()),
-                    "warmup": int((rest & (idx < first)).sum()),
-                    "undefined": int((rest & (idx >= first)).sum()),
+                    "warmup": int((rest & early).sum()),
+                    "undefined": int((rest & ~early).sum()),
                 }
                 reasons = {k: v for k, v in reasons.items() if v}
                 if reasons:

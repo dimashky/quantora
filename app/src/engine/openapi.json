@@ -1398,6 +1398,11 @@
             "type": "number"
           },
           "side": {
+            "enum": [
+              "support",
+              "resistance",
+              "at"
+            ],
             "title": "Side",
             "type": "string"
           },
@@ -1790,6 +1795,10 @@
       "Omitted": {
         "properties": {
           "reason": {
+            "enum": [
+              "no data",
+              "no primary dataset"
+            ],
             "title": "Reason",
             "type": "string"
           },
@@ -3390,6 +3399,11 @@
           "rsi_zone": {
             "anyOf": [
               {
+                "enum": [
+                  "overbought",
+                  "oversold",
+                  "neutral"
+                ],
                 "type": "string"
               },
               {
@@ -3420,6 +3434,11 @@
           "trend": {
             "anyOf": [
               {
+                "enum": [
+                  "up",
+                  "down",
+                  "flat"
+                ],
                 "type": "string"
               },
               {

@@ -1207,8 +1207,11 @@ export interface components {
             last_ts: number;
             /** Price */
             price: number;
-            /** Side */
-            side: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "support" | "resistance" | "at";
             /** Tests */
             tests: number;
             /** Touches */
@@ -1341,8 +1344,11 @@ export interface components {
         };
         /** Omitted */
         Omitted: {
-            /** Reason */
-            reason: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "no data" | "no primary dataset";
             /** Tf */
             tf: string;
         };
@@ -1865,7 +1871,7 @@ export interface components {
             /** Rsi */
             rsi: number | null;
             /** Rsi Zone */
-            rsi_zone: string | null;
+            rsi_zone: ("overbought" | "oversold" | "neutral") | null;
             /** Sma50 Slope Pct 10 */
             sma50_slope_pct_10: number | null;
             /** Source */
@@ -1873,7 +1879,7 @@ export interface components {
             /** Tf */
             tf: string;
             /** Trend */
-            trend: string | null;
+            trend: ("up" | "down" | "flat") | null;
         };
         /** ValidationError */
         ValidationError: {

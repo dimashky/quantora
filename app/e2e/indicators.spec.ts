@@ -53,6 +53,23 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
 
+/** Move through an open menu with ArrowDown until `item` has focus (keyboard only). */
+async function arrowTo(page: Page, item: Locator, max = 40): Promise<void> {
+  const where = () =>
+    page.evaluate(() => {
+      const el = document.activeElement;
+      return `${el?.getAttribute("aria-label") ?? ""}|${el?.textContent ?? ""}`;
+    });
+  for (let i = 0; i < max; i++) {
+    if (await item.evaluate((el) => el === document.activeElement)) return;
+    const before = await where();
+    await page.keyboard.press("ArrowDown");
+    // The focus move lands a tick later; wait for it before looking again.
+    await expect.poll(where).not.toBe(before);
+  }
+  await expect(item).toBeFocused();
+}
+
 test("indicators: add, read, remove and restore by keyboard", async ({
   page,
 }) => {
@@ -67,7 +84,10 @@ test("indicators: add, read, remove and restore by keyboard", async ({
   await expect(menu).toBeVisible();
 
   // Add SMA with Enter on its item; the menu closes and gives focus back.
-  await menu.getByRole("menuitem", { name: /^Simple moving average/ }).focus();
+  await arrowTo(
+    page,
+    menu.getByRole("menuitem", { name: /^Simple moving average/ }),
+  );
   await expect(
     menu.getByRole("menuitem", { name: /^Simple moving average/ }),
   ).toBeFocused();
@@ -78,9 +98,10 @@ test("indicators: add, read, remove and restore by keyboard", async ({
 
   // Add RSI.
   await page.keyboard.press("Enter");
-  await menu
-    .getByRole("menuitem", { name: /^Relative strength index/ })
-    .focus();
+  await arrowTo(
+    page,
+    menu.getByRole("menuitem", { name: /^Relative strength index/ }),
+  );
   await page.keyboard.press("Enter");
   await expect(legend).toContainText("Relative strength index");
   await expect(legend).toContainText("Simple moving average");
@@ -91,19 +112,26 @@ test("indicators: add, read, remove and restore by keyboard", async ({
   const remove = menu.getByRole("menuitem", {
     name: /^Remove Relative strength index/,
   });
-  await remove.focus();
+  await arrowTo(page, remove);
   await expect(remove).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(legend).not.toContainText("Relative strength index");
   await expect(legend).toContainText("Simple moving average");
 
-  // OBV on the DEMO range: not wholly without volume, so it is drawn and the legend says
-  // how many bars are flagged instead.
+  // OBV on the DEMO range: not wholly without volume, so it is drawn with a value, and the
+  // legend counts the flagged bars.
   await page.keyboard.press("Enter");
-  await menu.getByRole("menuitem", { name: /^On-balance volume/ }).focus();
+  await arrowTo(
+    page,
+    menu.getByRole("menuitem", { name: /^On-balance volume/ }),
+  );
   await page.keyboard.press("Enter");
   await expect(legend).toContainText("On-balance volume");
-  await expect(legend).toContainText(/No volume for this range|flagged bar/);
+  const obv = legend.locator(".q-ind-item", { hasText: "On-balance volume" });
+  await expect(obv).not.toHaveAttribute("data-state", "no-volume");
+  await expect(obv).not.toContainText("No volume for this range");
+  await expect(obv.locator(".q-ind-value")).toHaveText(/\d/);
+  await expect(legend).toContainText(/\d+ flagged bars?/);
 
   // Reload: the saved selection comes back for DEMO.
   await page.reload();

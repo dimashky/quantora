@@ -25,13 +25,23 @@ import pyarrow as pa
 from quantora_engine.analysis import chunks
 from quantora_engine.analysis import fingerprint as fp
 from quantora_engine.analysis.cache import AnalysisCache, ChunkKey, StoredChunk
+from quantora_engine.analysis.errors import WindowTooLarge
+from quantora_engine.analysis.evidence import (
+    PROVISIONAL_MESSAGE,
+    EvidenceMeta,
+    IndicatorInstance,
+    Provisional,
+    to_schema_metadata,
+)
 from quantora_engine.analysis.kernels import KernelInput, State, anchor_keys, run_kernel
-from quantora_engine.analysis.registry import REGISTRY, ResolvedSpec
+from quantora_engine.analysis.registry import REGISTRY, ResolvedSpec, column_names
 from quantora_engine.data.bars import read_bars
 from quantora_engine.data.coverage import CoverageRepo
-from quantora_engine.data.flags import MISSING_VOLUME_BIT, flag_page
+from quantora_engine.data.flags import GAP_BIT, KIND_BITS, MISSING_VOLUME_BIT, flag_page
 from quantora_engine.data.instruments import InstrumentRepo
 from quantora_engine.store.duckdb import CACHE_SCHEMA_VERSION, MarketDB
+
+MAX_WINDOW_BARS = 20_000
 
 Sessions = Literal["regular", "all"]
 Adjust = Literal["raw", "split"]
@@ -63,6 +73,10 @@ class ChunkPlan:
 
 @dataclass
 class SpecPlan:
+    """Per-spec plan state. `keys[i]` is None only while chunk i's starting state is unknown
+    (a rolling spec behind a stale chunk); it is filled in by `execute`. For rolling specs
+    `stale` is an upper bound until `execute` has compared the recomputed state."""
+
     spec: ResolvedSpec
     recursive: bool
     keys: list[int | None]  # computed chain key per chunk; None until the starting state is known
@@ -72,6 +86,11 @@ class SpecPlan:
 
 @dataclass
 class Plan:
+    """What a request needs. `stale_chunks` is an upper bound for rolling specs. After
+    `PlanOutdated` (from `execute` or `read`) discard the plan and call `plan` again. Values
+    `execute` computes for chunks in the requested window are kept in `computed` so `read`
+    survives a cache eviction in between; nothing else is held in memory."""
+
     req: SeriesRequest
     asset_class: str
     chunks: list[ChunkPlan]
@@ -79,6 +98,8 @@ class Plan:
     cursor: int = 0  # the next chunk to look at
     # spec key -> (chunk index, the state that chunk ended with), kept between execute calls
     carried: dict[str, tuple[int, State]] = field(default_factory=dict)
+    # (spec key, chunk index) -> values computed by execute, for chunks overlapping the window
+    computed: dict[tuple[str, int], pa.Table] = field(default_factory=dict)
 
     @property
     def stale_chunks(self) -> int:
@@ -217,7 +238,10 @@ class AnalysisService:
     ) -> int:
         """Compute stale chunks in chain order, at most `max_chunks`, stopping early when
         `should_stop()` (polled before each chunk) says so. Each computed chunk is one cache
-        write per stale spec. Returns the chunks computed by this call; resumable."""
+        write per stale spec. Returns the chunks computed by this call; resumable.
+
+        Raises `PlanOutdated` when a chunk's bars changed since `plan`: discard the plan and
+        plan again."""
         done = 0
         i = plan.cursor
         n = len(plan.chunks)
@@ -237,7 +261,7 @@ class AnalysisService:
                     sp.keys[i] = key
                     got = sp.stored.get(plan.chunks[i].start)
                     if got is not None and got[0] == key:
-                        sp.stale[i] = False  # the state it starts from did not change
+                        sp.stale[i] = False
                         continue
                 ok, state = self._prev_state(plan, sp, i)
                 if not ok:
@@ -304,3 +328,209 @@ class AnalysisService:
             plan.carried[sp.spec.key] = (i, new_state)
             sp.stored[plan.chunks[i].start] = (key, fp.state_digest(new_state))
             sp.stale[i] = False
+            if self._in_window(plan, i):
+                plan.computed[(sp.spec.key, i)] = values
+
+    # --- reading ----------------------------------------------------------------------------
+
+    @staticmethod
+    def _in_window(plan: Plan, i: int) -> bool:
+        ch = plan.chunks[i]
+        span = chunks.chunk_span_ms(plan.req.tf)
+        return ch.start + span - 1 >= plan.req.start and ch.start <= plan.req.end
+
+    def _window_bars(self, req: SeriesRequest, sessions: Sessions) -> int:
+        where = (
+            "instrument_id = ? AND timeframe = ? AND source = ? "
+            "AND ts >= make_timestamp(?::BIGINT * 1000)::TIMESTAMPTZ "
+            "AND ts <= make_timestamp(?::BIGINT * 1000)::TIMESTAMPTZ"
+        )
+        if sessions == "regular":
+            where += " AND session IN ('regular', 'na')"
+        with self._db.cursor() as cur:
+            row = cur.execute(
+                f"SELECT count(*) FROM bars WHERE {where}",
+                [req.instrument_id, req.tf, req.source, req.start, req.end],
+            ).fetchone()
+        return int(row[0]) if row else 0
+
+    def _chunk_values(self, plan: Plan, sp: SpecPlan, i: int) -> pa.Table:
+        """The values of chunk i as planned: the cached chunk when it still has the planned
+        key, else what this plan's `execute` computed."""
+        got = self._cache.get(self._chunk_key(plan, sp, i))
+        if got is not None and got.chain_key == sp.keys[i] and got.n_rows == plan.chunks[i].n_bars:
+            return got.values
+        kept = plan.computed.get((sp.spec.key, i))
+        if kept is None:
+            raise PlanOutdated(
+                f"chunk {plan.chunks[i].start} of {sp.spec.key} is gone from the cache"
+            )
+        return kept
+
+    def read(
+        self, plan: Plan, *, provisional: bool, notes: list[str]
+    ) -> tuple[pa.Table, EvidenceMeta]:
+        """The request window as a table (`ts`, every spec's output columns, `flags`) and its
+        evidence, assembled from the cached chunks the plan names (so it is exactly the data
+        the plan was made from: bars appended since are not included, and the fingerprint is
+        the plan's). The plan must be fully executed. Raises `WindowTooLarge` for more than
+        20,000 bars and `PlanOutdated` when a planned chunk's bars or values are gone."""
+        r = plan.req
+        _, sessions = _check(r)
+        if plan.stale_chunks:
+            raise ValueError("The plan still has stale chunks; execute it first.")
+        if self._window_bars(r, sessions) > MAX_WINDOW_BARS:
+            raise WindowTooLarge(
+                f"That range holds more than {MAX_WINDOW_BARS:,} bars.",
+                "Ask for a shorter range.",
+            )
+        ts_parts: list[np.ndarray] = []
+        flag_parts: list[np.ndarray] = []
+        col_parts: dict[str, list[np.ndarray]] = {c: [] for rs in r.specs for c in column_names(rs)}
+        span = chunks.chunk_span_ms(r.tf)
+        for i, ch in enumerate(plan.chunks):
+            if not self._in_window(plan, i):
+                continue
+            page = read_bars(
+                self._db, r.instrument_id, r.tf, r.source,
+                start=ch.start, end=ch.start + span - 1, sessions=sessions,
+                adjust=cast(Adjust, r.adjust),
+            )  # fmt: skip
+            if page.num_rows < ch.n_bars:
+                raise PlanOutdated(f"chunk {ch.start} lost bars after planning")
+            page = flag_page(
+                self._db, page.slice(0, ch.n_bars), r.instrument_id, r.tf, r.source,
+                sessions=sessions,
+            )  # fmt: skip
+            ts_parts.append(page.column("ts").cast(pa.int64()).to_numpy())
+            flag_parts.append(page.column("flags").to_numpy())
+            for sp in plan.specs:
+                values = self._chunk_values(plan, sp, i)
+                for o in REGISTRY[sp.spec.id].outputs:
+                    name = f"{sp.spec.prefix}.{o.name}"
+                    col_parts[name].append(values.column(o.name).to_numpy())
+        ts = np.concatenate(ts_parts) if ts_parts else np.zeros(0, dtype=np.int64)
+        flags = np.concatenate(flag_parts) if flag_parts else np.zeros(0, dtype=np.uint8)
+        keep = (ts >= r.start) & (ts <= r.end)
+        ts, flags = ts[keep], flags[keep]
+        arrays: dict[str, np.ndarray] = {
+            c: (np.concatenate(p)[keep] if p else np.zeros(0, dtype=np.float64))
+            for c, p in col_parts.items()
+        }
+        evidence = self._evidence(plan, ts, flags, arrays, provisional, notes)
+        fields = [pa.field("ts", pa.int64())]
+        columns: list[pa.Array] = [pa.array(ts, pa.int64())]
+        for sp in plan.specs:
+            for o in REGISTRY[sp.spec.id].outputs:
+                name = f"{sp.spec.prefix}.{o.name}"
+                arr = arrays[name]
+                if o.kind == "flag":
+                    fields.append(pa.field(name, pa.uint8()))
+                    columns.append(pa.array(np.nan_to_num(arr).astype(np.uint8), pa.uint8()))
+                else:
+                    fields.append(pa.field(name, pa.float64()))
+                    columns.append(pa.array(arr, pa.float64(), mask=np.isnan(arr)))
+        fields.append(pa.field("flags", pa.uint8()))
+        columns.append(pa.array(flags, pa.uint8()))
+        schema = pa.schema(fields).with_metadata(to_schema_metadata(evidence))
+        return pa.Table.from_arrays(columns, schema=schema), evidence
+
+    def _evidence(
+        self,
+        plan: Plan,
+        ts: np.ndarray,
+        flags: np.ndarray,
+        arrays: dict[str, np.ndarray],
+        provisional: bool,
+        notes: list[str],
+    ) -> EvidenceMeta:
+        r = plan.req
+        cov = next(
+            (
+                c
+                for c in self._coverage.get(r.instrument_id)
+                if c.timeframe == r.tf and c.source == r.source
+            ),
+            None,
+        )
+        volume_scope: Literal["single_venue", "consolidated", "unknown"] = "unknown"
+        if cov is not None and cov.volume_scope in ("single_venue", "consolidated"):
+            volume_scope = cast(Literal["single_venue", "consolidated"], cov.volume_scope)
+        derived_from = cov.derived_from if cov is not None else None
+        missing = (flags & MISSING_VOLUME_BIT) != 0
+        first_valid: dict[str, int | None] = {}
+        null_counts: dict[str, dict[str, int]] = {}
+        needs_volume = False
+        for sp in plan.specs:
+            ind = REGISTRY[sp.spec.id]
+            needs_volume = needs_volume or ind.needs_volume
+            for o in ind.outputs:
+                if o.kind == "flag":
+                    continue
+                name = f"{sp.spec.prefix}.{o.name}"
+                null = np.isnan(arrays[name])
+                valid = np.flatnonzero(~null)
+                first = int(valid[0]) if len(valid) else len(null)
+                first_valid[name] = int(ts[first]) if len(valid) else None
+                idx = np.arange(len(null))
+                by_volume = null & missing if ind.needs_volume else np.zeros_like(null)
+                rest = null & ~by_volume
+                reasons = {
+                    "missing_volume": int(by_volume.sum()),
+                    "warmup": int((rest & (idx < first)).sum()),
+                    "undefined": int((rest & (idx >= first)).sum()),
+                }
+                reasons = {k: v for k, v in reasons.items() if v}
+                if reasons:
+                    null_counts[name] = reasons
+        flagged = {"gap": int(((flags & GAP_BIT) != 0).sum())}
+        flagged.update({k: int(((flags & b) != 0).sum()) for k, b in KIND_BITS.items()})
+        out_notes: list[str] = []
+        if needs_volume:
+            if volume_scope == "single_venue":
+                out_notes.append("volume is from a single venue")
+            if r.source.startswith("derived:") or derived_from:
+                out_notes.append("regular-session volume only")
+            n_missing = int(missing.sum())
+            if len(ts) and n_missing == len(ts):
+                out_notes.append("no volume for this range")
+            elif n_missing:
+                out_notes.append(f"volume missing for {n_missing} bars in this range")
+        if provisional:
+            out_notes.append(PROVISIONAL_MESSAGE)
+        fingerprint = ""
+        if plan.chunks and plan.specs and plan.specs[0].keys[-1] is not None:
+            fingerprint = f"{plan.specs[0].keys[-1]:016x}"
+        bounds = self._bounds(r, cast(Sessions, r.sessions))
+        return EvidenceMeta(
+            engine_version=fp.ENGINE_VERSION,
+            schema_version=CACHE_SCHEMA_VERSION,
+            instrument_id=r.instrument_id,
+            timeframe=r.tf,
+            source=r.source,
+            adjust=r.adjust,
+            sessions=r.sessions,
+            volume_scope=volume_scope,
+            derived_from=derived_from,
+            range_start=r.start,
+            range_end=r.end,
+            series_start=bounds[0] if bounds and plan.chunks else None,
+            first_valid=first_valid,
+            indicators=[
+                IndicatorInstance(
+                    id=sp.spec.id,
+                    key=sp.spec.key,
+                    params=dict(sp.spec.params),
+                    family=REGISTRY[sp.spec.id].family,
+                    inputs=list(REGISTRY[sp.spec.id].inputs),
+                )
+                for sp in plan.specs
+            ],
+            input_fingerprint=fingerprint,
+            flagged_counts={k: v for k, v in flagged.items() if v},
+            null_counts=null_counts,
+            notes=[*out_notes, *notes],
+            provisional=Provisional(active=provisional, message=PROVISIONAL_MESSAGE)
+            if provisional
+            else Provisional(),
+        )

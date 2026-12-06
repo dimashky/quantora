@@ -6,12 +6,15 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 EVIDENCE_KEY = b"quantora.evidence"
+PROVISIONAL_MESSAGE = (
+    "Older history is still syncing; values of trend and momentum indicators may shift slightly."
+)
 
 
 class IndicatorInstance(BaseModel):
     id: str
     key: str
-    params: dict[str, float]
+    params: dict[str, int | float]  # ints stay ints (50, not 50.0)
     family: Literal["trend", "momentum", "volatility", "volume"]
     inputs: list[str]
 

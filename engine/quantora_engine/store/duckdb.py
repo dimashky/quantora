@@ -25,13 +25,15 @@ _CONFIG: dict[str, str | bool | int | float | list[str]] = {
     "autoinstall_known_extensions": False,
     "autoload_known_extensions": False,
 }
-CACHE_SCHEMA_VERSION = 1  # bump to discard every stored analysis chunk at the next open
+CACHE_SCHEMA_VERSION = 2  # bump to discard every stored analysis chunk at the next open
 CACHE_ALIAS = "ac"
 _CACHE_POLL_S = 0.05
 LIMITS_TIMEOUT_S = 2.0  # how long a profile change may hold new queries back
 _INTERRUPT_EVERY_S = 0.05
 
 
+# `payload` is stored uncompressed: a point fetch of a ZSTD-compressed BLOB took ~46 ms against
+# ~0.3 ms uncompressed (Task 11 fix). The cap counts logical bytes; the file is larger on disk.
 _CACHE_SCHEMA = """
 CREATE TABLE ac.meta (schema_version INTEGER NOT NULL);
 CREATE TABLE ac.chunks (
@@ -44,7 +46,7 @@ CREATE TABLE ac.chunks (
     chunk_start BIGINT NOT NULL,
     chain_key UBIGINT NOT NULL,
     n_rows BIGINT NOT NULL,
-    payload BLOB NOT NULL,
+    payload BLOB USING COMPRESSION uncompressed NOT NULL,
     state VARCHAR NOT NULL,
     bytes BIGINT NOT NULL,
     last_used BIGINT NOT NULL,

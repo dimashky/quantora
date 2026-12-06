@@ -129,3 +129,20 @@ def test_get_links_returns_key_and_state_md5(db: MarketDB) -> None:
     md5 = hashlib.md5(encode_state(c.state).encode()).hexdigest()
     assert cache.get_links(key(0), [0, 4096]) == {0: (21, md5)}
     assert cache.get_links(key(0), []) == {}
+
+
+def test_payload_is_stored_uncompressed(db: MarketDB) -> None:
+    """Point fetches of a ZSTD-compressed BLOB took ~46 ms against ~0.3 ms uncompressed, so the
+    payload column must stay uncompressed (guards the cache DDL; `CACHE_SCHEMA_VERSION` 2)."""
+    cache = AnalysisCache(db, lambda: 512)
+    for i in range(300):  # compressible values, as indicator output is (warm-up NaNs, repeats)
+        vals = pa.table({"v": np.round(np.cumsum(np.ones(4096)), 1), "w": np.zeros(4096)})
+        cache.put(key(i * 4096), StoredChunk(i, 4096, vals, {}))
+    with db.cursor() as cur:
+        cur.execute("CHECKPOINT ac")
+        rows = cur.execute(
+            "SELECT DISTINCT compression FROM pragma_storage_info('ac.chunks') "
+            "WHERE column_name = 'payload' AND segment_type = 'BLOB'"
+        ).fetchall()
+    assert CACHE_SCHEMA_VERSION >= 2
+    assert rows and {str(r[0]).lower() for r in rows} == {"uncompressed"}

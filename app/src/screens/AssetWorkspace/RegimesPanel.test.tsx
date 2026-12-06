@@ -81,6 +81,7 @@ function response(over: Record<string, unknown> = {}): RegimesResponse {
       }),
     ],
     min_history: 60,
+    bars: 400,
     notes: ["Thresholds are fixed."],
     definitions_version: "2e",
     evidence: {},
@@ -212,6 +213,45 @@ describe("RegimesPanel", () => {
       expect(li.textContent).toMatch(/n\/a.*labels start once 60 bars exist/);
     expect(screen.queryByText("NaN")).toBeNull();
     expect(screen.queryAllByRole("table")).toHaveLength(0);
+  });
+
+  it("says how many bars a percentile or high really covers when under 250", () => {
+    view(ready(response({ bars: 120 })));
+    const items = within(
+      screen.getByRole("list", { name: "Current labels" }),
+    ).getAllByRole("listitem");
+    expect(items[1]?.textContent).toContain(
+      "percentile of the 120 bars loaded.",
+    );
+    expect(items[2]?.textContent).toContain(
+      "percentile of the 120 bars loaded.",
+    );
+    expect(items[3]?.textContent).toContain(
+      "highest close of the 120 bars loaded (",
+    );
+    for (const li of items) expect(li.textContent).not.toContain("250");
+  });
+
+  it("calls a slope that rounds to zero flat, not rose 0.00%", () => {
+    for (const slope of [0, 0.004, -0.004]) {
+      const r = response();
+      (r.current as { trend: Record<string, unknown> }).trend = {
+        label: "sideways",
+        close: 1,
+        sma50: 1,
+        close_vs_sma50_pct: 0.5,
+        sma50_slope_pct_10: slope,
+      };
+      const { unmount } = view(ready(r));
+      expect(
+        within(
+          screen.getByRole("list", { name: "Current labels" }),
+        ).getAllByRole("listitem")[0]?.textContent,
+      ).toBe(
+        "Trend: sideways. The close is 0.50% above its 50-bar average, which was flat over the last 10 bars.",
+      );
+      unmount();
+    }
   });
 
   it("writes missing numbers as n/a inside a label", () => {

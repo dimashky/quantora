@@ -73,7 +73,11 @@ function sentences(
   c: Current,
   minHistory: number,
   precision: number,
+  bars: number,
 ): { id: Dimension; text: string }[] {
+  // percentiles and highs cover the trailing 250 bars, or every bar loaded when fewer
+  const span =
+    bars >= 250 ? "the trailing 250 bars" : `the ${String(bars)} bars loaded`;
   const tooFew = (name: string) =>
     `${name}: ${NA}. Too few bars for a label; labels start once ${String(minHistory)} bars exist.`;
   const out: { id: Dimension; text: string }[] = [];
@@ -90,7 +94,9 @@ function sentences(
               : `${NA} against`
           } its 50-bar average, which ${
             finite(t.sma50_slope_pct_10)
-              ? `${t.sma50_slope_pct_10 >= 0 ? "rose" : "fell"} ${Math.abs(t.sma50_slope_pct_10).toFixed(2)}%`
+              ? Math.abs(t.sma50_slope_pct_10).toFixed(2) === "0.00"
+                ? "was flat"
+                : `${t.sma50_slope_pct_10 >= 0 ? "rose" : "fell"} ${Math.abs(t.sma50_slope_pct_10).toFixed(2)}%`
               : `changed ${NA}`
           } over the last 10 bars.`,
   });
@@ -101,7 +107,7 @@ function sentences(
     text:
       v.label === null
         ? tooFew("Volatility")
-        : `Volatility: ${word(v.label)}. ATR(14) is ${fixed(v.atr_pct, 2)}% of the close, at the ${finite(v.percentile) ? ordinal(v.percentile) : NA} percentile of the trailing 250 bars.`,
+        : `Volatility: ${word(v.label)}. ATR(14) is ${fixed(v.atr_pct, 2)}% of the close, at the ${finite(v.percentile) ? ordinal(v.percentile) : NA} percentile of ${span}.`,
   });
 
   const m = c.momentum;
@@ -110,7 +116,7 @@ function sentences(
     text:
       m.label === null
         ? tooFew("Momentum")
-        : `Momentum: ${word(m.label)}. The 12-bar change is ${signedPct(m.roc_pct, 2)}, at the ${finite(m.percentile) ? ordinal(m.percentile) : NA} percentile of the trailing 250 bars.`,
+        : `Momentum: ${word(m.label)}. The 12-bar change is ${signedPct(m.roc_pct, 2)}, at the ${finite(m.percentile) ? ordinal(m.percentile) : NA} percentile of ${span}.`,
   });
 
   const d = c.drawdown;
@@ -123,7 +129,7 @@ function sentences(
     text:
       d.label === null
         ? tooFew("Drawdown")
-        : `Drawdown: ${word(d.label)}. The close is ${fixed(d.drawdown_pct, 2)}% below the highest close of the trailing 250 bars (${finite(d.high) ? formatPrice(d.high, precision) : NA})${since}.`,
+        : `Drawdown: ${word(d.label)}. The close is ${fixed(d.drawdown_pct, 2)}% below the highest close of ${span} (${finite(d.high) ? formatPrice(d.high, precision) : NA})${since}.`,
   });
   return out;
 }
@@ -157,7 +163,7 @@ export function RegimesPanel({ result, tf, precision = 2 }: RegimesPanelProps) {
           At the last bar
         </h3>
         <ul className="q-stats-notes" aria-label="Current labels">
-          {sentences(d.current, d.min_history, precision).map((s) => (
+          {sentences(d.current, d.min_history, precision, d.bars).map((s) => (
             <li key={s.id}>{s.text}</li>
           ))}
         </ul>

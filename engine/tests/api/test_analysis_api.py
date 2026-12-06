@@ -1,0 +1,238 @@
+import dataclasses
+import io
+import time
+from typing import Any
+
+import pyarrow as pa
+import pyarrow.ipc as ipc
+import pytest
+from fastapi.testclient import TestClient
+
+from quantora_engine.analysis import chunks
+from quantora_engine.analysis.evidence import from_schema_metadata
+from quantora_engine.analysis.registry import REGISTRY
+from quantora_engine.analysis.service import AnalysisService, Plan, PlanOutdated
+from quantora_engine.api.routes import analysis as route
+from quantora_engine.api.routes.bars import ARROW_MEDIA_TYPE
+from quantora_engine.context import EngineContext
+from quantora_engine.resources.profiles import PROFILES
+from tests.api.seed import HOUR, T0, add_instrument, seed_bars
+
+FAR = T0 + 10_000 * HOUR
+SPECS = [{"id": "sma", "params": {"n": 3}}, {"id": "ema", "params": {"n": 3}}]
+
+
+@pytest.fixture(autouse=True)
+def _small_chunks(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(chunks, "CHUNK_BARS", 16)
+
+
+@pytest.fixture
+def aapl(ctx: EngineContext) -> int:
+    iid = add_instrument(ctx, "AAPL")
+    seed_bars(ctx, iid, "1h", "alpaca", 100, step=HOUR)
+    return iid
+
+
+def body(iid: int, **over: Any) -> dict[str, Any]:
+    return {
+        "instrument_id": iid,
+        "tf": "1h",
+        "start": T0,
+        "end": FAR,
+        "specs": SPECS,
+        **over,
+    }
+
+
+def post(client: TestClient, auth: dict[str, str], payload: dict[str, Any]) -> Any:
+    return client.post("/analysis/series", json=payload, headers=auth)
+
+
+def table(r: Any) -> pa.Table:
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"] == ARROW_MEDIA_TYPE
+    return ipc.open_stream(io.BytesIO(r.content)).read_all()
+
+
+def wait_task(client: TestClient, auth: dict[str, str], task_id: str) -> dict[str, Any]:
+    for _ in range(300):
+        t = client.get(f"/tasks/{task_id}", headers=auth).json()
+        if t["state"] in ("completed", "failed", "cancelled", "interrupted"):
+            return t  # type: ignore[no-any-return]
+        time.sleep(0.05)
+    raise AssertionError("task did not finish")
+
+
+def test_indicators_lists_nine_with_bounds(client: TestClient, auth: dict[str, str]) -> None:
+    r = client.get("/analysis/indicators", headers=auth)
+    assert r.status_code == 200
+    items = r.json()
+    assert len(items) == 9
+    assert {i["id"] for i in items} == set(REGISTRY)
+    sma = next(i for i in items if i["id"] == "sma")
+    assert sma["params"][0] == {
+        "name": "n", "kind": "int", "default": 50, "min": 2, "max": 1000
+    }  # fmt: skip
+
+
+def test_series_returns_arrow_with_evidence_and_headers(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    r = post(client, auth, body(aapl))
+    t = table(r)
+    assert t.schema.names[0] == "ts" and t.schema.names[-1] == "flags"
+    assert any(n.startswith("sma_3") for n in t.schema.names)
+    assert t.num_rows == 100
+    ev = from_schema_metadata(t.schema.metadata)
+    assert ev.kind == "calculated" and ev.source == "alpaca"
+    assert r.headers["x-evidence-kind"] == "calculated"
+    assert r.headers["x-source"] == "alpaca"
+    assert r.headers["x-volume-scope"] == "consolidated"
+    assert r.headers["x-adjust"] == "split"
+    assert r.headers["x-provisional"] == "false"
+
+
+def test_series_requires_token_and_host(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    r = client.post("/analysis/series", json=body(aapl))
+    assert r.status_code == 401
+    r = client.post("/analysis/series", json=body(aapl), headers={**auth, "Host": "evil.com"})
+    assert r.status_code == 403
+
+
+def test_series_bad_params_error_shape(client: TestClient, auth: dict[str, str], aapl: int) -> None:
+    r = post(client, auth, body(aapl, specs=[{"id": "sma", "params": {"n": 1}}]))
+    assert r.status_code == 422
+    j = r.json()
+    assert set(j) == {"code", "message", "hint"}
+    assert j["code"] == "analysis.bad_params"
+    r = post(client, auth, body(aapl, specs=[{"id": "nope"}]))
+    assert r.status_code == 422 and r.json()["code"] == "analysis.bad_params"
+
+
+def test_series_unknown_instrument_and_no_dataset_404(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, aapl: int
+) -> None:
+    assert post(client, auth, body(9999)).status_code == 404
+    r = post(client, auth, body(aapl, tf="5m"))
+    assert r.status_code == 404 and r.json()["code"] == "bars.no_data"
+    r = post(client, auth, body(aapl, source="binance"))
+    assert r.status_code == 404 and r.json()["code"] == "bars.no_data"
+
+
+def test_series_window_too_large_422(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch, aapl: int
+) -> None:
+    monkeypatch.setattr("quantora_engine.analysis.service.MAX_WINDOW_BARS", 50)
+    r = post(client, auth, body(aapl))
+    assert r.status_code == 422
+    assert r.json()["code"] == "analysis.window_too_large"
+
+
+def test_series_202_when_over_ceiling_then_result_after_task(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch, aapl: int
+) -> None:
+    monkeypatch.setattr(route, "interactive_ceiling_rows", lambda _p: 0)
+    r = post(client, auth, body(aapl))
+    assert r.status_code == 202
+    task_id = r.json()["task_id"]
+    assert wait_task(client, auth, task_id)["state"] == "completed"
+    after = post(client, auth, body(aapl))
+    assert after.status_code == 200
+    monkeypatch.setattr(route, "interactive_ceiling_rows", lambda _p: 10**9)
+    client.post("/analysis/cache/clear", headers=auth)
+    inline = post(client, auth, body(aapl))
+    assert inline.status_code == 200
+    assert after.content == inline.content
+
+
+def test_series_provisional_while_history_floor_set(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, aapl: int
+) -> None:
+    ctx.coverage.set_history_floor(aapl, "1h", "alpaca", T0 - 100 * HOUR)
+    r = post(client, auth, body(aapl))
+    t = table(r)
+    assert r.headers["x-provisional"] == "true"
+    assert from_schema_metadata(t.schema.metadata).provisional.active is True
+
+
+def test_series_provisional_while_sync_active(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, aapl: int, monkeypatch: Any
+) -> None:
+    class Rec:
+        params = {"instrument_id": aapl, "tf": "1h"}
+
+    monkeypatch.setattr(ctx.queue, "active", lambda _t: [Rec()])
+    r = post(client, auth, body(aapl))
+    assert table(r) and r.headers["x-provisional"] == "true"
+
+
+def test_series_works_offline(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, aapl: int
+) -> None:
+    assert ctx.settings_cache.network_mode == "offline"
+    assert table(post(client, auth, body(aapl))).num_rows == 100
+
+
+def test_series_planoutdated_retries(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch, aapl: int
+) -> None:
+    real = AnalysisService.execute
+    calls = {"n": 0}
+
+    def flaky(self: AnalysisService, plan: Plan, **kw: Any) -> int:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise PlanOutdated("a sync landed")
+        return real(self, plan, **kw)
+
+    monkeypatch.setattr(AnalysisService, "execute", flaky)
+    assert table(post(client, auth, body(aapl))).num_rows == 100
+    assert calls["n"] == 2
+
+
+def test_series_planoutdated_gives_up_with_409(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch, aapl: int
+) -> None:
+    def always(self: AnalysisService, plan: Plan, **kw: Any) -> int:
+        raise PlanOutdated("again")
+
+    monkeypatch.setattr(AnalysisService, "execute", always)
+    r = post(client, auth, body(aapl))
+    assert r.status_code == 409 and r.json()["code"] == "analysis.data_changed"
+
+
+def test_series_over_budget_is_immediate_422(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext,
+    monkeypatch: pytest.MonkeyPatch, aapl: int,
+) -> None:  # fmt: skip
+    monkeypatch.setattr(route, "interactive_ceiling_rows", lambda _p: 0)
+    ctx.rm.set_profile(dataclasses.replace(PROFILES["economy"], engine_budget_mb=1))
+    r = post(client, auth, body(aapl))
+    assert r.status_code == 422
+    assert r.json()["code"] == "resources.over_budget"
+    assert ctx.queue.active("compute_analysis") == []
+
+
+def test_cache_clear_audited(client: TestClient, auth: dict[str, str], aapl: int) -> None:
+    assert post(client, auth, body(aapl)).status_code == 200
+    r = client.post("/analysis/cache/clear", headers=auth)
+    assert r.status_code == 200
+    assert r.json()["cleared_bytes"] > 0
+    assert client.post("/analysis/cache/clear", headers=auth).json() == {"cleared_bytes": 0}
+    entries = client.get("/audit", params={"kind": "settings"}, headers=auth).json()
+    items = entries["items"] if isinstance(entries, dict) else entries
+    hits = [e for e in items if e["action"] == "analysis_cache_clear"]
+    assert len(hits) == 2
+    assert all(e["detail"] is None for e in hits)
+
+
+def test_cors_exposes_provisional(client: TestClient, auth: dict[str, str], aapl: int) -> None:
+    r = client.post(
+        "/analysis/series",
+        json=body(aapl),
+        headers={**auth, "Origin": "tauri://localhost"},
+    )
+    assert "X-Provisional" in r.headers["access-control-expose-headers"]

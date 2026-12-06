@@ -98,6 +98,19 @@
         "title": "AuditRow",
         "type": "object"
       },
+      "CacheCleared": {
+        "properties": {
+          "cleared_bytes": {
+            "title": "Cleared Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cleared_bytes"
+        ],
+        "title": "CacheCleared",
+        "type": "object"
+      },
       "CapabilitiesOut": {
         "properties": {
           "asset_classes": {
@@ -729,6 +742,74 @@
         "title": "ImportSpec",
         "type": "object"
       },
+      "IndicatorDef": {
+        "properties": {
+          "family": {
+            "enum": [
+              "trend",
+              "momentum",
+              "volatility",
+              "volume"
+            ],
+            "title": "Family",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "inputs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "intraday_only": {
+            "title": "Intraday Only",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "needs_volume": {
+            "title": "Needs Volume",
+            "type": "boolean"
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/OutputDef"
+            },
+            "title": "Outputs",
+            "type": "array"
+          },
+          "params": {
+            "items": {
+              "$ref": "#/components/schemas/ParamSpec"
+            },
+            "title": "Params",
+            "type": "array"
+          },
+          "recursive": {
+            "title": "Recursive",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "family",
+          "inputs",
+          "outputs",
+          "params",
+          "recursive",
+          "needs_volume",
+          "intraday_only"
+        ],
+        "title": "IndicatorDef",
+        "type": "object"
+      },
       "Instrument": {
         "properties": {
           "added_at": {
@@ -1124,6 +1205,65 @@
         "title": "NetworkModeChoice",
         "type": "object"
       },
+      "OutputDef": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "float",
+              "flag"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "OutputDef",
+        "type": "object"
+      },
+      "ParamSpec": {
+        "properties": {
+          "default": {
+            "title": "Default",
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "int",
+              "float"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "max": {
+            "title": "Max",
+            "type": "number"
+          },
+          "min": {
+            "title": "Min",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "default",
+          "min",
+          "max"
+        ],
+        "title": "ParamSpec",
+        "type": "object"
+      },
       "Pressure": {
         "properties": {
           "compressed_delta_60s": {
@@ -1468,6 +1608,83 @@
         "title": "Resources",
         "type": "object"
       },
+      "SeriesBody": {
+        "additionalProperties": false,
+        "properties": {
+          "adjust": {
+            "default": "split",
+            "enum": [
+              "raw",
+              "split"
+            ],
+            "title": "Adjust",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "integer"
+          },
+          "sessions": {
+            "default": "all",
+            "enum": [
+              "regular",
+              "all"
+            ],
+            "title": "Sessions",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "specs": {
+            "items": {
+              "$ref": "#/components/schemas/Spec"
+            },
+            "title": "Specs",
+            "type": "array"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          },
+          "tf": {
+            "enum": [
+              "1m",
+              "5m",
+              "15m",
+              "30m",
+              "1h",
+              "4h",
+              "1D",
+              "1W",
+              "1M"
+            ],
+            "title": "Tf",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instrument_id",
+          "tf",
+          "start",
+          "end",
+          "specs"
+        ],
+        "title": "SeriesBody",
+        "type": "object"
+      },
       "Settings": {
         "additionalProperties": false,
         "properties": {
@@ -1705,6 +1922,26 @@
           }
         },
         "title": "SettingsPatch",
+        "type": "object"
+      },
+      "Spec": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Params",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "Spec",
         "type": "object"
       },
       "SymbolHit": {
@@ -2116,6 +2353,19 @@
         "title": "TaskRecord",
         "type": "object"
       },
+      "TaskStarted": {
+        "properties": {
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id"
+        ],
+        "title": "TaskStarted",
+        "type": "object"
+      },
       "TaskState": {
         "enum": [
           "queued",
@@ -2394,6 +2644,99 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/analysis/cache/clear": {
+      "post": {
+        "operationId": "clear_cache_analysis_cache_clear_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheCleared"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Clear Cache",
+        "tags": [
+          "analysis"
+        ]
+      }
+    },
+    "/analysis/indicators": {
+      "get": {
+        "operationId": "list_indicators_analysis_indicators_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IndicatorDef"
+                  },
+                  "title": "Response List Indicators Analysis Indicators Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Indicators",
+        "tags": [
+          "analysis"
+        ]
+      }
+    },
+    "/analysis/series": {
+      "post": {
+        "operationId": "post_series_analysis_series_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.apache.arrow.stream": {}
+            },
+            "description": "Successful Response"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskStarted"
+                }
+              }
+            },
+            "description": "Too much to calculate now: a task started."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Series",
+        "tags": [
+          "analysis"
+        ]
+      }
+    },
     "/audit": {
       "get": {
         "description": "The audit log, newest first. `kind` filters, e.g. `egress` or `egress_blocked`.",

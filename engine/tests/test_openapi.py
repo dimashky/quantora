@@ -22,7 +22,14 @@ def test_openapi_schema_builds_offline(tmp_path: Path) -> None:
     )
     assert proc.returncode == 0, proc.stderr
     schema = json.loads(proc.stdout)
-    for path in ("/bars", "/providers", "/tasks/{task_id}"):
+    for path in (
+        "/bars",
+        "/providers",
+        "/tasks/{task_id}",
+        "/analysis/indicators",
+        "/analysis/series",
+        "/analysis/cache/clear",
+    ):
         assert path in schema["paths"]
     assert list(scratch.iterdir()) == []  # the temp data dir was removed
     # deterministic output: a second run is byte-identical

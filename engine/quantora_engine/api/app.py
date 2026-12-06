@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException
 from quantora_engine import __version__
 from quantora_engine.api import events
 from quantora_engine.api.routes import (
+    analysis,
     audit,
     bars,
     instruments,
@@ -96,7 +97,10 @@ def create_app(ctx: EngineContext, token: str, port_getter: Callable[[], int]) -
         allow_origins=CORS_ORIGINS,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
-        expose_headers=bars.EXPOSED_HEADERS,  # the UI reads the bar provenance from these
+        expose_headers=[
+            *bars.EXPOSED_HEADERS,
+            *analysis.EXTRA_EXPOSED_HEADERS,
+        ],  # the UI reads the bar provenance from these
     )
     app.add_middleware(HostCheckMiddleware, port_getter=port_getter)
 
@@ -110,6 +114,7 @@ def create_app(ctx: EngineContext, token: str, port_getter: Callable[[], int]) -
     app.include_router(tasks.router)
     app.include_router(instruments.router)
     app.include_router(bars.router)
+    app.include_router(analysis.router)
     app.include_router(jobs.router)
     app.include_router(providers.router)
     app.include_router(watchlists.router)

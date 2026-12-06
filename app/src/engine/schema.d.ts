@@ -4,6 +4,57 @@
  */
 
 export interface paths {
+    "/analysis/cache/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear Cache */
+        post: operations["clear_cache_analysis_cache_clear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analysis/indicators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Indicators */
+        get: operations["list_indicators_analysis_indicators_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analysis/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Series */
+        post: operations["post_series_analysis_series_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/audit": {
         parameters: {
             query?: never;
@@ -655,6 +706,11 @@ export interface components {
             /** Ts */
             ts: number;
         };
+        /** CacheCleared */
+        CacheCleared: {
+            /** Cleared Bytes */
+            cleared_bytes: number;
+        };
         /** CapabilitiesOut */
         CapabilitiesOut: {
             /** Asset Classes */
@@ -871,6 +927,30 @@ export interface components {
              */
             tz: string;
         };
+        /** IndicatorDef */
+        IndicatorDef: {
+            /**
+             * Family
+             * @enum {string}
+             */
+            family: "trend" | "momentum" | "volatility" | "volume";
+            /** Id */
+            id: string;
+            /** Inputs */
+            inputs: string[];
+            /** Intraday Only */
+            intraday_only: boolean;
+            /** Label */
+            label: string;
+            /** Needs Volume */
+            needs_volume: boolean;
+            /** Outputs */
+            outputs: components["schemas"]["OutputDef"][];
+            /** Params */
+            params: components["schemas"]["ParamSpec"][];
+            /** Recursive */
+            recursive: boolean;
+        };
         /** Instrument */
         Instrument: {
             /** Added At */
@@ -984,6 +1064,32 @@ export interface components {
              * @enum {string}
              */
             mode: "offline" | "sync" | "hybrid";
+        };
+        /** OutputDef */
+        OutputDef: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "float" | "flag";
+            /** Name */
+            name: string;
+        };
+        /** ParamSpec */
+        ParamSpec: {
+            /** Default */
+            default: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "int" | "float";
+            /** Max */
+            max: number;
+            /** Min */
+            min: number;
+            /** Name */
+            name: string;
         };
         /** Pressure */
         Pressure: {
@@ -1102,6 +1208,36 @@ export interface components {
             /** Waiting */
             waiting: number;
         };
+        /** SeriesBody */
+        SeriesBody: {
+            /**
+             * Adjust
+             * @default split
+             * @enum {string}
+             */
+            adjust: "raw" | "split";
+            /** End */
+            end: number;
+            /** Instrument Id */
+            instrument_id: number;
+            /**
+             * Sessions
+             * @default all
+             * @enum {string}
+             */
+            sessions: "regular" | "all";
+            /** Source */
+            source?: string | null;
+            /** Specs */
+            specs: components["schemas"]["Spec"][];
+            /** Start */
+            start: number;
+            /**
+             * Tf
+             * @enum {string}
+             */
+            tf: "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1D" | "1W" | "1M";
+        };
         /** Settings */
         Settings: {
             /**
@@ -1182,6 +1318,15 @@ export interface components {
             theme?: ("dark" | "daylight") | null;
             /** Updown */
             updown?: ("standard" | "colorblind") | null;
+        };
+        /** Spec */
+        Spec: {
+            /** Id */
+            id: string;
+            /** Params */
+            params?: {
+                [key: string]: number;
+            };
         };
         /**
          * SymbolHit
@@ -1305,6 +1450,11 @@ export interface components {
             /** Type */
             type: string;
         };
+        /** TaskStarted */
+        TaskStarted: {
+            /** Task Id */
+            task_id: string;
+        };
         /**
          * TaskState
          * @enum {string}
@@ -1395,6 +1545,88 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    clear_cache_analysis_cache_clear_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CacheCleared"];
+                };
+            };
+        };
+    };
+    list_indicators_analysis_indicators_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndicatorDef"][];
+                };
+            };
+        };
+    };
+    post_series_analysis_series_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeriesBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.apache.arrow.stream": unknown;
+                };
+            };
+            /** @description Too much to calculate now: a task started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskStarted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_audit_audit_get: {
         parameters: {
             query?: {

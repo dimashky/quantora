@@ -178,6 +178,10 @@ class ResourceManager:
 
     # -- internals ---------------------------------------------------------
 
+    def check_budget(self, est: ResourceEstimate) -> None:
+        """Raise `OverBudget` (plain-language message) when `est` can never fit this profile."""
+        self._check_budget(est)
+
     def _check_budget(self, est: ResourceEstimate) -> None:
         budget = self._profile.engine_budget_mb
         if est.memory_mb > budget:

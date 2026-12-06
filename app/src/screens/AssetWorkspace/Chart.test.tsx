@@ -98,7 +98,9 @@ const lwc = vi.hoisted(() => {
       applyOptions: (o: Record<string, unknown>) => {
         Object.assign(s.options, o);
       },
-      attachPrimitive: () => undefined,
+      attachPrimitive: () => {
+        s.primitives = ((s.primitives as number | undefined) ?? 0) + 1;
+      },
       detachPrimitive: () => undefined,
       priceScale: () => ({ applyOptions: () => undefined }),
       createPriceLine: (o: object) => {
@@ -185,6 +187,7 @@ const lwc = vi.hoisted(() => {
     state,
     panes,
     seriesCount: () => all.size,
+    allSeries: () => [...all],
     seriesOf: (kind: string) => [...all].filter((s) => s.kind === kind),
     reset: () => {
       state.n = 0;
@@ -761,6 +764,117 @@ describe("Chart indicators", () => {
     expect(lwc.seriesCount()).toBe(baseline + 1);
     const group = screen.getByRole("group", { name: "Indicators" });
     expect(group.querySelector("[data-ik]")?.textContent).toBe("\u2014");
+  });
+
+  describe("states", () => {
+    const REL = item("relvol", { n: 20 }, "relvol(n=20)", "RelVol 20", 4);
+    const relDefs = defs.map((d) =>
+      d.id === "relvol" ? { ...d, needs_volume: true } : d,
+    );
+    const withEvidence = (
+      w: BarWindow,
+      evidence: Partial<IndicatorResult["evidence"]>,
+      keys = COLS,
+    ): IndicatorResult => {
+      const r = resultFor(w, keys);
+      return { ...r, evidence: evidence as IndicatorResult["evidence"] };
+    };
+    const show = (
+      w: BarWindow,
+      items: ChartIndicator[],
+      result: IndicatorResult | null,
+      status?: "calculating",
+    ) => (
+      <Chart
+        win={w}
+        precision={2}
+        onEdge={() => undefined}
+        indicators={{
+          items,
+          result,
+          defs: relDefs,
+          ...(status ? { status } : {}),
+        }}
+      />
+    );
+
+    it("calculating_chip_has_role_status_and_keeps_previous_values", () => {
+      const w = fullWindow(50);
+      const result = resultFor(w, COLS);
+      const view = render(show(w, [SMA], result));
+      const line = lwc.seriesOf("line")[0];
+      expect(screen.queryByText("Calculating…")).toBeNull();
+      act(() => {
+        view.rerender(show(w, [SMA], result, "calculating"));
+      });
+      const chip = screen.getByText("Calculating…");
+      expect(chip.getAttribute("role")).toBe("status");
+      expect(line?.data).toHaveLength(50);
+      expect((line?.data as { value?: number }[])[5]?.value).toBe(15);
+    });
+
+    it("provisional_shows_amber_mark_with_message_text", () => {
+      const w = fullWindow(50);
+      render(
+        show(
+          w,
+          [SMA],
+          withEvidence(w, {
+            provisional: {
+              active: true,
+              message: "The latest bar is still forming.",
+            },
+          }),
+        ),
+      );
+      const el = screen.getByText("The latest bar is still forming.");
+      expect(el.className).toContain("q-ind-provisional");
+    });
+
+    it("volume_indicator_with_all_null_volume_is_greyed_with_no_volume_text_and_draws_nothing", () => {
+      const w = fullWindow(50);
+      const result = withEvidence(
+        w,
+        { null_counts: { "relvol_20.value": { missing_volume: 50 } } },
+        [...COLS, "relvol_20.value"],
+      );
+      render(show(w, [SMA, REL], result));
+      const text = screen.getByText("No volume for this range");
+      expect(text.closest(".q-ind-item")?.getAttribute("data-state")).toBe(
+        "no-volume",
+      );
+      // sma, relvol: the first drew values, the second nothing at all.
+      const [sma, rel] = lwc.seriesOf("line");
+      expect(sma?.data).toHaveLength(50);
+      expect(rel?.data).toEqual([]);
+    });
+
+    it("volume_indicator_with_some_volume_is_not_marked", () => {
+      const w = fullWindow(50);
+      const result = withEvidence(
+        w,
+        { null_counts: { "relvol_20.value": { missing_volume: 10 } } },
+        [...COLS, "relvol_20.value"],
+      );
+      render(show(w, [REL], result));
+      expect(screen.queryByText("No volume for this range")).toBeNull();
+      expect(lwc.seriesOf("line")[0]?.data).toHaveLength(50);
+    });
+
+    it("flagged_bars_reuse_existing_marks", () => {
+      const w = fullWindow(50);
+      const result = withEvidence(w, {});
+      result.flags[3] = 1;
+      result.flags[9] = 2;
+      render(show(w, [SMA, RSI], result));
+      expect(screen.getByText("2 flagged bars")).toBeTruthy();
+      // Only the candle series carries the marks; no new primitive for indicators.
+      const withPrimitives = lwc
+        .allSeries()
+        .filter((s) => (s.primitives as number | undefined) !== undefined);
+      expect(withPrimitives).toHaveLength(1);
+      expect(withPrimitives[0]?.kind).toBe("candles");
+    });
   });
 
   it("prepend_keeps_series_and_legend_reads_by_ts", () => {

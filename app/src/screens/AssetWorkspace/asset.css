@@ -378,6 +378,36 @@
   white-space: pre;
 }
 
+/* A volume indicator with no volume in the window: greyed, and nothing drawn for it. */
+.q-ind-item[data-state="no-volume"] {
+  opacity: 0.6;
+}
+
+.q-ind-note,
+.q-ind-flagged {
+  color: var(--q-mist);
+}
+
+/* Amber, as the provenance marks: the mark and the words both say it. */
+.q-ind-provisional {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--q-amber-text);
+}
+
+.q-ind-provisional::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.q-ind-chip {
+  color: var(--q-mist);
+}
+
 /* ---- Stage messages: loading, empty, failure ---- */
 .q-stage-message {
   display: grid;

@@ -34,6 +34,7 @@ import {
   type CSSProperties,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -73,8 +74,11 @@ import {
   formatCompact,
   formatPrice,
   issueLabel,
+  plural,
 } from "./format";
 import { ProvenanceMarks } from "./gapPrimitive";
+import { NO_VOLUME_TEXT, deriveStates } from "./deriveStates";
+import type { IndicatorStatus } from "./useIndicators";
 import {
   type ChartIndicator,
   IndicatorMisalignedError,
@@ -133,6 +137,8 @@ export interface ChartProps {
     items: ChartIndicator[];
     result: IndicatorResult | null;
     defs: IndicatorDef[];
+    /** The hook's status: `calculating` shows the chip (the drawn values stay). */
+    status?: IndicatorStatus;
   };
   /** The result's rows do not match the window's bars: nothing was drawn for it. */
   onIndicatorsMisaligned?: () => void;
@@ -515,6 +521,22 @@ export function Chart({
   );
   const indResult = indicators?.result ?? null;
   const indDefs = indicators?.defs;
+  const states = useMemo(
+    () =>
+      deriveStates(
+        indResult?.evidence ?? null,
+        indDefs ?? [],
+        indItems.map((i) => i.spec),
+        indicators?.status ?? "idle",
+        indResult
+          ? { count: indResult.ts.length, flags: indResult.flags }
+          : undefined,
+      ),
+    // `indItems` is derived from `indicators?.items` each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [indResult, indDefs, indicators?.items, indicators?.status],
+  );
+  const noVolumeKey = Object.keys(states.noVolume).sort().join("|");
   const subKeys = indItems
     .filter((i) => PLACEMENT[i.spec.id]?.kind === "sub")
     .map((i) => i.key)
@@ -742,6 +764,11 @@ export function Chart({
       const prefix = columnPrefixFor(def, item.spec.params);
       try {
         entry.values.clear();
+        if (states.noVolume[item.key]) {
+          // Nothing to calculate from: draw nothing (no zeros, no flat line).
+          for (const part of entry.parts) part.api.setData([]);
+          continue;
+        }
         for (const part of entry.parts) {
           const column = indResult.columns.find(
             (c) => c.key === `${prefix}.${part.out.name}`,
@@ -765,7 +792,7 @@ export function Chart({
     if (misaligned) latestMisaligned.current?.();
     // `paint` reads refs only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [win, indicators?.items, indResult, indDefs, colors]);
+  }, [win, indicators?.items, indResult, indDefs, colors, noVolumeKey]);
 
   // The panes' shares of the height: price, volume, then one per sub-pane instrument.
   useEffect(() => {
@@ -862,16 +889,39 @@ export function Chart({
           ref={indLegendRef}
         >
           {indItems.map((item) => (
-            <span className="q-ind-item" key={item.key}>
+            <span
+              className="q-ind-item"
+              key={item.key}
+              data-state={states.noVolume[item.key] ? "no-volume" : undefined}
+            >
               <span
                 className="q-ind-swatch"
                 aria-hidden="true"
                 style={{ background: seriesColor(colors, item.colorIndex) }}
               />
               <span className="q-ind-label">{item.label}</span>
-              <span className="q-ind-value" data-ik={item.key} />
+              {states.noVolume[item.key] ? (
+                <span className="q-ind-note">{NO_VOLUME_TEXT}</span>
+              ) : (
+                <span className="q-ind-value" data-ik={item.key} />
+              )}
             </span>
           ))}
+          {states.provisional.active && (
+            <span className="q-ind-provisional">
+              {states.provisional.message ?? "Provisional"}
+            </span>
+          )}
+          {states.flaggedBars > 0 && (
+            <span className="q-ind-flagged">
+              {plural(states.flaggedBars, "flagged bar")}
+            </span>
+          )}
+          {states.calculating && (
+            <span className="q-ind-chip" role="status">
+              Calculating…
+            </span>
+          )}
         </div>
       )}
       <div

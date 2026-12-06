@@ -61,7 +61,8 @@ import { useUi } from "../../state/ui";
 import { EvidenceDrawer } from "./EvidenceDrawer";
 import { pricePrecision } from "./format";
 import { useAssetLayout } from "./layout";
-import { type IndicatorStatus, useIndicators } from "./useIndicators";
+import { IndicatorStatusLine } from "./IndicatorStates";
+import { useIndicators } from "./useIndicators";
 import { Toolbar } from "./Toolbar";
 import { holdsTs, requestKey } from "./window";
 
@@ -338,6 +339,7 @@ export function AssetWorkspace() {
               items: indicators.items,
               result: indicators.result,
               defs,
+              status: indicators.status,
             },
           }
         : {})}
@@ -558,59 +560,6 @@ function StageLoading() {
         ))}
       </svg>
       <div className="q-skeleton-gutter" aria-hidden="true" />
-    </div>
-  );
-}
-
-/** True once `on` has held for `ms`. */
-function useAfter(on: boolean, ms: number): boolean {
-  const [late, setLate] = useState(false);
-  useEffect(() => {
-    if (!on) return;
-    const t = setTimeout(() => {
-      setLate(true);
-    }, ms);
-    return () => {
-      clearTimeout(t);
-      setLate(false);
-    };
-  }, [on, ms]);
-  return on && late;
-}
-
-/** What the indicators are doing, when it is not "drawn": loading, calculating, or failed. */
-function IndicatorStatusLine({
-  status,
-  error,
-  onRetry,
-}: {
-  status: IndicatorStatus;
-  error: Error | null;
-  onRetry: () => void;
-}) {
-  // A short load is not worth a row: it would push the chart down and back.
-  const slow = useAfter(status === "loading", 250);
-  if (status === "idle" || (status === "loading" && !slow)) return null;
-  if (status === "error" || status === "out_of_step") {
-    const hint =
-      error && "hint" in error && typeof error.hint === "string"
-        ? error.hint
-        : null;
-    return (
-      <div className="q-ind-status" data-tone="error" role="alert">
-        <span>{error?.message}</span>
-        {hint && <span className="q-ind-status-hint">{hint}</span>}
-        <Button variant="quiet" onClick={onRetry}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
-  return (
-    <div className="q-ind-status" role="status">
-      {status === "calculating"
-        ? "Calculating indicators…"
-        : "Loading indicators…"}
     </div>
   );
 }

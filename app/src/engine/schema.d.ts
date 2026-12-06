@@ -79,6 +79,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/analysis/patterns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Patterns
+         * @description Chart patterns of one bounded window with their measured history. Inline only, never
+         *     cached.
+         */
+        post: operations["post_patterns_analysis_patterns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analysis/series": {
         parameters: {
             query?: never;
@@ -894,6 +915,45 @@ export interface components {
             /** Deleted */
             deleted: number;
         };
+        /** Detection */
+        Detection: {
+            /** Adverse Atr */
+            adverse_atr: number | null;
+            /** Confirmed Ts */
+            confirmed_ts: number | null;
+            /** Detail */
+            detail: {
+                [key: string]: number | null;
+            };
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "down" | "up" | "either";
+            /** End Ts */
+            end_ts: number;
+            /** Favourable Atr */
+            favourable_atr: number | null;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "double_top" | "double_bottom" | "head_shoulders" | "inverse_head_shoulders" | "range" | "channel";
+            neckline: components["schemas"]["Neckline"] | null;
+            /** Outcome */
+            outcome: ("followed" | "opposed" | "neither" | "pending") | null;
+            /** Points */
+            points: components["schemas"]["Point"][];
+            /** Start Ts */
+            start_ts: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "confirmed" | "unconfirmed" | "pending";
+        };
         /** EvidenceMeta */
         EvidenceMeta: {
             /** Adjust */
@@ -1020,6 +1080,32 @@ export interface components {
             counts: number[];
             /** Edges */
             edges: number[];
+        };
+        /** HistoryRow */
+        HistoryRow: {
+            /** Classified */
+            classified: number;
+            /** Count */
+            count: number;
+            /** Followed */
+            followed: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "double_top" | "double_bottom" | "head_shoulders" | "inverse_head_shoulders" | "range" | "channel";
+            /** Median Adverse Atr */
+            median_adverse_atr: number | null;
+            /** Median Favourable Atr */
+            median_favourable_atr: number | null;
+            /** Neither */
+            neither: number;
+            /** Opposed */
+            opposed: number;
+            /** Pending */
+            pending: number;
+            /** Small Sample */
+            small_sample: boolean;
         };
         /** ImportPreview */
         ImportPreview: {
@@ -1334,6 +1420,17 @@ export interface components {
             /** Timeframes */
             timeframes: components["schemas"]["TimeframeSummary"][];
         };
+        /** Neckline */
+        Neckline: {
+            /** Price0 */
+            price0: number;
+            /** Price1 */
+            price1: number;
+            /** Ts0 */
+            ts0: number;
+            /** Ts1 */
+            ts1: number;
+        };
         /** NetworkModeChoice */
         NetworkModeChoice: {
             /**
@@ -1378,12 +1475,75 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** PatternsBody */
+        PatternsBody: {
+            /**
+             * Adjust
+             * @default split
+             * @enum {string}
+             */
+            adjust: "raw" | "split";
+            /** End */
+            end: number;
+            /**
+             * Horizon
+             * @default 20
+             */
+            horizon: number;
+            /** Instrument Id */
+            instrument_id: number;
+            /**
+             * K
+             * @default 5
+             */
+            k: number;
+            /** Kinds */
+            kinds?: ("double_top" | "double_bottom" | "head_shoulders" | "inverse_head_shoulders" | "range" | "channel")[];
+            /**
+             * Sessions
+             * @default all
+             * @enum {string}
+             */
+            sessions: "regular" | "all";
+            /** Source */
+            source?: string | null;
+            /** Start */
+            start: number;
+            /**
+             * Tf
+             * @enum {string}
+             */
+            tf: "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1D" | "1W" | "1M";
+        };
+        /** PatternsResponse */
+        PatternsResponse: {
+            /** Definitions Version */
+            definitions_version: string;
+            /** Detections */
+            detections: components["schemas"]["Detection"][];
+            evidence: components["schemas"]["EvidenceMeta"];
+            /** History */
+            history: components["schemas"]["HistoryRow"][];
+            /** Rules */
+            rules: {
+                [key: string]: string;
+            };
+        };
         /** PivotCounts */
         PivotCounts: {
             /** Highs */
             highs: number;
             /** Lows */
             lows: number;
+        };
+        /** Point */
+        Point: {
+            /** Price */
+            price: number;
+            /** Role */
+            role: string;
+            /** Ts */
+            ts: number;
         };
         /** Pressure */
         Pressure: {
@@ -2049,6 +2209,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MtfResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_patterns_analysis_patterns_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatternsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatternsResponse"];
                 };
             };
             /** @description Validation Error */

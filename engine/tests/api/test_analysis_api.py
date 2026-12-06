@@ -642,6 +642,92 @@ def test_levels_does_not_leak_lease(
     assert snap["used_mb"] == 0 and snap["active"] == []
 
 
+# --- /analysis/patterns ---------------------------------------------------------------------
+
+
+def patterns_body(iid: int, **over: Any) -> dict[str, Any]:
+    return {"instrument_id": iid, "tf": "1h", "start": T0, "end": FAR, "k": 2, **over}
+
+
+def post_patterns(client: TestClient, auth: dict[str, str], payload: dict[str, Any]) -> Any:
+    return client.post("/analysis/patterns", json=payload, headers=auth)
+
+
+def test_post_patterns_returns_detections_history_and_evidence(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext
+) -> None:
+    iid = add_instrument(ctx, "PAT")
+    seed_zigzag(ctx, iid, 120)
+    r = post_patterns(client, auth, patterns_body(iid, kinds=["range", "double_top"]))
+    assert r.status_code == 200, r.text
+    d = json.loads(r.text, parse_constant=_no_constants)
+    assert d["definitions_version"] == "2d.2"
+    assert set(d) == {"detections", "history", "rules", "definitions_version", "evidence"}
+    assert [h["kind"] for h in d["history"]] == ["double_top", "range"]
+    assert set(d["rules"]) == {"double_top", "range"}
+    assert set(d["history"][0]) == {
+        "kind", "count", "classified", "followed", "opposed", "neither", "pending",
+        "median_favourable_atr", "median_adverse_atr", "small_sample",
+    }  # fmt: skip
+    assert d["detections"], "the seeded zigzag is a range"
+    first = d["detections"][0]
+    assert set(first) == {
+        "id", "kind", "start_ts", "end_ts", "confirmed_ts", "status", "direction", "points",
+        "neckline", "outcome", "favourable_atr", "adverse_atr", "detail",
+    }  # fmt: skip
+    ev = d["evidence"]
+    assert ev["kind"] == "calculated" and ev["source"] == "alpaca"
+    assert any("not predictions" in n for n in ev["notes"])
+    assert not any(" will " in n for n in ev["notes"])
+
+
+def test_post_patterns_requires_token_and_host(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    assert client.post("/analysis/patterns", json=patterns_body(aapl)).status_code == 401
+    r = client.post(
+        "/analysis/patterns", json=patterns_body(aapl), headers={**auth, "Host": "evil.com"}
+    )
+    assert r.status_code == 403
+
+
+def test_post_patterns_error_shape_unknown_instrument(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    r = post_patterns(client, auth, patterns_body(99_999))
+    assert r.status_code == 404
+    assert set(r.json()) >= {"code", "message", "hint"}
+    r = post_patterns(client, auth, patterns_body(aapl, source="binance"))
+    assert r.status_code == 404 and r.json()["code"] == "bars.no_data"
+
+
+def test_post_patterns_over_window_cap_is_plain_error(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch, aapl: int
+) -> None:
+    monkeypatch.setattr("quantora_engine.analysis.service.MAX_WINDOW_BARS", 50)
+    r = post_patterns(client, auth, patterns_body(aapl))
+    assert r.status_code == 422
+    assert r.json()["code"] == "analysis.window_too_large"
+    assert set(r.json()) >= {"code", "message", "hint"}
+
+
+def test_post_patterns_bad_parameters_are_422(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    for over in ({"k": 1}, {"horizon": 0}, {"kinds": ["triangle"]}, {"extra": 1}):
+        assert post_patterns(client, auth, patterns_body(aapl, **over)).status_code == 422
+
+
+def test_post_patterns_does_not_leak_lease(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, aapl: int
+) -> None:
+    assert post_patterns(client, auth, patterns_body(aapl)).status_code == 200
+    bad = patterns_body(aapl, start=T0 + 10 * HOUR, end=T0)
+    assert post_patterns(client, auth, bad).status_code != 200
+    snap = ctx.rm.snapshot()
+    assert snap["used_mb"] == 0 and snap["active"] == []
+
+
 # --- /analysis/mtf --------------------------------------------------------------------------
 
 

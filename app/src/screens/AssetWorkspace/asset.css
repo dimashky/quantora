@@ -1233,6 +1233,30 @@
   min-width: 14em;
 }
 
+/* A small-sample warning sits under the pattern's name, in words. */
+.q-struct-table .q-struct-warn {
+  display: block;
+  margin-top: 2px;
+  white-space: normal;
+  min-width: 14em;
+}
+
+.q-struct-rules {
+  margin: 0;
+  display: grid;
+  gap: var(--q-space-2);
+  font-size: var(--q-text-12);
+}
+
+.q-struct-rules dt {
+  font-weight: 500;
+}
+
+.q-struct-rules dd {
+  margin: 0;
+  color: var(--q-mist);
+}
+
 .q-stats-breakout-line {
   margin: 0;
   font-weight: 500;

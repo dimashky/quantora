@@ -68,6 +68,7 @@ describe("asset layout", () => {
       volumeRatio: 0.12,
       indicators: [],
       structure: [],
+      patterns: [],
     });
 
     // A reload reads it back.
@@ -269,5 +270,31 @@ describe("structure toggle", () => {
     expect(one.result.current.structure).toEqual(["1h:binance", "1D:alpaca"]);
     const two = renderHook(() => useAssetLayout(2));
     expect(two.result.current.structure).toEqual([]);
+  });
+});
+
+describe("patterns toggle", () => {
+  it("patterns_are_off_by_default_and_saved_per_dataset", () => {
+    const one = renderHook(() => useAssetLayout(1));
+    expect(one.result.current.patterns).toEqual([]);
+    act(() => {
+      one.result.current.set({ patterns: ["1h:binance"] });
+    });
+    expect(one.result.current.patterns).toEqual(["1h:binance"]);
+    // Independent of the Structure toggle, and of another instrument's layout.
+    expect(one.result.current.structure).toEqual([]);
+    const two = renderHook(() => useAssetLayout(2));
+    expect(two.result.current.patterns).toEqual([]);
+  });
+
+  it("patterns_sanitize_keeps_unique_strings_only", async () => {
+    await loadStored({
+      "1": { patterns: ["1h:binance", "1h:binance", 5, null, "1D:alpaca"] },
+      "2": { patterns: "1h:binance" },
+    });
+    const one = renderHook(() => useAssetLayout(1));
+    expect(one.result.current.patterns).toEqual(["1h:binance", "1D:alpaca"]);
+    const two = renderHook(() => useAssetLayout(2));
+    expect(two.result.current.patterns).toEqual([]);
   });
 });

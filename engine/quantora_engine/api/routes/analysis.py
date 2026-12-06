@@ -39,6 +39,16 @@ from quantora_engine.analysis.mtf import (
     agreement,
     summarize,
 )
+from quantora_engine.analysis.patterns import DEFINITIONS_VERSION as PATTERNS_VERSION
+from quantora_engine.analysis.patterns import KINDS as PATTERN_KINDS
+from quantora_engine.analysis.patterns import NOTES as PATTERN_NOTES
+from quantora_engine.analysis.patterns import RULES as PATTERN_RULES
+from quantora_engine.analysis.patterns import (
+    Detection,
+    HistoryRow,
+    Kind,
+    compute_patterns,
+)
 from quantora_engine.analysis.registry import REGISTRY, IndicatorDef, Spec, validate_specs
 from quantora_engine.analysis.service import CacheEvicted, Plan, PlanOutdated, SeriesRequest
 from quantora_engine.analysis.stats import (
@@ -127,6 +137,29 @@ class LevelsResponse(BaseModel):
     evidence: EvidenceMeta
 
 
+class PatternsBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    instrument_id: int
+    tf: Timeframe
+    source: str | None = None
+    adjust: Literal["raw", "split"] = "split"
+    sessions: Literal["regular", "all"] = "all"
+    start: int
+    end: int
+    k: int = Field(default=5, ge=2, le=50)  # pivot window
+    kinds: list[Kind] = Field(default_factory=lambda: list(PATTERN_KINDS), max_length=6)
+    horizon: int = Field(default=20, ge=1, le=100)  # bars of the outcome window
+
+
+class PatternsResponse(BaseModel):
+    detections: list[Detection]
+    history: list[HistoryRow]
+    rules: dict[str, str]
+    definitions_version: str
+    evidence: EvidenceMeta
+
+
 class MtfBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -151,7 +184,7 @@ def list_indicators() -> list[IndicatorDef]:
 
 
 def _resolve(
-    ctx: EngineContext, body: SeriesBody | StatsBody | LevelsBody
+    ctx: EngineContext, body: SeriesBody | StatsBody | LevelsBody | PatternsBody
 ) -> tuple[str, str, bool]:
     """(source, volume_scope, history_floor_set) for the requested dataset. Blocking."""
     instrument = ctx.instruments.get(body.instrument_id)  # 404 for an unknown id
@@ -170,7 +203,7 @@ def _resolve(
 
 
 def _provisional(
-    ctx: EngineContext, body: SeriesBody | StatsBody | LevelsBody, floor_set: bool
+    ctx: EngineContext, body: SeriesBody | StatsBody | LevelsBody | PatternsBody, floor_set: bool
 ) -> bool:
     return _tf_provisional(ctx, body.instrument_id, body.tf, floor_set)
 
@@ -397,6 +430,51 @@ async def post_levels(body: LevelsBody, ctx: Ctx) -> Response:
     est = estimate(req, ctx.rm.profile.batch_rows, "interactive")
     async with ctx.rm.lease(est):
         result = await asyncio.to_thread(_levels_work, ctx, req, body, scope, provisional)
+    text = json.dumps(result.model_dump(mode="json"), allow_nan=False)
+    return Response(text, media_type="application/json")
+
+
+def _patterns_work(
+    ctx: EngineContext, req: SeriesRequest, body: PatternsBody, scope: str, provisional: bool
+) -> PatternsResponse:
+    page, flags = ctx.analysis.read_window(req)
+    bars = _stat_bars(page, flags)
+    core = compute_patterns(
+        bars, tf=body.tf, k=body.k, kinds=list(dict.fromkeys(body.kinds)), horizon=body.horizon
+    )
+    notes = [
+        f"Pivots use {body.k} bars each side; outcomes look {body.horizon} bars past the "
+        "confirming bar."
+    ]
+    notes += PATTERN_NOTES
+    notes.append(f"Volume scope of this dataset: {scope.replace('_', ' ')}.")
+    evidence = _window_evidence(req, scope, provisional, bars.ts, flags, notes)
+    return PatternsResponse(
+        detections=core.detections,
+        history=core.history,
+        rules={kd: PATTERN_RULES[kd] for kd in PATTERN_KINDS if kd in body.kinds},
+        definitions_version=PATTERNS_VERSION,
+        evidence=evidence,
+    )
+
+
+@router.post("/patterns", response_model=PatternsResponse)
+async def post_patterns(body: PatternsBody, ctx: Ctx) -> Response:
+    """Chart patterns of one bounded window with their measured history. Inline only, never
+    cached."""
+    source, scope, floor_set = await asyncio.to_thread(_resolve, ctx, body)
+    specs = validate_specs(
+        [Spec(id="swing", params={"k": body.k}), Spec(id="atr", params={"n": 14})], tf=body.tf
+    )
+    req = SeriesRequest(
+        instrument_id=body.instrument_id, tf=body.tf, source=source, adjust=body.adjust,
+        sessions=body.sessions, start=body.start, end=body.end, specs=tuple(specs),
+    )  # fmt: skip
+    await asyncio.to_thread(ctx.analysis.check_window, req)  # refuse before any lease
+    provisional = _provisional(ctx, body, floor_set)
+    est = estimate(req, ctx.rm.profile.batch_rows, "interactive")
+    async with ctx.rm.lease(est):
+        result = await asyncio.to_thread(_patterns_work, ctx, req, body, scope, provisional)
     text = json.dumps(result.model_dump(mode="json"), allow_nan=False)
     return Response(text, media_type="application/json")
 

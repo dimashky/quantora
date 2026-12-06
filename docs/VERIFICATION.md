@@ -195,6 +195,15 @@ The engine-side checks are automated: `make lint test` (the `swing` kernel, leve
 - Timeframes tab: one row per timeframe with data, the agreement sentences above and omitted timeframes below, no score or direction column, "Provisional" shown in words, "n/a" for missing numbers.
 - VoiceOver: the four tabs are announced as tabs with their selected state and move with Left, Right, Home and End; each panel is reachable with Tab and named by its tab; the tables are read row by row with their column headers.
 
+## Phase 2D.2 (chart patterns, chart side)
+The automated parts: `make lint test` (engine), `pnpm -C app test` and `pnpm -C app lint` (`patternLines`, `usePatterns`, the chart's pattern series lifecycle, `StructurePanel`, the toolbar toggle, the layout), and `make e2e` (`app/e2e/indicators.spec.ts` turns Patterns on by keyboard and reads the Structure tab section).
+
+**Owner-run checks, on a real instrument with the app running, in both themes and the colour-blind set:**
+- Pattern drawings: turn on Patterns on a daily chart; each detection is a line through its points with a neckline (or three parallel edges for a range or channel), confirmed solid and unconfirmed dashed, the label at the end legible and naming the kind; colour (fall, rise, neutral) is never the only cue; the lines match the rows in the Structure tab; turning Patterns off removes every line and label; switching timeframe or dataset never shows the old dataset's drawings; the candles stay readable under 40 detections.
+- Colour-blind mode: down and up patterns differ without relying on the red and green hues (the labels and the table say which).
+- Structure tab: the Patterns section lists what is drawn; a kind seen fewer than 20 times shows "Small sample: n seen, fewer than 20"; the history reads "followed / opposed / neither within 20 bars on this instrument (measured history, not a forecast)" and nothing says what price will do; each kind's rule text is shown; the tables scroll sideways by keyboard in a narrow drawer.
+- VoiceOver: the Patterns toggle is announced with its pressed state; the Patterns tables are read row by row with their column headers, and the text carries what the drawing shows (kind, status, direction named by the rule, dates, outcome).
+
 ## Traceability (design §13)
 
 | Spec item | Covered by | Evidence |

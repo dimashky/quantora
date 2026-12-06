@@ -52,6 +52,7 @@ import { StatsPanel } from "./StatsPanel";
 import { StructurePanel } from "./StructurePanel";
 import { TimeframesPanel } from "./TimeframesPanel";
 import type { UseLevels } from "./useLevels";
+import type { UsePatterns } from "./usePatterns";
 import { useMtf } from "./useMtf";
 import { useStats } from "./useStats";
 import { instanceLabel } from "./indicatorSeries";
@@ -110,12 +111,16 @@ export interface EvidenceDrawerProps {
     /** What volume-by-time slots are in ("ET" or "UTC"). */
     zoneLabel: string;
   } | null;
-  /** The Structure tab: whether the toolbar toggle is on, and the levels it asked for. */
+  /**
+   * The Structure tab: whether the toolbar toggle is on, and the levels it asked for; and
+   * the Patterns toggle with what it asked for.
+   */
   structure?: {
     on: boolean;
     levels: UseLevels;
     /** Decimal places for prices. */
     precision?: number;
+    patterns?: { on: boolean; result: UsePatterns; tf?: Timeframe };
   } | null;
 }
 
@@ -323,6 +328,9 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
           levels={props.structure?.levels ?? { state: "idle" }}
           {...(props.structure?.precision !== undefined
             ? { precision: props.structure.precision }
+            : {})}
+          {...(props.structure?.patterns
+            ? { patterns: props.structure.patterns }
             : {})}
         />
       </div>

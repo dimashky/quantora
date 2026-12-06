@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { StructurePanel } from "./StructurePanel";
 import type { LevelsResponse, UseLevels } from "./useLevels";
+import type { PatternsResponse, UsePatterns } from "./usePatterns";
 
 const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 9, 1);
@@ -129,5 +130,306 @@ describe("StructurePanel", () => {
       />,
     );
     expect(screen.getByRole("alert").textContent).toMatch(/boom/);
+  });
+});
+
+const HOUR = 3_600_000;
+
+type Det = PatternsResponse["detections"][number];
+type Row = PatternsResponse["history"][number];
+
+const det = (over: Partial<Det> = {}): Det => ({
+  id: "double_top:1",
+  kind: "double_top",
+  start_ts: T0,
+  end_ts: T0 + 30 * HOUR,
+  confirmed_ts: T0 + 40 * HOUR,
+  status: "confirmed",
+  direction: "down",
+  points: [],
+  neckline: { ts0: T0, price0: 100, ts1: T0 + 30 * HOUR, price1: 100 },
+  outcome: "followed",
+  favourable_atr: 2.34,
+  adverse_atr: 0.5,
+  detail: { height_atr: 2.5, neckline_price: 100 },
+  ...over,
+});
+
+const row = (over: Partial<Row> = {}): Row => ({
+  kind: "double_top",
+  count: 25,
+  classified: 20,
+  followed: 12,
+  opposed: 5,
+  neither: 3,
+  pending: 5,
+  median_favourable_atr: 1.8,
+  median_adverse_atr: 0.9,
+  small_sample: false,
+  ...over,
+});
+
+function patternsData(over: Partial<PatternsResponse> = {}): PatternsResponse {
+  return {
+    detections: [
+      det(),
+      det({
+        id: "channel:2",
+        kind: "channel",
+        status: "unconfirmed",
+        direction: "either",
+        confirmed_ts: null,
+        outcome: null,
+        favourable_atr: null,
+        adverse_atr: null,
+        neckline: null,
+        detail: { n: 61, r2: 0.72, slope_atr_per_bar: 0.2 },
+      }),
+    ],
+    history: [
+      row(),
+      row({ kind: "channel", count: 6, classified: 4, small_sample: true }),
+    ],
+    rules: {
+      double_top: "Two pivot highs within 0.5 ATR of each other.",
+      channel: "A least-squares line with R-squared of at least 0.6.",
+    },
+    definitions_version: "2d.2",
+    evidence: { notes: ["Patterns are descriptions of past price."] },
+    ...over,
+  } as unknown as PatternsResponse;
+}
+
+const patternsReady = (data: PatternsResponse): UsePatterns => ({
+  state: "ready",
+  data,
+});
+
+const withPatterns = (result: UsePatterns, on = true) => ({
+  on,
+  result,
+  tf: "1D" as const,
+});
+
+describe("StructurePanel Patterns", () => {
+  it("StructurePanel Patterns table renders detections and history wording", () => {
+    render(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={withPatterns(patternsReady(patternsData()))}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Patterns" })).toBeTruthy();
+    // Levels are not asked for: nothing about them but the toolbar hint.
+    expect(
+      screen.queryByRole("table", { name: /support and resistance/i }),
+    ).toBeNull();
+
+    const table = screen.getByRole("table", { name: "Chart patterns found" });
+    const rows = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(3);
+    const first = within(at(rows, 1));
+    expect(first.getByText("Double top")).toBeTruthy();
+    expect(first.getByText("Confirmed")).toBeTruthy();
+    expect(first.getByText("Down")).toBeTruthy();
+    expect(first.getByText("Followed within 20 bars")).toBeTruthy();
+    expect(first.getByText("2.3 ATR")).toBeTruthy();
+    expect(first.getByText("neckline 100.00; height 2.5 ATR")).toBeTruthy();
+    const second = within(at(rows, 2));
+    expect(second.getByText("Channel")).toBeTruthy();
+    expect(second.getByText("Unconfirmed")).toBeTruthy();
+    expect(second.getByText("Either side")).toBeTruthy();
+    expect(second.getByText(/R² 0\.72/)).toBeTruthy();
+    expect(second.getByText(/0\.20 ATR per bar/)).toBeTruthy();
+
+    // The history says what was measured, on this instrument, and that it is not a forecast.
+    expect(
+      screen.getByText(
+        /Patterns of each kind in this range: followed \/ opposed \/ neither within 20 bars on this instrument \(measured history, not a forecast\)/,
+      ),
+    ).toBeTruthy();
+    // Range and channel name no side: followed means the breakout side.
+    expect(
+      screen.getByText(/for ranges and channels, the breakout side/),
+    ).toBeTruthy();
+    const hist = screen.getByRole("table", {
+      name: "Pattern history on this instrument",
+    });
+    const h = within(at(within(hist).getAllByRole("row"), 1));
+    expect(h.getByText("Double top")).toBeTruthy();
+    expect(h.getByText("25")).toBeTruthy();
+    expect(
+      h.getByText("followed 12, opposed 5, neither 3 (of 20 classified)"),
+    ).toBeTruthy();
+    expect(h.getByText("5 pending")).toBeTruthy();
+    expect(h.getByText("favourable 1.8 ATR, adverse 0.9 ATR")).toBeTruthy();
+    // No wording that says what will happen.
+    expect(screen.queryByText(/\bwill\b/i)).toBeNull();
+
+    // Each kind's rule, in words, and the engine's notes.
+    expect(
+      screen.getByText("Two pivot highs within 0.5 ATR of each other."),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("A least-squares line with R-squared of at least 0.6."),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Patterns are descriptions of past price."),
+    ).toBeTruthy();
+  });
+
+  it("StructurePanel Patterns empty state", () => {
+    render(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={withPatterns(
+          patternsReady(patternsData({ detections: [], history: [] })),
+        )}
+      />,
+    );
+    expect(
+      screen.getByText("No chart patterns met the rules in this range"),
+    ).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("StructurePanel flags small samples", () => {
+    render(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={withPatterns(patternsReady(patternsData()))}
+      />,
+    );
+    const hist = screen.getByRole("table", {
+      name: "Pattern history on this instrument",
+    });
+    const rows = within(hist).getAllByRole("row");
+    expect(within(at(rows, 1)).queryByText(/small sample/i)).toBeNull();
+    // The channel row says its rule fits most of a random walk: the history is a base rate.
+    expect(within(at(rows, 1)).queryByText(/base rate/i)).toBeNull();
+    expect(
+      within(at(rows, 2)).getByText(/most bars of a random walk.*base rate/),
+    ).toBeTruthy();
+    expect(
+      within(at(rows, 2)).getByText(
+        "Small sample: 4 classified, fewer than 20. Read the counts with care.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("StructurePanel patterns null values show n/a", () => {
+    const data = patternsData({
+      detections: [
+        det({
+          status: "unconfirmed",
+          confirmed_ts: null,
+          outcome: null,
+          favourable_atr: null,
+          adverse_atr: null,
+          neckline: null,
+          detail: {},
+        }),
+      ],
+      history: [row({ median_favourable_atr: null, median_adverse_atr: null })],
+    });
+    render(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={withPatterns(patternsReady(data))}
+      />,
+    );
+    const r = within(
+      at(
+        within(
+          screen.getByRole("table", { name: "Chart patterns found" }),
+        ).getAllByRole("row"),
+        1,
+      ),
+    );
+    // Confirmed on, outcome, favourable and adverse excursions, detail.
+    expect(r.getAllByText("n/a")).toHaveLength(5);
+    const h = within(
+      at(
+        within(
+          screen.getByRole("table", {
+            name: "Pattern history on this instrument",
+          }),
+        ).getAllByRole("row"),
+        1,
+      ),
+    );
+    expect(h.getByText("favourable n/a, adverse n/a")).toBeTruthy();
+  });
+
+  it("shows the detail keys that are present and ignores the rest", () => {
+    const data = patternsData({
+      detections: [
+        det({
+          kind: "range",
+          direction: "either",
+          neckline: null,
+          detail: { n: 40, height_atr: 3.5, breakout: 1 },
+        }),
+      ],
+      history: [],
+    });
+    render(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={withPatterns(patternsReady(data))}
+      />,
+    );
+    expect(
+      screen.getByText("40 bars; height 3.5 ATR; broke out up"),
+    ).toBeTruthy();
+  });
+
+  it("says when patterns are loading or failed, and shows levels beside them", () => {
+    const retry = vi.fn();
+    const { rerender } = render(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={withPatterns({ state: "loading" })}
+      />,
+    );
+    expect(screen.getByRole("status").textContent).toMatch(/chart patterns/i);
+    rerender(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={withPatterns({
+          state: "error",
+          error: new Error("pattern boom"),
+          retry,
+        })}
+      />,
+    );
+    expect(screen.getByRole("alert").textContent).toMatch(/pattern boom/);
+    rerender(
+      <StructurePanel
+        on
+        levels={ready(levels())}
+        patterns={withPatterns(patternsReady(patternsData()))}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Levels" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Patterns" })).toBeTruthy();
+  });
+
+  it("with Patterns off the panel is as before", () => {
+    render(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={withPatterns({ state: "idle" }, false)}
+      />,
+    );
+    expect(screen.getByText(/Structure is off/)).toBeTruthy();
   });
 });

@@ -2,10 +2,10 @@
  * The Asset workspace's layout, remembered per instrument: whether the Evidence drawer is
  * open, how wide it is, how much of the chart the volume pane takes, and which indicators
  * are on the chart (each an id plus numeric params), and the datasets whose Structure
- * toggle is on.
+ * and Patterns toggles are on.
  *
  * Persisted to `localStorage` under `quantora.layout.v1`, keyed by instrument id. Only layout
- * numbers, booleans, indicator specs and the Structure toggle keys (dataset keys such as
+ * numbers, booleans, indicator specs and the Structure and Patterns toggle keys (dataset keys such as
  * `1h:binance`: a timeframe and a source name, no prices or credentials) are stored: nothing
  * else goes into localStorage. Whatever is
  * read back is validated and clamped, so a hand-edited value cannot break the layout.
@@ -105,6 +105,8 @@ export interface Layout {
    * resistance lines show. Off for any dataset not listed.
    */
   structure: string[];
+  /** The datasets whose toolbar "Patterns" toggle is on, so chart patterns show. Off by default. */
+  patterns: string[];
 }
 
 export const LAYOUT_DEFAULTS: Readonly<Layout> = {
@@ -113,6 +115,7 @@ export const LAYOUT_DEFAULTS: Readonly<Layout> = {
   volumeRatio: 0.22,
   indicators: [],
   structure: [],
+  patterns: [],
 };
 
 function sanitizeStructure(raw: unknown): string[] {
@@ -155,6 +158,7 @@ function sanitize(raw: unknown): Layout {
         : LAYOUT_DEFAULTS.volumeRatio,
     indicators: sanitizeIndicators(v.indicators),
     structure: sanitizeStructure(v.structure),
+    patterns: sanitizeStructure(v.patterns),
   };
 }
 

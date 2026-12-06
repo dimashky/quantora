@@ -19,6 +19,7 @@ import type { BarsPage } from "../../engine/bars";
 import type { IndicatorDef, IndicatorResult } from "../../engine/indicators";
 import { Chart } from "./Chart";
 import { CloudPrimitive } from "./cloudPrimitive";
+import type { Detection } from "./patternLines";
 import type { ChartIndicator } from "./indicatorSeries";
 import { type BarWindow, mergeNewer, windowFromPage } from "./window";
 
@@ -1623,5 +1624,174 @@ describe("Chart indicators", () => {
       view.unmount();
       expect(candles?.priceLines).toEqual([]);
     });
+  });
+});
+
+describe("Chart pattern lines", () => {
+  const det = (
+    over: Partial<Detection> & { id: string },
+    bars: [number, number, string][] = [
+      [3, 110, "first_top"],
+      [8, 100, "dip"],
+      [13, 110.2, "second_top"],
+    ],
+  ): Detection => ({
+    kind: "double_top",
+    start_ts: T0 + (bars[0]?.[0] ?? 0) * HOUR,
+    end_ts: T0 + (bars[bars.length - 1]?.[0] ?? 0) * HOUR,
+    confirmed_ts: T0 + 16 * HOUR,
+    status: "confirmed",
+    direction: "down",
+    points: bars.map(([bar, price, role]) => ({
+      ts: T0 + bar * HOUR,
+      price,
+      role,
+    })),
+    neckline: {
+      ts0: T0 + 3 * HOUR,
+      price0: 100,
+      ts1: T0 + 13 * HOUR,
+      price1: 100,
+    },
+    outcome: null,
+    favourable_atr: null,
+    adverse_atr: null,
+    detail: {},
+    ...over,
+  });
+  const patternProps = (
+    w: BarWindow,
+    items: Detection[] | null,
+    key = w.key,
+  ) => ({
+    win: w,
+    precision: 2,
+    onEdge: () => undefined,
+    patterns: items === null ? null : { key, items },
+  });
+  const drawn = () =>
+    lwc.seriesOf("line").map((s) => ({
+      color: s.options.color,
+      lineStyle: s.options.lineStyle,
+      lineWidth: s.options.lineWidth,
+      data: s.data as { time: number; value: number }[],
+    }));
+  const labels = () =>
+    lwc.markerPlugins
+      .filter((p) => !p.detached)
+      .flatMap((p) => p.markers.map((m) => m.text));
+  const other = () =>
+    windowFromPage(page(T0, 20, false), {
+      key: "3|1h|binance|all|UTC",
+      instrumentId: 3,
+      tf: "1h",
+      source: "binance",
+      zone: "UTC",
+    });
+
+  it("draws a polyline and a neckline per detection on the price pane", () => {
+    const w = fullWindow(20);
+    render(<Chart {...patternProps(w, [det({ id: "a" })])} />);
+    const at = (i: number) => (w.tsDisplay[i] ?? 0) / 1000;
+    const lines = drawn();
+    expect(lines.map((l) => l.data)).toEqual([
+      [
+        { time: at(3), value: 110 },
+        { time: at(8), value: 100 },
+        { time: at(13), value: 110.2 },
+      ],
+      [
+        { time: at(3), value: 100 },
+        { time: at(13), value: 100 },
+      ],
+    ]);
+    expect(lines.map((l) => l.color)).toEqual([
+      BASE_COLORS.fall,
+      BASE_COLORS.fall,
+    ]);
+    expect(lines.map((l) => l.lineStyle)).toEqual([0, 0]);
+    // On the price pane: no pane was added.
+    expect(lwc.panes).toHaveLength(2);
+    // The end label says the kind, at the last point.
+    expect(labels()).toEqual(["double top"]);
+    expect(lwc.markerPlugins[0]?.markers[0]).toMatchObject({
+      time: at(13),
+      position: "aboveBar",
+    });
+  });
+
+  it("draws an unconfirmed pattern dashed and says so in its label", () => {
+    render(
+      <Chart
+        {...patternProps(fullWindow(20), [
+          det({ id: "a", status: "unconfirmed", confirmed_ts: null }),
+        ])}
+      />,
+    );
+    expect(drawn().map((l) => l.lineStyle)).toEqual([2, 2]);
+    expect(labels()).toEqual(["double top, unconfirmed"]);
+  });
+
+  it("pattern series removed on toggle off", () => {
+    const w = fullWindow(20);
+    const view = render(
+      <Chart {...patternProps(w, [det({ id: "a" }), det({ id: "b" })])} />,
+    );
+    expect(lwc.seriesOf("line")).toHaveLength(4);
+    view.rerender(<Chart {...patternProps(w, null)} />);
+    expect(lwc.seriesOf("line")).toEqual([]);
+    expect(labels()).toEqual([]);
+    expect(lwc.seriesCount()).toBe(2);
+  });
+
+  it("pattern series cleared on dataset switch", () => {
+    const w = fullWindow(20);
+    const items = [det({ id: "a" })];
+    const view = render(<Chart {...patternProps(w, items)} />);
+    expect(lwc.seriesOf("line")).toHaveLength(2);
+    const next = other();
+    // The old dataset's patterns are still passed in: they must not draw on the new one.
+    view.rerender(<Chart {...patternProps(next, items, w.key)} />);
+    expect(lwc.seriesOf("line")).toEqual([]);
+    expect(labels()).toEqual([]);
+    view.rerender(<Chart {...patternProps(next, items, next.key)} />);
+    expect(lwc.seriesOf("line")).toHaveLength(2);
+  });
+
+  it("pattern series are redrawn without leaking when the theme changes", () => {
+    const w = fullWindow(20);
+    const items = [det({ id: "a" })];
+    const view = render(<Chart {...patternProps(w, items)} />);
+    lwc.state.colors = { ...BASE_COLORS, fall: "#ff8800" };
+    view.rerender(<Chart {...patternProps(w, items)} />);
+    expect(drawn().map((l) => l.color)).toEqual(["#ff8800", "#ff8800"]);
+    expect(labels()).toEqual(["double top"]);
+  });
+
+  it("pattern series are removed on unmount", () => {
+    const view = render(
+      <Chart {...patternProps(fullWindow(20), [det({ id: "a" })])} />,
+    );
+    expect(lwc.seriesOf("line")).toHaveLength(2);
+    view.unmount();
+    expect(lwc.seriesOf("line")).toEqual([]);
+    expect(labels()).toEqual([]);
+  });
+
+  it("skips points that are not bars of the window", () => {
+    render(
+      <Chart
+        {...patternProps(fullWindow(20), [
+          det({ id: "a", neckline: null }, [
+            [3, 110, "first_top"],
+            [40, 100, "dip"],
+          ]),
+          det({ id: "b", neckline: null }),
+        ])}
+      />,
+    );
+    // The first has one point left, so no line; the second is drawn whole.
+    expect(drawn().map((l) => l.data.length)).toEqual([3]);
+    expect(labels()).toEqual(["double top"]);
   });
 });

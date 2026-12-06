@@ -51,6 +51,8 @@ export interface ToolbarProps {
   indicatorPicker?: IndicatorPickerProps | undefined;
   /** The Structure toggle (support and resistance lines); absent while there is no dataset. */
   structure?: { on: boolean; onChange: (on: boolean) => void } | undefined;
+  /** The Patterns toggle (chart patterns drawn on the candles); absent while there is no dataset. */
+  patterns?: { on: boolean; onChange: (on: boolean) => void } | undefined;
 }
 
 export function Toolbar(props: ToolbarProps) {
@@ -204,6 +206,18 @@ export function Toolbar(props: ToolbarProps) {
             className="q-hours-toggle q-structure-toggle"
           >
             Structure
+          </Toggle>
+        </Tooltip>
+      )}
+
+      {props.patterns && (
+        <Tooltip content="Show chart patterns found in the bars on screen: double tops and bottoms, head and shoulders, ranges and channels">
+          <Toggle
+            pressed={props.patterns.on}
+            onPressedChange={props.patterns.onChange}
+            className="q-hours-toggle q-patterns-toggle"
+          >
+            Patterns
           </Toggle>
         </Tooltip>
       )}

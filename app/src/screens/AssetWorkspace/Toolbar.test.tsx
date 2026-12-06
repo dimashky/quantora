@@ -9,8 +9,15 @@ import { Toolbar, type ToolbarProps } from "./Toolbar";
 
 afterEach(cleanup);
 
-function Harness({ onChange }: { onChange: (on: boolean) => void }) {
+function Harness({
+  onChange,
+  onPatterns = () => undefined,
+}: {
+  onChange: (on: boolean) => void;
+  onPatterns?: (on: boolean) => void;
+}) {
   const [on, setOn] = useState(false);
+  const [patternsOn, setPatternsOn] = useState(false);
   const props: ToolbarProps = {
     instruments: [],
     instrument: undefined,
@@ -33,6 +40,13 @@ function Harness({ onChange }: { onChange: (on: boolean) => void }) {
       onChange: (next) => {
         setOn(next);
         onChange(next);
+      },
+    },
+    patterns: {
+      on: patternsOn,
+      onChange: (next) => {
+        setPatternsOn(next);
+        onPatterns(next);
       },
     },
   };
@@ -59,6 +73,28 @@ describe("Structure toggle", () => {
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("Patterns toggle is keyboard operable", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const onPatterns = vi.fn();
+    render(<Harness onChange={onChange} onPatterns={onPatterns} />);
+    const toggle = screen.getByRole("button", { name: "Patterns" });
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    toggle.focus();
+    await user.keyboard(" ");
+    expect(onPatterns).toHaveBeenLastCalledWith(true);
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    await user.keyboard("{Enter}");
+    expect(onPatterns).toHaveBeenLastCalledWith(false);
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    // Its own toggle: Structure was never touched.
+    expect(onChange).not.toHaveBeenCalled();
+    // Reached by Tab from Structure, in that order.
+    screen.getByRole("button", { name: "Structure" }).focus();
+    await user.tab();
+    expect(document.activeElement).toBe(toggle);
+  });
+
   it("is absent without a chart to draw on", () => {
     render(
       <TooltipProvider>
@@ -83,5 +119,6 @@ describe("Structure toggle", () => {
       </TooltipProvider>,
     );
     expect(screen.queryByRole("button", { name: "Structure" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Patterns" })).toBeNull();
   });
 });

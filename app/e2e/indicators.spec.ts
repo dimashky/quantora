@@ -206,6 +206,12 @@ test("indicators: add, read, remove and restore by keyboard", async ({
   await expect(structure).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("Space");
   await expect(structure).toHaveAttribute("aria-pressed", "true");
+  // The Patterns toggle is the next stop after Structure, and works from the keyboard too.
+  const patternsToggle = page.getByRole("button", { name: "Patterns" });
+  await tabTo(page, patternsToggle, 4);
+  await expect(patternsToggle).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Space");
+  await expect(patternsToggle).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("tab", { name: "Evidence" }).focus();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
@@ -217,6 +223,19 @@ test("indicators: add, read, remove and restore by keyboard", async ({
   await expect(structurePanel).toContainText(
     /not a forecast|No levels met the touch rule/,
   );
+  // Patterns: the section's heading, then either the tables or the empty sentence (what the
+  // demo bars hold is not the test's business), always with the rules in words.
+  await expect(
+    structurePanel.getByRole("heading", { name: "Patterns", exact: true }),
+  ).toBeVisible();
+  await expect(
+    structurePanel.getByRole("region", { name: "Patterns", exact: true }),
+  ).toContainText(
+    /not a forecast|No chart patterns met the rules in this range/,
+  );
+  await expect(
+    structurePanel.getByRole("heading", { name: "How patterns are found" }),
+  ).toBeVisible();
   await page.keyboard.press("ArrowRight");
   const timeframesTab = page.getByRole("tab", { name: "Timeframes" });
   await expect(timeframesTab).toBeFocused();

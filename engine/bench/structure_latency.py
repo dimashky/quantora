@@ -1,10 +1,11 @@
-"""Structure benchmark: latency of `POST /analysis/levels` and `POST /analysis/mtf`.
+"""Structure benchmark: latency of `POST /analysis/levels`, `mtf` and `patterns`.
 
     cd engine && uv run python bench/structure_latency.py
 
 Seeds random-walk bars (20,000 per timeframe: 5m, 1h and 1D) into a temporary data folder
 (deleted afterwards) through the real stores, then calls both endpoints in process through the
-real app, several times each. For levels it also reports how many clusters were scored and
+real app, several times each. For patterns it reports the detections and history counts
+returned. For levels it also reports how many clusters were scored and
 how many times and how long the pure-Python `level_history` loop ran (levels are ranked and
 capped to 12 first, so it runs for at most the 12 kept levels). Makes no network call and never
 touches your real Quantora data.
@@ -119,7 +120,7 @@ def run(bars: int, runs: int) -> dict[str, Any]:
             levels_mod.level_history = timed  # type: ignore[assignment]
             app = create_app(ctx, TOKEN, lambda: PORT)
             auth = {"Authorization": f"Bearer {TOKEN}"}
-            result: dict[str, Any] = {"levels": {}, "mtf": {}}
+            result: dict[str, Any] = {"levels": {}, "mtf": {}, "patterns": {}}
             with TestClient(app, base_url=f"http://127.0.0.1:{PORT}") as client:
                 step = TF_MS["1h"]
                 window = {"start": END_MS - step * bars, "end": END_MS}
@@ -142,6 +143,24 @@ def run(bars: int, runs: int) -> dict[str, Any]:
                     res["level_history_calls_per_request"] = calls["n"] // runs
                     res["level_history_mean_s"] = round(calls["seconds"] / runs, 3)
                     result["levels"][name] = res
+
+                pattern_cases = {
+                    "default (k=5, all kinds, horizon 20)": {},
+                    "k=2, all kinds, horizon 20": {"k": 2},
+                }
+                for name, over in pattern_cases.items():
+                    pbody = {"instrument_id": iid, "tf": "1h", **window, **over}
+
+                    def post_patterns(b: dict[str, Any] = pbody) -> dict[str, Any]:
+                        r = client.post("/analysis/patterns", json=b, headers=auth)
+                        assert r.status_code == 200, r.text
+                        d = r.json()
+                        return {
+                            "detections_returned": len(d["detections"]),
+                            "history_counts": {h["kind"]: h["count"] for h in d["history"]},
+                        }
+
+                    result["patterns"][name] = _time(post_patterns, runs)
 
                 def post_mtf() -> dict[str, Any]:
                     r = client.post("/analysis/mtf", json={"instrument_id": iid}, headers=auth)

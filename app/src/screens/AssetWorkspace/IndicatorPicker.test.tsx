@@ -145,8 +145,11 @@ describe("IndicatorPicker", () => {
     await user.click(trigger());
     const item = (name: RegExp) => screen.getByRole("menuitem", { name });
     // Each sits under its family, and the help text names its cluster.
-    const group = (title: string) =>
-      screen.getByText(title).closest("[role=group]")!;
+    const group = (title: string): HTMLElement => {
+      const el = screen.getByText(title).closest<HTMLElement>("[role=group]");
+      if (el === null) throw new Error(`no group for ${title}`);
+      return el;
+    };
     expect(
       within(group("Momentum")).getByRole("menuitem", { name: /^STOCH/ }),
     ).toBeTruthy();

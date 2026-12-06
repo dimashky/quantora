@@ -61,4 +61,4 @@ Plan: `docs/superpowers/plans/2026-12-06-phase2a2-chart-indicators.md`. Chart be
 - **Engine fixes (T1):** an over-ceiling plan with an active task returns that task's 202 before doing inline work; rolling-key refinement runs before the budget break.
 - **Chart and picker (M1 to M4):** overlays and sub-panes, legend, indicator picker with edit dialog, saved selection per instrument, workspace data hook with stale-response guards.
 - **States and evidence (T7, T8):** calculating, provisional, no-volume and flagged-bar states; Evidence drawer indicators section.
-- **M5 Tests:** vitest for the chart, picker, hook and states. `app/e2e/indicators.spec.ts` (keyboard-only flow on DEMO 30m) is written but **has not been run**: port 1420 was held by the owner's dev app. Run `make e2e` once it is closed.
+- **M5 Tests:** vitest for the chart, picker, hook and states. `app/e2e/indicators.spec.ts` (keyboard-only flow on DEMO 30m) passes (with `keyboard.spec.ts` and `palette.spec.ts`).

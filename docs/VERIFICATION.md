@@ -181,7 +181,7 @@ The engine-side checks are automated: `make lint test` (the analysis tests under
 
 
 ## Phase 2A.2 owner checks (pending)
-- **e2e:** close the dev app, then run `make e2e` once. `app/e2e/indicators.spec.ts` has not been run.
+- **e2e (done, 2026-12-06):** `app/e2e/indicators.spec.ts` passes (add SMA and RSI by keyboard, remove RSI, OBV state, reload restores the selection); `keyboard.spec.ts` and `palette.spec.ts` still pass.
 - **Eye check:** DEMO 30m with SMA, RSI, OBV in both themes and in colour-blind mode: series separable, legend readable, sub-panes sensible.
 - **VoiceOver:** reads the indicator legend (labels and values) and the state messages.
 - **Provisional mark:** appears during a history sync and clears after it.

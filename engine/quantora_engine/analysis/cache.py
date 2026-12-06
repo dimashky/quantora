@@ -117,10 +117,11 @@ class AnalysisCache:
             self._touched[key] = self._tick()
         return StoredChunk(int(row[0]), int(row[1]), _from_ipc(bytes(row[2])), decode_state(row[3]))
 
-    def flush_touches(self) -> None:
+    def flush_touches(self, lock_timeout: float | None = None) -> None:
         """Save the recency of chunks read since the last flush, in one transaction.
-        Best effort: a failure other than shutdown is logged and the batch dropped, since
-        recency only steers eviction. `ShuttingDown` is raised (and the batch dropped)."""
+        Best effort: a failure other than shutdown (a busy writer lane past `lock_timeout`
+        included) is logged and the batch dropped, since recency only steers eviction.
+        `ShuttingDown` is raised (and the batch dropped)."""
         with self._touch_lock:
             batch, self._touched = self._touched, {}
         if not batch:
@@ -133,7 +134,10 @@ class AnalysisCache:
             )
 
         try:
-            self._db.cache_write(work)
+            if lock_timeout is None:
+                self._db.cache_write(work)
+            else:
+                self._db.cache_write(work, lock_timeout=lock_timeout)
         except ShuttingDown:
             raise
         except Exception:

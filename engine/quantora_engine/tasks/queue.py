@@ -434,9 +434,10 @@ class TaskQueue:
         timeout_s: float = 5.0,
         grace_s: float = 0.5,
         on_cancel: Callable[[], object] | None = None,
-    ) -> None:
+    ) -> bool:
         """Signal shutdown, give tasks `timeout_s` to stop at a checkpoint, then cancel the
-        rest and give them `grace_s` to unwind.
+        rest and give them `grace_s` to unwind. Returns False when some task did not stop
+        within `timeout_s` (it was cancelled), True otherwise.
 
         `on_cancel` runs just before that cancel, only if some task is still running: it
         can interrupt blocking work their worker threads are doing (a cancel can't).
@@ -447,8 +448,10 @@ class TaskQueue:
         self.signal_shutdown()
         runs = list(self._runs.values())
         tasks = [r.task for r in runs if r.task is not None and not r.task.done()]
+        in_time = True
         if tasks:
             _, pending = await asyncio.wait(tasks, timeout=timeout_s)
+            in_time = not pending
             if pending and on_cancel is not None:
                 try:
                     on_cancel()
@@ -464,6 +467,7 @@ class TaskQueue:
             await self._release_lease(run)
             self._end(run, self._stopped_state(run))
             self._runs.pop(run.id, None)
+        return in_time
 
     # -- driving a task ----------------------------------------------------
 

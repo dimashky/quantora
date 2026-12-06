@@ -32,8 +32,10 @@ LIMITS_TIMEOUT_S = 2.0  # how long a profile change may hold new queries back
 _INTERRUPT_EVERY_S = 0.05
 
 
-# `payload` is stored uncompressed: a point fetch of a ZSTD-compressed BLOB took ~46 ms against
-# ~0.3 ms uncompressed (Task 11 fix). The cap counts logical bytes; the file is larger on disk.
+# `payload` is stored uncompressed: with ZSTD a chunk fetch took ~46 ms on the bench cache; the
+# per-chunk scan cost fell from ~71 ms to ~5.5 ms (~13x) and, on a synthetic table, the fetch
+# alone from 4.8 ms to 0.19 ms (~25x) (Task 11 fix). The cap counts logical bytes; the file is
+# larger on disk.
 _CACHE_SCHEMA = """
 CREATE TABLE ac.meta (schema_version INTEGER NOT NULL);
 CREATE TABLE ac.chunks (
@@ -170,13 +172,19 @@ class MarketDB:
             ) from exc
         return False
 
-    def cache_write(self, fn: Callable[[duckdb.DuckDBPyConnection], T]) -> T:
+    def cache_write(
+        self, fn: Callable[[duckdb.DuckDBPyConnection], T], *, lock_timeout: float | None = None
+    ) -> T:
         """Run `fn` in one transaction on the cache catalog, under the cache's own writer lane
-        (never the market one). Waits for that lane in short steps so shutdown can't hang."""
+        (never the market one). Waits for that lane in short steps so shutdown can't hang;
+        with `lock_timeout` it gives up (`TimeoutError`) after that many seconds."""
         if getattr(self._local, "cache_writing", False):
             raise RuntimeError("cache_write() cannot be called from inside another cache_write().")
+        deadline = None if lock_timeout is None else time.monotonic() + lock_timeout
         while not self._cache_lock.acquire(timeout=_CACHE_POLL_S):
             self._check_open()
+            if deadline is not None and time.monotonic() >= deadline:
+                raise TimeoutError("The analysis cache writer lane stayed busy.")
         try:
             with self.cursor() as cur:
                 self._local.cache_writing = True

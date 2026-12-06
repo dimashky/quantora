@@ -30,9 +30,13 @@ log = logging.getLogger("quantora_engine")
 
 # The shell sends SIGTERM 5 s after asking the engine to stop (SIGKILL at 7 s). Budget, worst
 # case (a task that ignores its cancel token, DuckDB queries running in worker threads):
-# HTTP drain 1 s + task stop 1.5 s + cancel grace 0.5 s (context.QUEUE_*) + waiting for the
-# writer lane to checkpoint 0.25 s (skipped if a write still runs) + DuckDB close 0.5 s
-# (context.DB_*; running queries are interrupted) = 3.75 s, plus the checkpoint itself.
+# HTTP drain 1 s + task stop 1.5 s + cancel grace 0.5 s (context.QUEUE_*) = 3.0 s; the
+# stop-time cache recency flush (0.1 s) is skipped when a task overran its stop timeout.
+# Then close(): recency flush, at most 0.1 s waiting for the cache lane (CACHE_FLUSH_TIMEOUT_S)
+# + waiting for the writer lane to checkpoint 0.25 s (skipped if a write still runs) + DuckDB
+# close 0.5 s (context.DB_*; running queries are interrupted) = 3.0 + 0.85 = 3.85 s, plus the
+# checkpoint itself. With every task stopping in time, the worst case is smaller (a stop-time
+# flush of 0.1 s replaces the 0.5 s cancel grace).
 # Worker threads still busy after that (e.g. pure-Python work) are not waited for: the
 # process exits once the databases are closed.
 GRACEFUL_SHUTDOWN_S = 1

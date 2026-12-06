@@ -67,8 +67,9 @@ QUEUE_STOP_TIMEOUT_S = 1.5
 QUEUE_CANCEL_GRACE_S = 0.5
 DB_CHECKPOINT_TIMEOUT_S = 0.25
 DB_CLOSE_TIMEOUT_S = 0.5
-# Saving the analysis cache's recency at shutdown (best effort: it only steers eviction).
-CACHE_FLUSH_TIMEOUT_S = 0.25
+# Saving the analysis cache's recency at shutdown (best effort: it only steers eviction):
+# the most each of the two flushes (`stop()`, `close()`) waits for the cache writer lane.
+CACHE_FLUSH_TIMEOUT_S = 0.1
 # How long deleting an instrument waits for its tasks to stop before giving up (409).
 INSTRUMENT_STOP_TIMEOUT_S = 5.0
 
@@ -233,20 +234,22 @@ class EngineContext:
             log.exception("Stopping the system monitor failed.")
         for task in list(self._background):  # a symbol-list check still looking
             task.cancel()
+        queue_in_time = False
         try:
-            await self.queue.shutdown(
+            queue_in_time = await self.queue.shutdown(
                 timeout_s=QUEUE_STOP_TIMEOUT_S,
                 grace_s=QUEUE_CANCEL_GRACE_S,
                 on_cancel=self.market_db.interrupt_running,
             )
         except Exception:
             log.exception("Stopping the task queue failed.")
-        try:  # before new queries are refused; bounded, so a busy cache lane can't hold it
-            await asyncio.wait_for(
-                asyncio.to_thread(self._flush_cache_touches), CACHE_FLUSH_TIMEOUT_S
-            )
-        except Exception:
-            log.warning("Skipped saving the analysis cache recency at shutdown.")
+        if queue_in_time:  # skipped when the budget is already spent on a stuck task
+            try:  # before new queries are refused; bounded, a busy cache lane can't hold it
+                await asyncio.wait_for(
+                    asyncio.to_thread(self._flush_cache_touches), CACHE_FLUSH_TIMEOUT_S
+                )
+            except Exception:
+                log.warning("Skipped saving the analysis cache recency at shutdown.")
         try:
             self.market_db.interrupt_all()
         except Exception:
@@ -472,7 +475,7 @@ class EngineContext:
         """Save the analysis cache's recency. Best effort: never raises (after `stop()` the
         database refuses new queries, so this is skipped quietly)."""
         try:
-            self.analysis_cache.flush_touches()
+            self.analysis_cache.flush_touches(lock_timeout=CACHE_FLUSH_TIMEOUT_S)
         except Exception:
             log.debug("Saving the analysis cache recency failed.", exc_info=True)
 

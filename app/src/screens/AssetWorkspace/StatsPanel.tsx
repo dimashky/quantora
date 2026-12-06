@@ -208,8 +208,14 @@ function HistogramTable({
       <tbody>
         {counts.map((c, i) => (
           <tr key={i}>
-            <td>{pct(edges[i])}</td>
-            <td>{pct(edges[i + 1])}</td>
+            <td>
+              {pct(edges[i])}
+              {i === 0 && " or lower"}
+            </td>
+            <td>
+              {pct(edges[i + 1])}
+              {i === counts.length - 1 && " or higher"}
+            </td>
             <td>{formatCount(c)}</td>
           </tr>
         ))}

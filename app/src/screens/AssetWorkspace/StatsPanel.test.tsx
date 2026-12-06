@@ -61,6 +61,12 @@ describe("StatsPanel", () => {
     const middle = rows.at(2) as unknown as HTMLElement;
     expect(within(middle).getByText("410")).toBeTruthy();
     expect(within(middle).getByText(/-1\.00%/)).toBeTruthy();
+    // The outer bins hold the outliers, so the table says they are open-ended.
+    const first = rows.at(1) as unknown as HTMLElement;
+    const last = rows.at(3) as unknown as HTMLElement;
+    expect(within(first).getByText(/-3\.00% or lower/)).toBeTruthy();
+    expect(within(last).getByText(/3\.00% or higher/)).toBeTruthy();
+    expect(within(middle).queryByText(/or (lower|higher)/)).toBeNull();
     // Volume by time: slot as a time of day.
     const vol = screen.getByRole("table", { name: /volume by time/i });
     expect(within(vol).getByText("09:30 ET")).toBeTruthy();

@@ -381,21 +381,22 @@ function PatternsBlock({
         {seen.length > 0 ? (
           <>
             <p className="q-ev-note">
-              Earlier patterns of each kind: followed / opposed / neither within{" "}
-              {horizon} bars on this instrument (measured history, not a
+              Patterns of each kind in this range: followed / opposed / neither
+              within {horizon} bars on this instrument (measured history, not a
               forecast). Followed means the close moved 1 ATR the way the rule
-              names before it moved 1 ATR the other way, counted from the close
-              that confirmed the pattern.
+              names (for ranges and channels, the breakout side) before it moved
+              1 ATR the other way, counted from the close that confirmed the
+              pattern.
             </p>
             <div
               className="q-struct-scroll"
               tabIndex={0}
               role="region"
-              aria-label="Earlier patterns on this instrument, scrollable"
+              aria-label="Pattern history on this instrument, scrollable"
             >
               <table
                 className="q-stats-table q-struct-table"
-                aria-label="Earlier patterns on this instrument"
+                aria-label="Pattern history on this instrument"
               >
                 <thead>
                   <tr>
@@ -413,7 +414,13 @@ function PatternsBlock({
                         {kindName(h.kind)}
                         {h.small_sample ? (
                           <span className="q-ev-note q-struct-warn">
-                            {`Small sample: ${count(h.count)} seen, fewer than 20. Read the counts with care.`}
+                            {`Small sample: ${count(h.classified)} classified, fewer than 20. Read the counts with care.`}
+                          </span>
+                        ) : null}
+                        {h.kind === "channel" ? (
+                          <span className="q-ev-note q-struct-warn">
+                            The channel rule fits most bars of a random walk, so
+                            read this row as a base rate, not as an edge.
                           </span>
                         ) : null}
                       </td>

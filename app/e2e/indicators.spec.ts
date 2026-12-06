@@ -228,7 +228,9 @@ test("indicators: add, read, remove and restore by keyboard", async ({
   await expect(
     structurePanel.getByRole("heading", { name: "Patterns", exact: true }),
   ).toBeVisible();
-  await expect(structurePanel).toContainText(
+  await expect(
+    structurePanel.getByRole("region", { name: "Patterns" }),
+  ).toContainText(
     /not a forecast|No chart patterns met the rules in this range/,
   );
   await expect(

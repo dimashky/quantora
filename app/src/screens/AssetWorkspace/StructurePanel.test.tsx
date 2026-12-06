@@ -186,7 +186,10 @@ function patternsData(over: Partial<PatternsResponse> = {}): PatternsResponse {
         detail: { n: 61, r2: 0.72, slope_atr_per_bar: 0.2 },
       }),
     ],
-    history: [row(), row({ kind: "channel", count: 4, small_sample: true })],
+    history: [
+      row(),
+      row({ kind: "channel", count: 6, classified: 4, small_sample: true }),
+    ],
     rules: {
       double_top: "Two pivot highs within 0.5 ATR of each other.",
       channel: "A least-squares line with R-squared of at least 0.6.",
@@ -243,11 +246,15 @@ describe("StructurePanel Patterns", () => {
     // The history says what was measured, on this instrument, and that it is not a forecast.
     expect(
       screen.getByText(
-        /followed \/ opposed \/ neither within 20 bars on this instrument \(measured history, not a forecast\)/,
+        /Patterns of each kind in this range: followed \/ opposed \/ neither within 20 bars on this instrument \(measured history, not a forecast\)/,
       ),
     ).toBeTruthy();
+    // Range and channel name no side: followed means the breakout side.
+    expect(
+      screen.getByText(/for ranges and channels, the breakout side/),
+    ).toBeTruthy();
     const hist = screen.getByRole("table", {
-      name: "Earlier patterns on this instrument",
+      name: "Pattern history on this instrument",
     });
     const h = within(at(within(hist).getAllByRole("row"), 1));
     expect(h.getByText("Double top")).toBeTruthy();
@@ -297,13 +304,18 @@ describe("StructurePanel Patterns", () => {
       />,
     );
     const hist = screen.getByRole("table", {
-      name: "Earlier patterns on this instrument",
+      name: "Pattern history on this instrument",
     });
     const rows = within(hist).getAllByRole("row");
     expect(within(at(rows, 1)).queryByText(/small sample/i)).toBeNull();
+    // The channel row says its rule fits most of a random walk: the history is a base rate.
+    expect(within(at(rows, 1)).queryByText(/base rate/i)).toBeNull();
+    expect(
+      within(at(rows, 2)).getByText(/most bars of a random walk.*base rate/),
+    ).toBeTruthy();
     expect(
       within(at(rows, 2)).getByText(
-        "Small sample: 4 seen, fewer than 20. Read the counts with care.",
+        "Small sample: 4 classified, fewer than 20. Read the counts with care.",
       ),
     ).toBeTruthy();
   });
@@ -344,7 +356,7 @@ describe("StructurePanel Patterns", () => {
       at(
         within(
           screen.getByRole("table", {
-            name: "Earlier patterns on this instrument",
+            name: "Pattern history on this instrument",
           }),
         ).getAllByRole("row"),
         1,

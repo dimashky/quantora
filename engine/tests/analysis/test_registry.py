@@ -208,3 +208,20 @@ def test_recursive_group_c_prefixes_and_outputs() -> None:
     assert one("supertrend", {"mult": 2}).key == "supertrend(mult=2.0,n=10)"
     with pytest.raises(BadParams):
         one("supertrend", {"mult": 0.05})
+
+
+@pytest.mark.parametrize(
+    ("asset_class", "tf", "ok"),
+    [("crypto", "1m", False), ("crypto", "5m", True), ("equity", "1m", True), ("etf", "1m", True)],
+)
+def test_relvol_tod_rejected_when_a_day_holds_over_500_bars(
+    asset_class: str, tf: str, ok: bool
+) -> None:
+    specs = [Spec(id="relvol_tod")]
+    if ok:
+        assert validate_specs(specs, tf=tf, asset_class=asset_class)
+        return
+    with pytest.raises(BadParams) as e:
+        validate_specs(specs, tf=tf, asset_class=asset_class)
+    assert "5m or higher on 24/7 markets" in str(e.value.hint)
+    assert "1440 a day" in e.value.message

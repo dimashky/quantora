@@ -8,8 +8,9 @@ Pure numpy, stateless and not cached. Definitions (also repeated in the evidence
 - Histogram: 20 equal-width bins between the 0.5 and 99.5 percentiles; values outside are
   counted in the first or last bin.
 - `var95` = -q(0.05) and `es95` = -mean(returns <= q(0.05)); historical, losses are positive.
-- Volume by time: per time-of-day slot, the mean of volume over that slot's mean volume across
-  the whole range (missing-volume bars excluded). Not defined on daily bars and above.
+- Volume by time: per time-of-day slot, the slot's mean volume over the mean volume of all
+  bars in the range (missing-volume bars excluded); above 1 is busier than average. Slots are
+  New York clock minutes for equities, UTC for crypto. Not defined on daily bars and above.
 - Breakouts use the `breakout` indicator (close beyond the previous n bars' high or low). One
   "reverses" when, within the next n bars, a close is back at or inside the prior window's
   extreme. Breakouts without n bars after them are counted in neither group.
@@ -39,6 +40,8 @@ NOTES = [
     "Value at risk and expected shortfall are historical, with losses shown as positive numbers.",
     "A breakout reversed when a close came back inside the prior range within n bars; "
     "this describes what happened, not what will happen.",
+    "Time-of-day slots follow the New York clock for equities and UTC for crypto; derived "
+    "1h and 4h equity bars carry regular-session volume only.",
     "Open, high, low, close and volume cannot show order-book activity or who traded.",
 ]
 
@@ -117,7 +120,8 @@ def return_stats(r: F64) -> ReturnStats:
     stdev = float(r.std(ddof=1))
     d = r - mean
     m2 = float((d**2).mean())
-    # Zero spread (or rounding dust around it) leaves skew and kurtosis undefined.
+    # Zero spread leaves skew and kurtosis undefined. The test has an absolute floor: a
+    # variance of at most 1e-24 (stdev about 1e-12) counts as rounding dust, not spread.
     flat = m2 <= 1e-24 * max(1.0, mean * mean)
     skew = None if flat else _f(float((d**3).mean()) / m2**1.5)
     kurt = None if flat else _f(float((d**4).mean()) / m2**2 - 3.0)
@@ -144,17 +148,22 @@ def return_stats(r: F64) -> ReturnStats:
 
 
 def volume_by_time(bars: StatBars, asset_class: str) -> list[SlotVolume]:
+    """Per slot, the slot's mean volume over the mean volume of all non-missing bars in the
+    range (above 1 means busier than average at that time of day)."""
     ok = ~bars.volume_missing & np.isfinite(bars.volume)
     slots = slot_keys(bars.ts, asset_class)[ok]
     vol = bars.volume[ok]
-    out: list[SlotVolume] = []
-    for s in np.unique(slots):
-        v = vol[slots == s]
-        mean = float(v.mean())
-        if mean <= 0.0:
-            continue
-        out.append(SlotVolume(slot=int(s), mean_rel_volume=float((v / mean).mean()), bars=len(v)))
-    return out
+    overall = float(vol.mean()) if len(vol) else 0.0
+    if overall <= 0.0:
+        return []
+    return [
+        SlotVolume(
+            slot=int(s),
+            mean_rel_volume=float(vol[slots == s].mean()) / overall,
+            bars=int((slots == s).sum()),
+        )
+        for s in np.unique(slots)
+    ]
 
 
 def breakout_stats(bars: StatBars, asset_class: str, tf: str, n: int) -> BreakoutStats:

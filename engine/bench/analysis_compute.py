@@ -12,7 +12,8 @@ whether the cache held everything, because the cap decides recompute time, never
 
 The default is the 8 distinct indicators with the most output columns (23 columns, one request),
 the heaviest set the app can ask for without repeating an indicator. `--indicators all` is a
-stress run of all 25 in four requests (more columns than the Economy cache holds), and
+stress run of every indicator the timeframe allows (24 on crypto 1m, which refuses
+`relvol_tod`) in four requests (more columns than the Economy cache holds), and
 `--indicators a,b,c` runs that subset in requests of at most 8. Eight instances of one
 multi-output indicator with different parameters can be heavier than either (8 Ichimoku is 40
 columns). Each cold or append run is a `compute_analysis` task, as the app would run it.
@@ -35,7 +36,8 @@ import numpy as np
 import pyarrow as pa
 
 from quantora_engine.analysis import chunks
-from quantora_engine.analysis.registry import REGISTRY, Spec, validate_specs
+from quantora_engine.analysis.annualise import bars_per_day
+from quantora_engine.analysis.registry import MAX_SLOTS_PER_DAY, REGISTRY, Spec, validate_specs
 from quantora_engine.analysis.service import MAX_WINDOW_BARS, PlanOutdated, SeriesRequest
 from quantora_engine.analysis.task import interactive_ceiling_rows, submit_compute
 from quantora_engine.context import EngineContext
@@ -157,7 +159,7 @@ def _requests(
             "all",
             start,
             end,
-            tuple(validate_specs([Spec(id=i) for i in ids], tf=tf)),
+            tuple(validate_specs([Spec(id=i) for i in ids], tf=tf, asset_class="crypto")),
         )  # fmt: skip
         for ids in groups
     ]
@@ -217,17 +219,22 @@ def _scan_cost(ctx: EngineContext, req: SeriesRequest) -> dict[str, Any]:
     return {"spec": sp.spec.key, "chunks": len(plan.chunks), "seconds": seconds}
 
 
-def _groups(indicators: str | None) -> list[list[str]]:
-    """The 8 heaviest by default, `all` for all 22 in three requests, else a comma-separated
-    subset in requests of at most 8."""
+def _groups(indicators: str | None, tf: str) -> list[list[str]]:
+    """The 8 heaviest by default, `all` for every indicator in four requests, else a
+    comma-separated subset in requests of at most 8. `relvol_tod` is skipped (with a note) on a
+    timeframe the engine refuses it on for 24/7 markets: this bench's data is crypto."""
     if indicators is None:
         return [HEAVIEST_8]
-    if indicators == "all":
-        return GROUPS
-    ids = indicators.split(",")
+    ids = [i for g in GROUPS for i in g] if indicators == "all" else indicators.split(",")
     unknown = [i for i in ids if i not in REGISTRY]
     if unknown or len(set(ids)) != len(ids):
         raise SystemExit(f"unknown or repeated indicator ids: {unknown or ids}")
+    per_day = bars_per_day(tf, "crypto") or 0
+    if "relvol_tod" in ids and per_day > MAX_SLOTS_PER_DAY:
+        print(f"note: relvol_tod skipped, crypto {tf} has {per_day} bars a day (limit 500)")
+        ids = [i for i in ids if i != "relvol_tod"]
+    if indicators == "all":
+        return [[i for i in g if i in ids] for g in GROUPS if any(i in ids for i in g)]
     return [ids[i : i + 8] for i in range(0, len(ids), 8)]
 
 
@@ -239,7 +246,7 @@ def _cache_bytes(ctx: EngineContext) -> tuple[int, int]:
 
 
 async def run(args: argparse.Namespace) -> dict[str, Any]:
-    groups = _groups(args.indicators)
+    groups = _groups(args.indicators, args.tf)
     with tempfile.TemporaryDirectory(prefix="quantora-bench-") as tmp:
         os.environ[ENV_VAR] = tmp  # a temporary folder, never the real data
         ctx = EngineContext.create(DataPaths.from_env(), SecretStore())

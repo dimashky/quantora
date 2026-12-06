@@ -166,8 +166,9 @@ def _response(table: pa.Table, evidence: EvidenceMeta, adjust: str, provisional:
     },
 )
 async def post_series(body: SeriesBody, ctx: Ctx) -> Response:
-    specs = validate_specs(body.specs, tf=body.tf)
     source, _scope, floor_set = await asyncio.to_thread(_resolve, ctx, body)
+    asset_class = (await asyncio.to_thread(ctx.instruments.get, body.instrument_id)).asset_class
+    specs = validate_specs(body.specs, tf=body.tf, asset_class=asset_class)
     req = SeriesRequest(
         instrument_id=body.instrument_id,
         tf=body.tf,

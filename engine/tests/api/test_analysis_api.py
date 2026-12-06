@@ -503,3 +503,14 @@ def test_stats_does_not_leak_lease(
     assert post_stats(client, auth, bad).status_code != 200
     snap = ctx.rm.snapshot()
     assert snap["used_mb"] == 0 and snap["active"] == []
+
+
+def test_series_relvol_tod_rejected_on_crypto_1m_with_hint(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext
+) -> None:
+    iid = add_instrument(ctx, "BTCUSDT", asset_class="crypto")
+    seed_bars(ctx, iid, "1m", "binance", 30, step=60_000)
+    r = post(client, auth, body(iid, tf="1m", source="binance", specs=[{"id": "relvol_tod"}]))
+    assert r.status_code == 422
+    assert r.json()["code"] == "analysis.bad_params"
+    assert "5m or higher on 24/7 markets" in r.json()["hint"]

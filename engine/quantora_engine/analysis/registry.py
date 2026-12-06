@@ -6,9 +6,14 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from quantora_engine.analysis.annualise import bars_per_day
 from quantora_engine.analysis.errors import BadParams
 
 MAX_SPECS = 8
+# relvol_tod keeps one history per time-of-day slot: more than this many bars a day makes its
+# cache and first-valid scan too costly (crypto 1m is 1440; equity 1m is 390).
+MAX_SLOTS_PER_DAY = 500
+
 INTRADAY_TFS: frozenset[str] = frozenset({"1m", "5m", "15m", "30m", "1h", "4h"})
 
 Number = int | float
@@ -417,7 +422,7 @@ def _resolve_param(ind: IndicatorDef, p: ParamSpec, raw: float) -> Number:
     return value
 
 
-def _resolve(spec: Spec, tf: str) -> ResolvedSpec:
+def _resolve(spec: Spec, tf: str, asset_class: str | None) -> ResolvedSpec:
     ind = REGISTRY.get(spec.id)
     if ind is None:
         raise _bad(
@@ -437,6 +442,13 @@ def _resolve(spec: Spec, tf: str) -> ResolvedSpec:
             f"{ind.label} cannot be calculated on {tf} bars.",
             f"{ind.label} needs intraday bars (4h or shorter), because it works within a day.",
         )
+    if ind.id == "relvol_tod" and asset_class is not None:
+        per_day = bars_per_day(tf, asset_class)
+        if per_day is not None and per_day > MAX_SLOTS_PER_DAY:
+            raise _bad(
+                f"{ind.label} cannot be calculated on {tf} bars of this market ({per_day} a day).",
+                "Time-of-day relative volume needs a timeframe of 5m or higher on 24/7 markets.",
+            )
     values: dict[str, Number] = {
         p.name: _resolve_param(ind, p, spec.params.get(p.name, p.default)) for p in ind.params
     }
@@ -451,7 +463,9 @@ def _resolve(spec: Spec, tf: str) -> ResolvedSpec:
     return ResolvedSpec(id=ind.id, params=values, key=key, prefix=prefix)
 
 
-def validate_specs(specs: list[Spec], *, tf: str) -> list[ResolvedSpec]:
+def validate_specs(
+    specs: list[Spec], *, tf: str, asset_class: str | None = None
+) -> list[ResolvedSpec]:
     if not specs:
         raise _bad("No indicators were requested.", "Name at least one indicator.")
     if len(specs) > MAX_SPECS:
@@ -462,7 +476,7 @@ def validate_specs(specs: list[Spec], *, tf: str) -> list[ResolvedSpec]:
     out: list[ResolvedSpec] = []
     seen: set[str] = set()
     for spec in specs:
-        rs = _resolve(spec, tf)
+        rs = _resolve(spec, tf, asset_class)
         if rs.key in seen:
             raise _bad(
                 f"The indicator {rs.key} was requested twice.",

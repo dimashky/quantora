@@ -47,4 +47,8 @@ Related fix: when `MAX_PLAN_ATTEMPTS` plans are used up because a needed chunk w
 - `kernels/recursive.py` imports private helpers (`_roll`, `_tail`, `_floats`) from `kernels/rolling.py` (for `stochrsi`). They should move to a shared module.
 - The route and task still treat a chunk evicted between planning and reading as a retry of the same three attempts; a smarter retry under heavy eviction is deferred.
 - Golden inputs have no flat windows, so the flat-window paths rest on hand tests.
-- The chart does not know the 13 new ids yet (placement, series definitions, saved-selection ids); the picker lists whatever the registry returns.
+- Resolved: the chart learned the 13 new ids in C1–C3 (placement, reference lines, Ichimoku cloud, Supertrend styling).
+
+## B10. ADX: DX is 0 when +DI = −DI = 0
+
+Design §4 says a zero denominator gives null (`undefined`). For `adx`, when the smoothed true range is above 0 but +DI + −DI = 0 (no directional movement, e.g. a run of inside bars), the kernel sets DX = 0, so ADX decays towards 0 instead of going null. Why: it is the TA-Lib convention and a flat-direction market genuinely has no trend. Cost if wrong: ADX shows 0 where a strict reading shows a gap; switching to null changes values, so it needs an `ENGINE_VERSION` bump. Found in the final review (I1).

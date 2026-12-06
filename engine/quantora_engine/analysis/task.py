@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 from quantora_engine.analysis import chunks
 from quantora_engine.analysis.errors import DataChanged
 from quantora_engine.analysis.registry import REGISTRY, Spec, validate_specs
-from quantora_engine.analysis.service import PlanOutdated, SeriesRequest
+from quantora_engine.analysis.service import CacheEvicted, PlanOutdated, SeriesRequest
 from quantora_engine.resources.manager import Priority, ResourceEstimate
 from quantora_engine.resources.profiles import Profile
 from quantora_engine.tasks.model import TaskState
@@ -90,7 +90,15 @@ def request_from_params(params: dict[str, Any]) -> SeriesRequest:
     )
 
 
-def _data_changed() -> DataChanged:
+def plan_exhausted(evicted: bool) -> DataChanged:
+    """The error after `MAX_PLAN_ATTEMPTS` plans: the bars kept changing, or (`evicted`) the
+    cache kept dropping chunks, which means it is too small for what is being asked."""
+    if evicted:
+        return DataChanged(
+            "The analysis cache is too small for this request, so calculated values kept "
+            "being dropped before they could be read. The data did not change.",
+            "Show fewer indicators or a shorter timeframe, or try again",
+        )
     return DataChanged(
         "The data changed several times while Quantora was calculating the indicators, "
         "so it stopped.",
@@ -110,6 +118,7 @@ async def _compute(ectx: "EngineContext", tc: TaskContext, req: SeriesRequest, d
     """Plan and compute every stale chunk; returns the chunks computed so far (`done` from
     earlier runs included)."""
     svc = ectx.analysis
+    evicted = False
     for _attempt in range(MAX_PLAN_ATTEMPTS):
         plan = await asyncio.to_thread(svc.plan, req)
         total = done + plan.stale_chunks
@@ -127,11 +136,12 @@ async def _compute(ectx: "EngineContext", tc: TaskContext, req: SeriesRequest, d
                 tc.progress(min(1.0, done / max(1, total)), f"{done:,} chunks calculated")
                 if n == 0:
                     break  # nothing left that needed computing
-        except PlanOutdated:
-            log.info("The bars changed while calculating; planning again.")
+        except PlanOutdated as exc:
+            evicted = isinstance(exc, CacheEvicted)
+            log.info("The bars or the cache changed while calculating; planning again.")
             continue
         return done
-    raise _data_changed()
+    raise plan_exhausted(evicted)
 
 
 async def run_compute(ectx: "EngineContext", tc: TaskContext, params: dict[str, Any]) -> None:

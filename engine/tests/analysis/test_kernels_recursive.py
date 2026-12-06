@@ -293,12 +293,12 @@ def test_adx_flat_series_is_nan_not_inf() -> None:
 
 
 def test_adx_no_directional_movement_has_zero_dx() -> None:
-    # Inside bars after the seed: no +DM / -DM but a positive range -> DI 0, DX 0 (not NaN).
-    h = [10, 11, 10.5, 10.4, 10.3, 10.2, 10.1, 10.0]
-    low = [9, 9.5, 9.6, 9.7, 9.8, 9.9, 9.95, 9.97]
+    # Inside bars from the second bar on: no +DM and no -DM, a positive range -> DI 0, DX 0.
+    h = [10.0, 9.9, 9.8, 9.7, 9.6, 9.5, 9.4, 9.3]
+    low = [9.0, 9.1, 9.2, 9.25, 9.28, 9.3, 9.31, 9.32]
     out, _ = run_kernel(spec("adx", n=2), kin([9.5] * 8, high=h, low=low), None)
-    assert out["plus_di"][3] == 0.0 or out["plus_di"][3] > 0.0
-    assert not np.isnan(out["adx"][-1])
+    assert (out["plus_di"][2:] == 0.0).all() and (out["minus_di"][2:] == 0.0).all()
+    assert (out["adx"][3:] == 0.0).all()  # DX is 0, not NaN, so ADX is 0 from bar 2n
 
 
 def test_supertrend_direction_flips_on_close_through_band() -> None:

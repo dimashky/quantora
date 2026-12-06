@@ -53,6 +53,10 @@ class PlanOutdated(Exception):
     stored for that chunk; plan again."""
 
 
+class CacheEvicted(PlanOutdated):
+    """A needed chunk's values left the cache before they were read (the bars did not change)."""
+
+
 @dataclass(frozen=True)
 class SeriesRequest:
     instrument_id: int
@@ -374,7 +378,7 @@ class AnalysisService:
             return got.values
         kept = plan.computed.get((sp.spec.key, i))
         if kept is None:
-            raise PlanOutdated(
+            raise CacheEvicted(
                 f"chunk {plan.chunks[i].start} of {sp.spec.key} is gone from the cache"
             )
         return kept

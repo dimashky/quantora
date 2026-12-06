@@ -13,16 +13,16 @@ from fastapi import APIRouter, Response
 from pydantic import BaseModel, ConfigDict
 
 from quantora_engine.analysis import chunks
-from quantora_engine.analysis.errors import DataChanged
 from quantora_engine.analysis.evidence import EvidenceMeta
 from quantora_engine.analysis.registry import REGISTRY, IndicatorDef, Spec, validate_specs
-from quantora_engine.analysis.service import Plan, PlanOutdated, SeriesRequest
+from quantora_engine.analysis.service import CacheEvicted, Plan, PlanOutdated, SeriesRequest
 from quantora_engine.analysis.task import (
     COMPUTE_TASK,
     MAX_PLAN_ATTEMPTS,
     active_compute,
     estimate,
     interactive_ceiling_rows,
+    plan_exhausted,
     request_params,
     submit_compute,
 )
@@ -145,6 +145,7 @@ async def post_series(body: SeriesBody, ctx: Ctx) -> Response:
     svc = ctx.analysis
     await asyncio.to_thread(svc.check_window, req)  # refuse before spending any compute
     ceiling = interactive_ceiling_rows(ctx.rm.profile)
+    evicted = False
     for _attempt in range(MAX_PLAN_ATTEMPTS):
         plan = await asyncio.to_thread(svc.plan, req)
         provisional = _provisional(ctx, body, floor_set)
@@ -168,19 +169,16 @@ async def post_series(body: SeriesBody, ctx: Ctx) -> Response:
                     result = await asyncio.to_thread(
                         _run_inline, ctx, plan, provisional, notes, budget
                     )
-            except PlanOutdated:
-                continue  # a sync landed in between: plan again
+            except PlanOutdated as exc:
+                evicted = isinstance(exc, CacheEvicted)
+                continue  # a sync landed in between, or the cache dropped a chunk: plan again
         if result is None:
             background = estimate(req, ctx.rm.profile.batch_rows, "background")
             ctx.rm.check_budget(background)  # an immediate 422, not a failed task later
             return _accepted(submit_compute(ctx, req))
         table, evidence = result
         return _response(table, evidence, body.adjust, provisional)
-    raise DataChanged(
-        "The data changed several times while Quantora was calculating the indicators, "
-        "so it stopped.",
-        "The data changed while calculating; try again",
-    )
+    raise plan_exhausted(evicted)
 
 
 def _accepted(task_id: str) -> Response:

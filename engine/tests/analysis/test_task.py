@@ -14,7 +14,7 @@ import pytest
 from quantora_engine.analysis import chunks, service, task
 from quantora_engine.analysis.kernels import KernelInput, State, run_kernel
 from quantora_engine.analysis.registry import ResolvedSpec, Spec, validate_specs
-from quantora_engine.analysis.service import Plan, PlanOutdated, SeriesRequest
+from quantora_engine.analysis.service import CacheEvicted, Plan, PlanOutdated, SeriesRequest
 from quantora_engine.api.events import Event
 from quantora_engine.context import EngineContext
 from quantora_engine.core.paths import DataPaths
@@ -474,3 +474,18 @@ async def test_stop_skips_the_recency_flush_when_a_task_overran(
     finally:
         ctx.close()
     assert calls == [1]  # close() only; stop() skipped its flush
+
+
+async def test_cache_eviction_retries_then_fails_without_claiming_data_changed(
+    eng: EngineContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    iid = seeded(eng, 2)
+
+    def evicted(*_: Any, **__: Any) -> int:
+        raise CacheEvicted("gone from the cache")
+
+    monkeypatch.setattr(eng.analysis, "execute", evicted)
+    rec = await finished(eng, task.submit_compute(eng, req(iid)))
+    assert rec.state == "failed" and rec.error is not None
+    assert rec.error.code == "analysis.data_changed"
+    assert "cache is too small" in rec.error.message and "did not change" in rec.error.message

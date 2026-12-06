@@ -69,7 +69,7 @@ def test_indicators_lists_all_with_bounds(client: TestClient, auth: dict[str, st
     r = client.get("/analysis/indicators", headers=auth)
     assert r.status_code == 200
     items = r.json()
-    assert len(items) == len(REGISTRY) == 22
+    assert len(items) == len(REGISTRY) == 25
     assert {i["id"] for i in items} == set(REGISTRY)
     sma = next(i for i in items if i["id"] == "sma")
     assert sma["params"][0] == {
@@ -326,16 +326,26 @@ def test_cors_exposes_provisional(client: TestClient, auth: dict[str, str], aapl
     assert "X-Provisional" in r.headers["access-control-expose-headers"]
 
 
-def test_api_lists_all_22_indicators_with_clusters(
+def test_api_lists_all_25_indicators_with_clusters(
     client: TestClient, auth: dict[str, str]
 ) -> None:
     items = client.get("/analysis/indicators", headers=auth).json()
-    assert len(items) == 22
+    assert len(items) == 25
     want = {
         "trend_following": {"sma", "ema", "macd", "adx", "supertrend", "ichimoku"},
         "oscillator": {"rsi", "stoch", "willr", "roc", "cci", "stochrsi"},
         "volatility_band": {"bbands", "atr", "hv", "keltner"},
-        "volume_flow": {"obv", "vwap", "relvol", "cmf", "mfi", "ad"},
+        "volume_flow": {
+            "obv",
+            "vwap",
+            "relvol",
+            "cmf",
+            "mfi",
+            "ad",
+            "relvol_tod",
+            "pv_flow",
+            "breakout",
+        },
     }
     got: dict[str, set[str]] = {}
     for i in items:

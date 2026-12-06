@@ -55,7 +55,7 @@ def test_bench_all_mode_runs_every_indicator_on_20k_bars(tmp_path: Path) -> None
     )  # fmt: skip
     assert proc.returncode == 0, proc.stdout + proc.stderr
     result = json.loads(out.read_text())
-    assert set(result["indicators"]) == set(REGISTRY) and len(result["indicators"]) == 22
+    assert set(result["indicators"]) == set(REGISTRY) and len(result["indicators"]) == 25
     assert result["outputs"] == sum(len(d.outputs) for d in REGISTRY.values())
     assert result["ok"] is True and result["cold"]["stale_chunks_after"] == 0
 

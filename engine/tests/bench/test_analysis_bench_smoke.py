@@ -55,13 +55,18 @@ def test_bench_all_mode_runs_every_indicator_on_20k_bars(tmp_path: Path) -> None
     )  # fmt: skip
     assert proc.returncode == 0, proc.stdout + proc.stderr
     result = json.loads(out.read_text())
-    assert set(result["indicators"]) == set(REGISTRY) and len(result["indicators"]) == 25
-    assert result["outputs"] == sum(len(d.outputs) for d in REGISTRY.values())
+    # crypto 1m refuses relvol_tod (more than 500 bars a day), so the bench skips it
+    want = set(REGISTRY) - {"relvol_tod"}
+    assert set(result["indicators"]) == want and len(result["indicators"]) == 24
+    assert result["outputs"] == sum(len(REGISTRY[i].outputs) for i in want)
     assert result["ok"] is True and result["cold"]["stale_chunks_after"] == 0
 
 
 def test_bench_indicator_selection() -> None:
-    groups = analysis_compute._groups("all")
+    groups = analysis_compute._groups("all", "5m")
     assert {i for g in groups for i in g} == set(REGISTRY) and all(len(g) <= 8 for g in groups)
-    assert analysis_compute._groups(None) == [analysis_compute.HEAVIEST_8]
+    on_1m = analysis_compute._groups("all", "1m")
+    assert {i for g in on_1m for i in g} == set(REGISTRY) - {"relvol_tod"}
+    assert analysis_compute._groups("relvol_tod,sma", "1m") == [["sma"]]
+    assert analysis_compute._groups(None, "1m") == [analysis_compute.HEAVIEST_8]
     assert len(analysis_compute.HEAVIEST_8) == 8

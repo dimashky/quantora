@@ -68,6 +68,17 @@ Findings:
 - With all 25 the Economy cache holds nothing (2,544 of 2,544 chunks stale after the cold run), so every request recomputes (about 130 s as a task). Correctness is unaffected.
 - Not fixed in this task: compacting the `relvol_tod` state (a float array instead of JSON hex, or fewer slots kept) is a candidate follow-up if `relvol_tod` is wanted on 1m series over many years.
 
+## Chart (tasks C1 and C2)
+
+- **Statistics are a drawer tab, not a new screen.** The Evidence drawer gets a `tablist` (Evidence, Statistics) with roving tabindex and Left, Right, Home and End. The Evidence panel stays mounted (hidden) so the issue list keeps its scroll; the Statistics request is made only while its tab is shown and the drawer is open.
+- **Window and keys.** `useStats` asks for the shown bars window's `[first ts, last ts]` under the dataset's sessions with the default lookback n = 20, keyed by the window's request key, range, size, sessions and n; stale answers are dropped, a key change aborts, `data.updated` for the dataset refetches (as `useIndicators`, minus its queued-task path, since `/analysis/stats` is inline).
+- **Histogram.** Single series colour (`--q-series-3`), a dashed zero line when the range spans 0, and a table of edges (as percentages) and counts that is always present, in a secondary style; the SVG is an `img` with a summary label. When the engine returns a null histogram the panel says there are too few returns or no spread.
+- **Wording.** "n breakouts; x reversed within N bars (evidence of past behaviour, not a forecast)", n = up + down counts of all breakouts, x = reversed up + down. The word "trap" appears nowhere. Held and reversed relative volumes are labelled "Relative volume, held / reversed" with `n/a` when null.
+- **Volume by time.** Rendered as a table with times in "ET" (equities, ETFs) or "UTC" (crypto), matching the engine's slots; hidden entirely when the engine returns null (daily and longer).
+- **Null numbers** are "n/a" in the key-number list. Returns are shown as percentages with two decimals; skew and kurtosis as plain numbers.
+- **Markers.** Breakout markers sit on the candles (no pane); divergence markers on the flow line; direction is by shape and position, rise/fall tokens only add colour (task C1 rulings).
+- **E2e.** The indicators spec adds `breakout` by keyboard, then moves to the Statistics tab with the arrow keys and checks the not-a-forecast wording and the histogram table. The spec's menu opens now assert the ring and the menu being visible first (an open right after a removal was occasionally lost).
+- **Process note.** `useStats` was written before its tests, and the tests then passed on first run, so no red run was seen for it; the panel and drawer tests were red first.
 
 ## Deferred
 

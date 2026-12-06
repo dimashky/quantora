@@ -173,6 +173,12 @@ The engine-side checks are automated: `make lint test` (the kernel, registry, se
 - `/analysis/stats` on a daily and an intraday range of one instrument: the count of returns, the histogram and the quantiles look plausible for that instrument, `volume_by_time` is absent on daily, and the notes name the volume scope and say OHLCV cannot show the order book.
 - A range over 20,000 bars is refused with a plain-language message, not a crash.
 
+**Owner-run checks, chart side (Phase 2C), in both themes and the colour-blind set:**
+- Breakout markers: add Breakout participation to a liquid instrument; up breakouts show an arrow up below the bar and down breakouts an arrow down above it, readable without colour, not hiding the candles, and the legend gives the direction and relative volume under the crosshair.
+- Divergence markers: add Price-volume flow; divergence arrows sit on the flow line (up below, down above) and are distinguishable by shape alone.
+- Statistics tab: open Evidence then Statistics on a daily and an intraday range. The histogram and its table agree; n/a shows for missing numbers; volume by time appears only on intraday; the breakout line reads "n breakouts; x reversed within 20 bars (evidence of past behaviour, not a forecast)"; text is legible and the bars are visible in both themes; switching timeframe or scrolling back refreshes it without showing stale numbers.
+- VoiceOver on the tab: the Evidence and Statistics tabs are announced as tabs with their selected state and move with Left and Right; the histogram is announced as an image with its summary, and the table is read row by row.
+
 ## Traceability (design §13)
 
 | Spec item | Covered by | Evidence |

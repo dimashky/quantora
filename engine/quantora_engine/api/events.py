@@ -32,6 +32,7 @@ _Key = tuple[str, Hashable]
 _COALESCED: dict[str, Callable[[dict[str, Any]], Hashable]] = {
     "task.progress": lambda data: data["id"],
     "system.metrics": lambda _data: None,
+    "analysis.updated": lambda data: (data["instrument_id"], data["tf"], data["source"]),
 }
 
 

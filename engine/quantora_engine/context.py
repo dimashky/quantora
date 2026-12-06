@@ -12,6 +12,9 @@ from typing import Any
 import psutil
 from pydantic import ValidationError
 
+from quantora_engine.analysis.cache import AnalysisCache
+from quantora_engine.analysis.service import AnalysisService
+from quantora_engine.analysis.task import COMPUTE_TASK, compute_handler
 from quantora_engine.api.events import EventBus
 from quantora_engine.core.errors import InstrumentBusy
 from quantora_engine.core.paths import DataPaths
@@ -64,6 +67,8 @@ QUEUE_STOP_TIMEOUT_S = 1.5
 QUEUE_CANCEL_GRACE_S = 0.5
 DB_CHECKPOINT_TIMEOUT_S = 0.25
 DB_CLOSE_TIMEOUT_S = 0.5
+# Saving the analysis cache's recency at shutdown (best effort: it only steers eviction).
+CACHE_FLUSH_TIMEOUT_S = 0.25
 # How long deleting an instrument waits for its tasks to stop before giving up (409).
 INSTRUMENT_STOP_TIMEOUT_S = 5.0
 
@@ -120,6 +125,12 @@ class EngineContext:
         self.instruments = InstrumentRepo(market_db, app_db)
         self.symbols = SymbolUniverse(market_db)
         self.coverage = CoverageRepo(market_db)
+        self.analysis_cache = AnalysisCache(
+            market_db, lambda: self.effective_profile().analysis_cache_mb
+        )
+        self.analysis = AnalysisService(
+            market_db, self.analysis_cache, self.instruments, self.coverage
+        )
 
         self.rm = ResourceManager(self.effective_profile())
         self.pressure = PressureMachine()
@@ -137,6 +148,7 @@ class EngineContext:
         self.queue.register(EXPORT_TASK, export_handler(self))
         self.queue.register(SYNC_TASK, sync_handler(self))
         self.queue.register(REFRESH_TASK, refresh_handler(self))
+        self.queue.register(COMPUTE_TASK, compute_handler(self))
         self.monitor = SystemMonitor(sample_fn)
         self.monitor.subscribe(self._on_sample)
 
@@ -229,6 +241,12 @@ class EngineContext:
             )
         except Exception:
             log.exception("Stopping the task queue failed.")
+        try:  # before new queries are refused; bounded, so a busy cache lane can't hold it
+            await asyncio.wait_for(
+                asyncio.to_thread(self._flush_cache_touches), CACHE_FLUSH_TIMEOUT_S
+            )
+        except Exception:
+            log.warning("Skipped saving the analysis cache recency at shutdown.")
         try:
             self.market_db.interrupt_all()
         except Exception:
@@ -443,6 +461,14 @@ class EngineContext:
             )
         return settings
 
+    def _flush_cache_touches(self) -> None:
+        """Save the analysis cache's recency. Best effort: never raises (after `stop()` the
+        database refuses new queries, so this is skipped quietly)."""
+        try:
+            self.analysis_cache.flush_touches()
+        except Exception:
+            log.debug("Saving the analysis cache recency failed.", exc_info=True)
+
     def close(self) -> None:
         """Checkpoint and close the databases, in bounded time: the checkpoint is skipped if
         a write is still running (the WAL keeps the data) and queries still running are
@@ -451,6 +477,7 @@ class EngineContext:
             if self._closed:
                 return
             self._closed = True
+            self._flush_cache_touches()
             try:
                 try:
                     self.market_db.checkpoint(timeout=DB_CHECKPOINT_TIMEOUT_S)

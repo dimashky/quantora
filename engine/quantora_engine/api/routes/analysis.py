@@ -20,6 +20,7 @@ from quantora_engine.analysis.service import Plan, PlanOutdated, SeriesRequest
 from quantora_engine.analysis.task import (
     COMPUTE_TASK,
     MAX_PLAN_ATTEMPTS,
+    active_compute,
     estimate,
     interactive_ceiling_rows,
     request_params,
@@ -152,6 +153,10 @@ async def post_series(body: SeriesBody, ctx: Ctx) -> Response:
         # a bounded amount of work here and only becomes a task if chunks are still stale.
         over = plan.stale_chunks * chunks.CHUNK_BARS > ceiling
         budget = ceiling // chunks.CHUNK_BARS if over else max(1, len(plan.chunks))
+        if over:
+            active = active_compute(ctx, req)
+            if active is not None:
+                return _accepted(active)  # already being calculated: no inline work
         notes: list[str] = []
         if plan.stale_chunks == 0:
             notes = _finished_notes(ctx, req)

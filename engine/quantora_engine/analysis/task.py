@@ -161,15 +161,24 @@ def compute_handler(ectx: "EngineContext") -> TaskHandler:
     return run
 
 
-def submit_compute(ectx: "EngineContext", req: SeriesRequest) -> str:
-    """Compute `req` in the background; an active task with the same request is reused (a
-    paused one is resumed: a new request means the result is wanted). Returns the task id.
-    Call on the event loop thread."""
+def active_compute(ectx: "EngineContext", req: SeriesRequest) -> str | None:
+    """The id of the active `compute_analysis` task with exactly this request, resumed when
+    paused (a new request means the result is wanted); None when there is none. Call on the
+    event loop thread."""
     params = request_params(req)
     for rec in ectx.queue.active(COMPUTE_TASK):
         if rec.params == params:
             if rec.state is TaskState.PAUSED:
                 ectx.queue.resume(rec.id)
             return rec.id
+    return None
+
+
+def submit_compute(ectx: "EngineContext", req: SeriesRequest) -> str:
+    """Compute `req` in the background; an active task with the same request is reused (a
+    paused one is resumed). Returns the task id. Call on the event loop thread."""
+    found = active_compute(ectx, req)
+    if found is not None:
+        return found
     est = estimate(req, ectx.rm.profile.batch_rows, "background")
-    return ectx.queue.submit(COMPUTE_TASK, params, "background", est)
+    return ectx.queue.submit(COMPUTE_TASK, request_params(req), "background", est)

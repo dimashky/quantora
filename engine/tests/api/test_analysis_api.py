@@ -1,5 +1,6 @@
 import dataclasses
 import io
+import threading
 import time
 from typing import Any
 
@@ -183,6 +184,37 @@ def test_series_large_cold_request_still_202_after_bounded_inline_work(
     assert r.status_code == 202
     assert wait_task(client, auth, r.json()["task_id"])["state"] == "completed"
     assert post(client, auth, body(aapl)).status_code == 200
+
+
+def test_over_ceiling_repeat_returns_active_task_without_inline_work(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext,
+    monkeypatch: pytest.MonkeyPatch, aapl: int,
+) -> None:  # fmt: skip
+    inline_budget = 2
+    monkeypatch.setattr(route, "interactive_ceiling_rows", lambda _p: inline_budget * 16)
+    gate = threading.Event()
+    inline_calls: list[int] = []
+    real = AnalysisService.execute
+
+    def spy(self: AnalysisService, plan: Plan, *, max_chunks: int, **kw: Any) -> int:
+        if max_chunks > inline_budget:  # the background task: hold it so it stays active
+            gate.wait(10)
+        else:
+            inline_calls.append(max_chunks)
+        return real(self, plan, max_chunks=max_chunks, **kw)
+
+    monkeypatch.setattr(AnalysisService, "execute", spy)
+    try:
+        first = post(client, auth, body(aapl))
+        assert first.status_code == 202
+        assert inline_calls == [inline_budget]
+        again = post(client, auth, body(aapl))
+        assert again.status_code == 202
+        assert again.json()["task_id"] == first.json()["task_id"]
+        assert inline_calls == [inline_budget]  # the repeat did no inline work
+    finally:
+        gate.set()
+    assert wait_task(client, auth, first.json()["task_id"])["state"] == "completed"
 
 
 def test_series_provisional_while_history_floor_set(

@@ -246,6 +246,15 @@ class AnalysisService:
         i = plan.cursor
         n = len(plan.chunks)
         while i < n:
+            # Refine first: a rolling chunk planned stale may still hold the right values
+            # (its link is unchanged); finding that out is free, so it never waits on the budget.
+            for sp in plan.specs:
+                if sp.stale[i] and not sp.recursive:
+                    key = self._key(self._link(plan, sp, i), plan.chunks[i], sp.spec)
+                    sp.keys[i] = key
+                    got = sp.stored.get(plan.chunks[i].start)
+                    if got is not None and got[0] == key:
+                        sp.stale[i] = False
             if not self._any_stale(plan, i):
                 i += 1
                 continue
@@ -256,13 +265,6 @@ class AnalysisService:
             for sp in plan.specs:
                 if not sp.stale[i]:
                     continue
-                if not sp.recursive:
-                    key = self._key(self._link(plan, sp, i), plan.chunks[i], sp.spec)
-                    sp.keys[i] = key
-                    got = sp.stored.get(plan.chunks[i].start)
-                    if got is not None and got[0] == key:
-                        sp.stale[i] = False
-                        continue
                 ok, state = self._prev_state(plan, sp, i)
                 if not ok:
                     # Recompute the previous chunk first (it can no longer give its state).

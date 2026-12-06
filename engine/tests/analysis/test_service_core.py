@@ -507,6 +507,29 @@ def test_evicted_previous_chunk_is_recomputed(
     assert_matches_one_shot(ctx, cache, plan, r)
 
 
+def test_execute_refines_rolling_keys_before_budget_stop(
+    ctx: EngineContext, svc: AnalysisService, cache: AnalysisCache
+) -> None:
+    iid = add_instrument(ctx, "AAA")
+    t0 = aligned_t0()
+    seed_bars(ctx, iid, "1h", "alpaca", 6 * CHUNK, t0=t0)
+    r = req(iid, specs(("sma", {"n": 3})))
+    run_all(svc, r)
+    for k in (2, 3):  # evict two middle chunks: every later chunk is planned stale
+
+        def drop(conn: Any, key: str = r.specs[0].key, k: int = k) -> None:
+            conn.execute(
+                "DELETE FROM ac.chunks WHERE spec_key = ? AND chunk_start = ?",
+                [key, t0 + k * SPAN_1H],
+            )
+
+        ctx.market_db.cache_write(drop)
+    plan = svc.plan(r)
+    assert plan.stale_chunks == 4  # an upper bound: chunks 4 and 5 are still valid
+    assert svc.execute(plan, max_chunks=2) == 2
+    assert plan.stale_chunks == 0  # the valid later chunks were refined, not left stale
+
+
 def test_data_changed_after_planning_is_refused(
     ctx: EngineContext, svc: AnalysisService, cache: AnalysisCache
 ) -> None:

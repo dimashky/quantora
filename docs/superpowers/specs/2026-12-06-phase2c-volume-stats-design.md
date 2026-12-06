@@ -32,7 +32,7 @@ Non-goals: order-book, volume profile, CVD, open interest (§7.5, need data we d
 - Equity 1h/4h derived bars carry regular-hours-only volume; evidence notes repeat the volume scope as 2A does.
 
 ## 4. Tests and docs
-Golden/hand-checkable cases per definition, hypothesis chunked == one-shot and append tests for the three kernels, quality tests (gap, missing volume, flat), stats tests against numpy-free reference computed in the test, API tests (auth, Host, error shape, 202 path for large ranges), bench extended with the three indicators on Economy. App: vitest for placement, markers, the Statistics tab. Docs: ANALYSIS.md, KNOWN_LIMITATIONS, DATA.md volume notes, rulings, PROGRESS, VERIFICATION owner checks.
+Golden/hand-checkable cases per definition, hypothesis chunked == one-shot and append tests for the three kernels, quality tests (gap, missing volume, flat), stats tests against numpy-free reference computed in the test, API tests (auth, Host, error shape, the 20,000-bar window cap; stats are inline only), bench extended with the three indicators on Economy. App: vitest for placement, markers, the Statistics tab. Docs: ANALYSIS.md, KNOWN_LIMITATIONS, DATA.md volume notes, rulings, PROGRESS, VERIFICATION owner checks.
 
 ## 5. Milestones
 2C.1 engine (indicators E1, stats endpoint E2, bench and docs E3); 2C.2 chart (C1 placement and markers, C2 Statistics tab and docs). Banded reviews, one final review.

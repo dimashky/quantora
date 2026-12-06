@@ -94,7 +94,9 @@ export const TOD_REASON = "needs a timeframe of 5m or higher on 24/7 markets";
 
 /**
  * Why the indicator cannot be drawn on this dataset, or null. The engine refuses
- * time-of-day relative volume above 500 bars a day (crypto 1m); equity 1m (390) is fine.
+ * time-of-day relative volume above 500 bars a day (crypto 1m). The engine counts regular-session
+ * bars, so equity 1m is allowed even though extended hours give it up to about 960 slots a day;
+ * its n is capped at 60 for that reason (ruling C12).
  */
 export function dataBlocker(
   id: string,

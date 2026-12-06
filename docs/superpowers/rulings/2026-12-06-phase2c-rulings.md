@@ -35,7 +35,7 @@ The route reads at most the 20,000-bar window cap (the same `check_window` rule 
 - A constant series is detected by a relative threshold on the second moment (1e-24 of max(1, mean squared)), so rounding dust counts as zero spread and skew and kurtosis are `null`.
 - Breakouts call the `breakout` kernel directly with rv = 20, so the relative volume is over the previous 20 non-missing volumes (stated in the evidence notes). The prior-range extremes used for "reversed" are recomputed as the maximum high and minimum low of the previous n bars, the same definition.
 - `count_up` and `count_down` count all breakouts; `reversed_*` are among the classed ones; a breakout without n bars after it is in neither the reversed nor the held median.
-- `volume_by_time` skips slots whose mean volume is 0 and is `null` for timeframes outside `INTRADAY_TFS`.
+- `volume_by_time` (after C11) lists a slot with a zero mean volume with `mean_rel_volume` 0, is empty only when the overall mean is 0, and is `null` for timeframes outside `INTRADAY_TFS`.
 - The response is serialised as strict JSON (`json.dumps(..., allow_nan=False)` of `model_dump(mode="json")`), with `response_model` declared so the typegen sees the schema.
 - The evidence is an `EvidenceMeta` with no indicators, the window's flagged counts, and notes (definitions, the no-order-book caveat, the volume scope).
 
@@ -47,17 +47,23 @@ See the benchmark section below and `docs/KNOWN_LIMITATIONS.md`. The carried sta
 
 The plan's definition (mean of v / that slot's own mean) is 1.0 for every slot by algebra. Ruling after review: `mean_rel_volume` is the slot's mean volume divided by the mean volume of all non-missing bars in the range (above 1 is busier than average). Field name and shape are unchanged.
 
-## C10. No time-of-day relative volume above 500 bars a day
+## C10. No time-of-day relative volume above 500 bars a day, and n at most 60
 
-Cost ruling: `relvol_tod` keeps one volume history per slot, so on crypto 1m (1,440 slots) one column fills about 427 MiB of the 512 MiB Economy cache and a first-valid scan takes 116 s (C9). The registry refuses it on a market when a day holds more than 500 bars of the timeframe (`MAX_SLOTS_PER_DAY`, from `annualise.bars_per_day`): crypto 1m is refused, with the hint "Time-of-day relative volume needs a timeframe of 5m or higher on 24/7 markets"; equity 1m (390), and every timeframe from 5m up, stay allowed. The check needs the asset class, so `validate_specs` takes it as an optional argument; the series route passes it, the stored-task path (specs already validated at submission) does not. The bench skips `relvol_tod` on crypto 1m with a printed note.
+Cost ruling: `relvol_tod` keeps one volume history per slot, so on crypto 1m (1,440 slots) one column fills about 427 MiB of the 512 MiB Economy cache and a first-valid scan takes 116 s (C9). The registry refuses it on a market when a day holds more than 500 bars of the timeframe (`MAX_SLOTS_PER_DAY`, from `annualise.bars_per_day`): crypto 1m is refused, with the hint "Time-of-day relative volume needs a timeframe of 5m or higher on 24/7 markets"; every timeframe from 5m up stays allowed. The check needs the asset class, so `validate_specs` takes it as an optional argument; the series route passes it, the stored-task path (specs already validated at submission) does not. The bench skips `relvol_tod` on crypto 1m with a printed note.
+
+Known gap (final review I1): the guard uses the annualisation table, which is regular-session only (equity 1m = 390). Equity intraday datasets can carry extended hours (the API default is `sessions=all`), so equity 1m can reach about 960 slots a day and is allowed. This is accepted, bounded by C12.
+
+## C12. `relvol_tod` n is at most 60
+
+Final-review ruling (option b with a cheap bound, no sessions-aware guard): the `n` bound drops from 250 to 60 because the state is slots x n floats. Measured `encode_state` size per 4,096-bar chunk (same method for all rows, random volumes): crypto 1m n=20 0.67 MiB (refused); equity 1m all sessions (960 slots) n=20 0.43, n=60 1.27, n=250 5.27 (now unreachable); equity 1m regular hours (390 slots) n=60 0.52; crypto 5m (288 slots) n=60 0.38. The worst reachable case is equity 1m with extended hours at n=60: 1.27 MiB per chunk, about 375 MiB counted for 5 years (computed from 295 chunks, not run). Results stay correct whatever the size; only time and cache are lost. Cost if wrong: time-of-day lookbacks longer than 60 days are unavailable.
 
 ## C9. Benchmark
 
-Apple M3 Pro, 18 GB, macOS 27.2.1, Economy, 2,600,000 synthetic 1m bars (636 chunks), commit 9bd1663 for the other runs and af56dc6 (clean tree, after C10) for the default run; the table's `relvol_tod` rows predate C10 and 585a33b (engine tree identical, a chart commit on top) for the rest; the JSONs say `dirty` because the default result file was already modified when they ran.
+Apple M3 Pro, 18 GB, macOS 27.2.1, Economy, 2,600,000 synthetic 1m bars (636 chunks), commit af56dc6 (clean tree, after C10 and C12) for the default run, and 585a33b (engine tree identical to 9bd1663, a chart commit on top) for the rest; the `relvol_tod`, `phase2c` and `all25` rows were run before C10 (they include `relvol_tod` on crypto 1m, now refused) and their JSONs say `dirty` because the default result file was already modified when they ran.
 
 | Run | Outputs | Cold | Warm read (20k bars) | +100 bars | Peak footprint (MiB) | Cache counted (cap 512 MiB) |
 |---|---|---|---|---|---|---|
-| Default (the 8 heaviest, unchanged) | 23 | 36.0 s | 0.38 s | 0.35 s | 972.5 MiB (earlier runs: 888, 630; 440 at 2B) | 461.5 MiB |
+| Default (the 8 heaviest, unchanged) | 23 | 36.0 s | 0.38 s | 0.35 s | 972.5 MiB (earlier runs: 888, 630; 440 MiB at 2B) | 461.5 MiB |
 | `relvol_tod` alone | 1 | 48.0 s | 2.4 s | 1.1 s | 738 MiB | 426.6 MiB |
 | `relvol_tod, pv_flow, breakout` | 5 | 73.2 s | 3.1 s | 1.4 s | 897 MiB | 508.1 MiB |
 | `--indicators all` (25, four requests) | 44 | 128.7 s | n/a (all chunks evicted) | 136.7 s | 1,324 MiB | 495 MiB |

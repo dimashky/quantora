@@ -18,6 +18,7 @@ import { CANVAS_FONT } from "../../design/tokens";
 import type { BarsPage } from "../../engine/bars";
 import type { IndicatorDef, IndicatorResult } from "../../engine/indicators";
 import { Chart } from "./Chart";
+import { CloudPrimitive } from "./cloudPrimitive";
 import type { ChartIndicator } from "./indicatorSeries";
 import { type BarWindow, mergeNewer, windowFromPage } from "./window";
 
@@ -98,10 +99,15 @@ const lwc = vi.hoisted(() => {
       applyOptions: (o: Record<string, unknown>) => {
         Object.assign(s.options, o);
       },
-      attachPrimitive: () => {
+      attachPrimitive: (p: unknown) => {
         s.primitives = ((s.primitives as number | undefined) ?? 0) + 1;
+        s.live = [...((s.live as unknown[] | undefined) ?? []), p];
       },
-      detachPrimitive: () => undefined,
+      detachPrimitive: (p: unknown) => {
+        s.live = ((s.live as unknown[] | undefined) ?? []).filter(
+          (x) => x !== p,
+        );
+      },
       priceScale: () => ({ applyOptions: () => undefined }),
       createPriceLine: (o: object) => {
         const line = { ...o, applyOptions: () => undefined };
@@ -562,6 +568,15 @@ describe("Chart indicators", () => {
       ...defOf("mfi", ["value"], [{ name: "n", default: 14 }]),
       needs_volume: true,
     },
+    defOf(
+      "ichimoku",
+      ["tenkan", "kijun", "senkou_a", "senkou_b", "chikou"],
+      [
+        { name: "tenkan", default: 9 },
+        { name: "kijun", default: 26 },
+        { name: "senkou_b", default: 52 },
+      ],
+    ),
   ];
   const item = (
     id: string,
@@ -752,6 +767,116 @@ describe("Chart indicators", () => {
     expect(sma?.options.color).toBe("#2F5FD0");
     expect(rsi?.options.color).toBe("#B0287A");
     expect(lwc.seriesCount()).toBe(baseline + 2);
+  });
+
+  describe("Ichimoku", () => {
+    const ICHI = (kijun: number) =>
+      item(
+        "ichimoku",
+        { tenkan: 9, kijun, senkou_b: 52 },
+        `ichimoku(tenkan=9,kijun=${String(kijun)},senkou_b=52)`,
+        `Ichimoku (9, ${String(kijun)}, 52)`,
+        5,
+      );
+    const cols = (kijun: number) =>
+      ["tenkan", "kijun", "senkou_a", "senkou_b", "chikou"].map(
+        (o) => `ichimoku_9_${String(kijun)}_52.${o}`,
+      );
+    const show = (w: BarWindow, kijun: number) => (
+      <Chart
+        win={w}
+        precision={2}
+        onEdge={() => undefined}
+        indicators={{
+          items: [ICHI(kijun)],
+          result: resultFor(w, cols(kijun)),
+          defs,
+        }}
+      />
+    );
+    const clouds = () =>
+      lwc
+        .allSeries()
+        .flatMap((s) => (s.live as unknown[] | undefined) ?? [])
+        .filter((p) => p instanceof CloudPrimitive);
+
+    it("ichimoku_series_use_displacement_equal_to_kijun", () => {
+      const w = fullWindow(50);
+      render(show(w, 10));
+      const [tenkan, kijun, a, b, chikou] = lwc.seriesOf("line");
+      const vals = (s: typeof a) =>
+        (s?.data as { time: number; value?: number }[]).map((p) => p.value);
+      // Undisplaced: value at bar i is 10 + i from bar 2.
+      expect(vals(tenkan)[2]).toBe(12);
+      expect(vals(kijun)[2]).toBe(12);
+      // Spans forward 10: bar 2's value lands on bar 12; nothing before; the last 10
+      // source bars are past the end and dropped.
+      for (const s of [a, b]) {
+        const v = vals(s);
+        expect(v).toHaveLength(50);
+        expect(v[11]).toBeUndefined();
+        expect(v[12]).toBe(12);
+        expect(v[49]).toBe(10 + 39);
+      }
+      // Chikou back 10: bar 12 shows bar 22's value; the last 10 bars are empty.
+      const c = vals(chikou);
+      expect(c[0]).toBe(20);
+      expect(c[39]).toBe(59);
+      expect(c[40]).toBeUndefined();
+      // Times are untouched.
+      const first = (a?.data as { time: number }[])[0];
+      expect(first?.time).toBe((w.tsDisplay[0] ?? 0) / 1000);
+      // The legend reads by the displaced index at the crosshair bar.
+      act(() => {
+        for (const l of lwc.state.moves) l({ logical: 12 });
+      });
+      const group = screen.getByRole("group", { name: "Indicators" });
+      expect(group.querySelector("[data-ik]")?.textContent.split("  ")).toEqual(
+        ["22.00", "22.00", "12.00", "12.00", "32.00"],
+      );
+    });
+
+    it("legend_states_projection_not_drawn", () => {
+      render(show(fullWindow(60), 26));
+      const group = screen.getByRole("group", { name: "Indicators" });
+      expect(group.closest("[aria-hidden='true']")).toBeNull();
+      expect(
+        screen.getByText(
+          "cloud shifted +26 bars; projection beyond the last bar not drawn",
+        ),
+      ).toBeTruthy();
+    });
+
+    it("cloud_removed_when_ichimoku_removed_no_primitive_leak", () => {
+      const w = fullWindow(60);
+      const view = render(show(w, 26));
+      expect(clouds()).toHaveLength(1);
+      // The cloud sits on the candles, with the provenance marks.
+      expect(lwc.seriesOf("candles")[0]?.live).toHaveLength(2);
+      act(() => {
+        view.rerender(<Chart {...props(w, [SMA])} />);
+      });
+      expect(clouds()).toHaveLength(0);
+      expect(lwc.seriesOf("candles")[0]?.live).toHaveLength(1);
+      act(() => {
+        view.rerender(show(w, 26));
+        view.rerender(<Chart {...props(w, [])} />);
+      });
+      expect(clouds()).toHaveLength(0);
+    });
+
+    it("ichimoku_on_series_shorter_than_52_bars_draws_what_is_valid_without_error", () => {
+      const w = fullWindow(30);
+      expect(() => render(show(w, 26))).not.toThrow();
+      const [, , a, , chikou] = lwc.seriesOf("line");
+      const v = (a?.data as { value?: number }[]).map((p) => p.value);
+      // Bars 0..3 are the only ones that can land inside 30 bars from source 2..29.
+      expect(v[27]).toBeUndefined();
+      expect(v[28]).toBe(12);
+      expect(v[29]).toBe(13);
+      const c = (chikou?.data as { value?: number }[]).map((p) => p.value);
+      expect(c.filter((x) => x !== undefined)).toHaveLength(4);
+    });
   });
 
   it("legend_is_outside_aria_hidden_and_shows_last_value", () => {

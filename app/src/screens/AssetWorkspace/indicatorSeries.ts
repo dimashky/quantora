@@ -233,3 +233,43 @@ export function belowPriceShare(volumeRatio: number, subs: number): number {
 export function volumeRatioFromBelow(below: number, subs: number): number {
   return below - SUB_PANE_RATIO * subs;
 }
+
+/**
+ * `values` moved by `offset` bars along the index: the value at bar i appears at bar
+ * i + offset (positive is later in time). A point whose target falls outside the series
+ * is dropped (no future bars are invented, nothing before the first); vacated slots are
+ * NaN. The result is as long as the input.
+ */
+export function displaceByIndex(
+  values: Float64Array,
+  offset: number,
+): Float64Array {
+  const n = values.length;
+  const out = new Float64Array(n).fill(Number.NaN);
+  const d = Math.trunc(offset);
+  for (let i = 0; i < n; i++) {
+    const j = i + d;
+    if (j >= 0 && j < n) out[j] = values[i] ?? Number.NaN;
+  }
+  return out;
+}
+
+/** Ichimoku's displacement (the kijun period) when the instance sets none. */
+export const ICHIMOKU_KIJUN_DEFAULT = 26;
+
+/**
+ * How many bars an output is moved: Ichimoku's senkou spans forward by the instance's
+ * kijun period, the chikou back by it, every other output not at all.
+ */
+export function displacementFor(
+  id: string,
+  output: string,
+  params: Record<string, number>,
+  kijunDefault = ICHIMOKU_KIJUN_DEFAULT,
+): number {
+  if (id !== "ichimoku") return 0;
+  const d = params.kijun ?? kijunDefault;
+  if (output === "senkou_a" || output === "senkou_b") return d;
+  if (output === "chikou") return -d;
+  return 0;
+}

@@ -76,12 +76,15 @@ import {
   issueLabel,
   plural,
 } from "./format";
+import { CloudPrimitive } from "./cloudPrimitive";
 import { ProvenanceMarks } from "./gapPrimitive";
 import { NO_VOLUME_TEXT, deriveStates } from "./deriveStates";
 import type { IndicatorStatus } from "./useIndicators";
 import {
   type ChartIndicator,
   IndicatorMisalignedError,
+  displaceByIndex,
+  displacementFor,
   type OutputPlacement,
   PLACEMENT,
   REFERENCE_LINES,
@@ -306,6 +309,19 @@ function seriesColor(c: ColorTokens, colorIndex: number): string {
   return c[SERIES_TOKENS[colorIndex % SERIES_TOKENS.length] ?? "series1"];
 }
 
+const EMPTY_F64 = new Float64Array(0);
+
+/** The bars Ichimoku's cloud is shifted by: the instance's kijun, else the registry's. */
+function cloudShift(item: ChartIndicator, defs?: IndicatorDef[]): number {
+  const def = defs?.find((d) => d.id === item.spec.id);
+  return displacementFor(
+    item.spec.id,
+    "senkou_a",
+    item.spec.params,
+    def?.params.find((p) => p.name === "kijun")?.default,
+  );
+}
+
 /** One drawn output of an indicator instance. */
 interface IndPart {
   out: OutputPlacement;
@@ -322,6 +338,8 @@ interface IndEntry {
   values: Map<string, Float64Array>;
   drawnWin: BarWindow | null;
   drawnResult: IndicatorResult | null;
+  /** Ichimoku's cloud, attached to the candles (which outlive any indicator). */
+  cloud: CloudPrimitive | null;
 }
 
 function lineOptions(
@@ -359,6 +377,7 @@ function applyPartColor(
 
 function addEntry(
   chart: IChartApi,
+  candles: ISeriesApi<"Candlestick">,
   item: ChartIndicator,
   c: ColorTokens,
 ): IndEntry {
@@ -402,6 +421,12 @@ function addEntry(
     applyPartColor(part, item, c);
     return part;
   });
+  let cloud: CloudPrimitive | null = null;
+  if (item.spec.id === "ichimoku") {
+    cloud = new CloudPrimitive();
+    cloud.setColors(c.rise, c.fall);
+    candles.attachPrimitive(cloud);
+  }
   return {
     item,
     sub,
@@ -409,10 +434,16 @@ function addEntry(
     values: new Map(),
     drawnWin: null,
     drawnResult: null,
+    cloud,
   };
 }
 
-function removeEntry(chart: IChartApi, entry: IndEntry): void {
+function removeEntry(
+  chart: IChartApi,
+  candles: ISeriesApi<"Candlestick">,
+  entry: IndEntry,
+): void {
+  if (entry.cloud) candles.detachPrimitive(entry.cloud);
   // The library drops a pane when its last series goes.
   for (const part of entry.parts) chart.removeSeries(part.api);
 }
@@ -734,24 +765,26 @@ export function Chart({
     const want = new Set(indItems.map((i) => i.key));
     for (const [key, entry] of entries) {
       if (want.has(key)) continue;
-      removeEntry(h.chart, entry);
+      removeEntry(h.chart, h.candles, entry);
       entries.delete(key);
     }
     let misaligned = false;
     for (const item of indItems) {
       let entry = entries.get(item.key);
       if (!entry) {
-        entry = addEntry(h.chart, item, colors);
+        entry = addEntry(h.chart, h.candles, item, colors);
         entries.set(item.key, entry);
       } else if (entry.item !== item) {
         entry.item = item;
       }
       for (const part of entry.parts) applyPartColor(part, item, colors);
+      entry.cloud?.setColors(colors.rise, colors.fall);
       if (!indResult) {
         // No answer for this window yet. The same dataset keeps what is drawn (points are
         // keyed by time, so they stay where they belong); another one must not show it.
         if (entry.drawnWin && entry.drawnWin.key !== win.key) {
           for (const part of entry.parts) part.api.setData([]);
+          entry.cloud?.setData(EMPTY_F64, EMPTY_F64, EMPTY_F64);
           entry.values.clear();
           entry.drawnWin = null;
           entry.drawnResult = null;
@@ -771,22 +804,48 @@ export function Chart({
           for (const part of entry.parts) part.api.setData([]);
           continue;
         }
+        const kijun = def.params.find((p) => p.name === "kijun")?.default;
         for (const part of entry.parts) {
           const column = indResult.columns.find(
             (c) => c.key === `${prefix}.${part.out.name}`,
           );
-          const points = column ? seriesData(win, indResult, column) : [];
-          part.api.setData(points);
-          entry.values.set(
+          let points = column ? seriesData(win, indResult, column) : [];
+          // Ichimoku's spans and chikou are drawn displaced by index; the legend reads
+          // the same displaced values.
+          const shift = displacementFor(
+            item.spec.id,
             part.out.name,
-            Float64Array.from(points, (p) => p.value ?? NaN),
+            item.spec.params,
+            kijun,
           );
+          let vals: Float64Array = Float64Array.from(
+            points,
+            (p) => p.value ?? NaN,
+          );
+          if (shift !== 0) {
+            vals = displaceByIndex(vals, shift);
+            points = points.map((p, i) => {
+              const v = vals[i] ?? NaN;
+              return Number.isNaN(v)
+                ? { time: p.time }
+                : { time: p.time, value: v };
+            });
+          }
+          part.api.setData(points);
+          entry.values.set(part.out.name, vals);
         }
+        if (entry.cloud)
+          entry.cloud.setData(
+            win.tsDisplay,
+            entry.values.get("senkou_a") ?? EMPTY_F64,
+            entry.values.get("senkou_b") ?? EMPTY_F64,
+          );
       } catch (e) {
         if (!(e instanceof IndicatorMisalignedError)) throw e;
         // Never draw what does not line up: clear it and let the owner reload.
         entry.values.clear();
         for (const part of entry.parts) part.api.setData([]);
+        entry.cloud?.setData(EMPTY_F64, EMPTY_F64, EMPTY_F64);
         misaligned = true;
       }
     }
@@ -906,6 +965,11 @@ export function Chart({
                 <span className="q-ind-note">{NO_VOLUME_TEXT}</span>
               ) : (
                 <span className="q-ind-value" data-ik={item.key} />
+              )}
+              {item.spec.id === "ichimoku" && !states.noVolume[item.key] && (
+                <span className="q-ind-note">
+                  {`cloud shifted +${String(cloudShift(item, indDefs))} bars; projection beyond the last bar not drawn`}
+                </span>
               )}
             </span>
           ))}

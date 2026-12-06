@@ -5,6 +5,8 @@ import {
   PLACEMENT,
   REFERENCE_LINES,
   belowPriceShare,
+  displaceByIndex,
+  displacementFor,
   paneStretch,
   seriesData,
   volumeRatioFromBelow,
@@ -202,5 +204,43 @@ describe("pane shares", () => {
     expect(s[0]).toBeCloseTo(0.3, 12);
     expect(s.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12);
     expect(s[1]).toBeGreaterThan(s[2] ?? 1);
+  });
+});
+
+describe("displaceByIndex", () => {
+  const v = Float64Array.from([1, 2, 3, 4, 5]);
+
+  it("displaceByIndex_forward_drops_points_past_the_last_bar", () => {
+    const out = displaceByIndex(v, 2);
+    expect(out).toHaveLength(5);
+    expect(Array.from(out.slice(2))).toEqual([1, 2, 3]);
+    expect(Number.isNaN(out[0])).toBe(true);
+    expect(Number.isNaN(out[1])).toBe(true);
+    // 4 and 5 would land on bars 5 and 6: no bars are invented for them.
+    expect(Array.from(out)).not.toContain(4);
+    expect(Array.from(out)).not.toContain(5);
+    expect(Array.from(displaceByIndex(v, 0))).toEqual([1, 2, 3, 4, 5]);
+    expect(Array.from(displaceByIndex(v, 9)).every(Number.isNaN)).toBe(true);
+  });
+
+  it("displaceByIndex_back_drops_before_first_bar", () => {
+    const out = displaceByIndex(v, -2);
+    expect(Array.from(out.slice(0, 3))).toEqual([3, 4, 5]);
+    expect(Number.isNaN(out[3])).toBe(true);
+    expect(Number.isNaN(out[4])).toBe(true);
+    expect(Array.from(displaceByIndex(v, -9)).every(Number.isNaN)).toBe(true);
+  });
+});
+
+describe("displacementFor", () => {
+  it("is the kijun period forward for the spans, back for the chikou, none else", () => {
+    const p = { tenkan: 9, kijun: 10, senkou_b: 52 };
+    expect(displacementFor("ichimoku", "senkou_a", p)).toBe(10);
+    expect(displacementFor("ichimoku", "senkou_b", p)).toBe(10);
+    expect(displacementFor("ichimoku", "chikou", p)).toBe(-10);
+    expect(displacementFor("ichimoku", "tenkan", p)).toBe(0);
+    expect(displacementFor("ichimoku", "kijun", p)).toBe(0);
+    expect(displacementFor("sma", "value", { n: 5 })).toBe(0);
+    expect(displacementFor("ichimoku", "senkou_a", {}, 26)).toBe(26);
   });
 });

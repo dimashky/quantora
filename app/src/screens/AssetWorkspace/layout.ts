@@ -34,6 +34,19 @@ export const INDICATOR_IDS: readonly string[] = [
   "obv",
   "vwap",
   "relvol",
+  "adx",
+  "supertrend",
+  "ichimoku",
+  "stochrsi",
+  "stoch",
+  "roc",
+  "cci",
+  "willr",
+  "keltner",
+  "hv",
+  "mfi",
+  "ad",
+  "cmf",
 ];
 
 /** Canonical identity of a spec: id plus params sorted by name, e.g. `sma(n=50)`. */

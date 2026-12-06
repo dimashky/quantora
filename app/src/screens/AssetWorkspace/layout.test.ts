@@ -155,7 +155,27 @@ describe("saved indicators", () => {
       "sma(n=50)",
       "macd(fast=12,signal=9,slow=26)",
     ]);
-    expect(INDICATOR_IDS).toHaveLength(9);
+    expect(INDICATOR_IDS).toHaveLength(22);
+  });
+
+  it("saved_layout_accepts_new_ids_and_rejects_unknown", async () => {
+    await loadStored({
+      "1": {
+        indicators: [
+          { id: "adx", params: { n: 14 } },
+          { id: "ichimoku", params: { tenkan: 9, kijun: 26, senkou_b: 52 } },
+          { id: "cmf", params: { n: 20 } },
+          { id: "kelter", params: { n: 20 } },
+          { id: "zigzag", params: {} },
+        ],
+      },
+    });
+    const { result } = renderHook(() => useAssetLayout(1));
+    expect(result.current.indicators.map((i) => i.id)).toEqual([
+      "adx",
+      "ichimoku",
+      "cmf",
+    ]);
   });
 
   it("sanitize_caps_at_eight", async () => {

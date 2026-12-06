@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   IndicatorMisalignedError,
   PLACEMENT,
+  REFERENCE_LINES,
   belowPriceShare,
   paneStretch,
   seriesData,
@@ -80,35 +81,99 @@ describe("seriesData", () => {
   });
 });
 
+const REFERENCE = [
+  "sma",
+  "ema",
+  "bbands",
+  "vwap",
+  "rsi",
+  "macd",
+  "atr",
+  "obv",
+  "relvol",
+  "adx",
+  "supertrend",
+  "ichimoku",
+  "stochrsi",
+  "stoch",
+  "roc",
+  "cci",
+  "willr",
+  "keltner",
+  "hv",
+  "mfi",
+  "ad",
+  "cmf",
+];
+const SUBS = [
+  "rsi",
+  "macd",
+  "atr",
+  "obv",
+  "relvol",
+  "adx",
+  "stochrsi",
+  "stoch",
+  "roc",
+  "cci",
+  "willr",
+  "hv",
+  "mfi",
+  "ad",
+  "cmf",
+];
+
 describe("PLACEMENT", () => {
-  it("placement_covers_all_nine_ids", () => {
-    expect(Object.keys(PLACEMENT).sort()).toEqual([
-      "atr",
-      "bbands",
-      "ema",
-      "macd",
-      "obv",
-      "relvol",
-      "rsi",
+  it("placement_covers_all_registry_ids", () => {
+    expect(REFERENCE).toHaveLength(22);
+    expect(Object.keys(PLACEMENT).sort()).toEqual([...REFERENCE].sort());
+    for (const id of [
       "sma",
+      "ema",
+      "bbands",
       "vwap",
-    ]);
-    for (const id of ["sma", "ema", "bbands", "vwap"])
+      "supertrend",
+      "ichimoku",
+      "keltner",
+    ])
       expect(PLACEMENT[id]?.kind).toBe("overlay");
-    for (const id of ["rsi", "macd", "atr", "obv", "relvol"])
-      expect(PLACEMENT[id]?.kind).toBe("sub");
-    expect(PLACEMENT.bbands?.outputs.map((o) => o.name)).toEqual([
-      "mid",
-      "upper",
-      "lower",
-    ]);
+    for (const id of SUBS) expect(PLACEMENT[id]?.kind).toBe("sub");
+    const names = (id: string) => PLACEMENT[id]?.outputs.map((o) => o.name);
+    expect(names("bbands")).toEqual(["mid", "upper", "lower"]);
+    expect(names("keltner")).toEqual(["mid", "upper", "lower"]);
     expect(PLACEMENT.macd?.outputs.map((o) => o.style)).toEqual([
       "line",
       "line",
       "histogram",
     ]);
-    // OBV's restart flag is not drawn.
-    expect(PLACEMENT.obv?.outputs.map((o) => o.name)).toEqual(["value"]);
+    expect(names("adx")).toEqual(["adx", "plus_di", "minus_di"]);
+    expect(names("stoch")).toEqual(["k", "d"]);
+    expect(names("stochrsi")).toEqual(["k", "d"]);
+    expect(names("ichimoku")).toEqual([
+      "tenkan",
+      "kijun",
+      "senkou_a",
+      "senkou_b",
+      "chikou",
+    ]);
+    // Flags and direction are not drawn here.
+    expect(names("obv")).toEqual(["value"]);
+    expect(names("ad")).toEqual(["value"]);
+    expect(names("supertrend")).toEqual(["value"]);
+  });
+
+  it("reference_lines_cover_the_bounded_oscillators", () => {
+    const values = (id: string) => REFERENCE_LINES[id]?.map((l) => l.value);
+    expect(values("rsi")).toEqual([30, 70]);
+    expect(values("relvol")).toEqual([1]);
+    for (const id of ["stoch", "stochrsi", "mfi"])
+      expect(values(id)).toEqual([20, 80]);
+    expect(values("willr")).toEqual([-20, -80]);
+    expect(values("adx")).toEqual([25]);
+    expect(values("cci")).toEqual([-100, 100]);
+    expect(values("roc")).toEqual([0]);
+    for (const id of Object.keys(REFERENCE_LINES))
+      expect(PLACEMENT[id]?.kind).toBe("sub");
   });
 });
 

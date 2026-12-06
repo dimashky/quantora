@@ -22,7 +22,14 @@ export interface OutputPlacement {
   role?: "band";
 }
 
-/** Where each indicator draws. Outputs not listed (OBV's `restart` flag) are not drawn. */
+const line = (name: string, role?: "band"): OutputPlacement =>
+  role ? { name, style: "line", role } : { name, style: "line" };
+const value = [line("value")];
+
+/**
+ * Where each indicator draws. Outputs not listed (the `restart` flags of OBV and A/D,
+ * Supertrend's `direction`) are not drawn.
+ */
 export const PLACEMENT: Record<
   string,
   { kind: PaneKind; outputs: OutputPlacement[] }
@@ -50,6 +57,68 @@ export const PLACEMENT: Record<
   atr: { kind: "sub", outputs: [{ name: "value", style: "line" }] },
   obv: { kind: "sub", outputs: [{ name: "value", style: "line" }] },
   relvol: { kind: "sub", outputs: [{ name: "value", style: "line" }] },
+  supertrend: { kind: "overlay", outputs: value },
+  keltner: {
+    kind: "overlay",
+    outputs: [line("mid"), line("upper", "band"), line("lower", "band")],
+  },
+  ichimoku: {
+    kind: "overlay",
+    outputs: [
+      line("tenkan"),
+      line("kijun"),
+      line("senkou_a"),
+      line("senkou_b"),
+      line("chikou"),
+    ],
+  },
+  adx: {
+    kind: "sub",
+    outputs: [line("adx"), line("plus_di"), line("minus_di")],
+  },
+  stochrsi: { kind: "sub", outputs: [line("k"), line("d")] },
+  stoch: { kind: "sub", outputs: [line("k"), line("d")] },
+  roc: { kind: "sub", outputs: value },
+  cci: { kind: "sub", outputs: value },
+  willr: { kind: "sub", outputs: value },
+  hv: { kind: "sub", outputs: value },
+  mfi: { kind: "sub", outputs: value },
+  ad: { kind: "sub", outputs: value },
+  cmf: { kind: "sub", outputs: value },
+};
+
+/** Dashed reference lines, drawn on a sub-pane's first output. */
+export const REFERENCE_LINES: Record<
+  string,
+  { value: number; label: string }[]
+> = {
+  rsi: [
+    { value: 30, label: "30" },
+    { value: 70, label: "70" },
+  ],
+  relvol: [{ value: 1, label: "1" }],
+  stoch: [
+    { value: 20, label: "20" },
+    { value: 80, label: "80" },
+  ],
+  stochrsi: [
+    { value: 20, label: "20" },
+    { value: 80, label: "80" },
+  ],
+  mfi: [
+    { value: 20, label: "20" },
+    { value: 80, label: "80" },
+  ],
+  willr: [
+    { value: -20, label: "-20" },
+    { value: -80, label: "-80" },
+  ],
+  adx: [{ value: 25, label: "25" }],
+  cci: [
+    { value: -100, label: "-100" },
+    { value: 100, label: "100" },
+  ],
+  roc: [{ value: 0, label: "0" }],
 };
 
 /** One instrument on the chart: `colorIndex` picks series1..8 by selection order. */

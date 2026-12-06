@@ -557,6 +557,11 @@ describe("Chart indicators", () => {
       ],
     ),
     defOf("relvol", ["value"], [{ name: "n", default: 20 }]),
+    defOf("stoch", ["k", "d"], [{ name: "n", default: 14 }]),
+    {
+      ...defOf("mfi", ["value"], [{ name: "n", default: 14 }]),
+      needs_volume: true,
+    },
   ];
   const item = (
     id: string,
@@ -679,6 +684,29 @@ describe("Chart indicators", () => {
     expect(lwc.panes).toHaveLength(3);
     expect(lwc.panes[2]?.series.size).toBe(3);
     expect(lwc.panes.map((p) => p.stretch)[2]).toBeCloseTo(0.18, 12);
+  });
+
+  it("reference_lines_drawn_for_stoch_and_removed_with_the_pane", () => {
+    const w = fullWindow(50);
+    const STOCH = item("stoch", { n: 14 }, "stoch(n=14)", "STOCH 14", 4);
+    const keys = [...COLS, "stoch_14.k", "stoch_14.d"];
+    const stochProps = (items: ChartIndicator[]) => ({
+      ...props(w, items),
+      indicators: { items, result: resultFor(w, keys), defs },
+    });
+    const view = render(<Chart {...stochProps([STOCH])} />);
+    expect(lwc.panes).toHaveLength(3);
+    const [k, d] = [...(lwc.panes[2]?.series ?? [])];
+    // The lines hang on %K only; %D is a second line in the same pane.
+    expect((k?.priceLines as { price: number }[]).map((l) => l.price)).toEqual([
+      20, 80,
+    ]);
+    expect(d?.priceLines).toHaveLength(0);
+    act(() => {
+      view.rerender(<Chart {...stochProps([])} />);
+    });
+    expect(lwc.panes).toHaveLength(2);
+    expect(lwc.seriesCount()).toBe(baseline);
   });
 
   it("no_series_leak_after_remove_all", () => {
@@ -866,6 +894,22 @@ describe("Chart indicators", () => {
       const [sma, rel] = lwc.seriesOf("line");
       expect(sma?.data).toHaveLength(50);
       expect(rel?.data).toEqual([]);
+    });
+
+    it("needs_volume_new_indicators_show_no_volume_state_like_obv", () => {
+      const w = fullWindow(50);
+      const MFI = item("mfi", { n: 14 }, "mfi(n=14)", "MFI 14", 4);
+      const result = withEvidence(
+        w,
+        { null_counts: { "mfi_14.value": { missing_volume: 50 } } },
+        [...COLS, "mfi_14.value"],
+      );
+      render(show(w, [MFI], result));
+      const text = screen.getByText("No volume for this range");
+      expect(text.closest(".q-ind-item")?.getAttribute("data-state")).toBe(
+        "no-volume",
+      );
+      expect(lwc.seriesOf("line")[0]?.data).toEqual([]);
     });
 
     it("volume_indicator_with_some_volume_is_not_marked", () => {

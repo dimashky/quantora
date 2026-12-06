@@ -84,6 +84,7 @@ import {
   IndicatorMisalignedError,
   type OutputPlacement,
   PLACEMENT,
+  REFERENCE_LINES,
   belowPriceShare,
   paneStretch,
   priceFloorBinds,
@@ -323,18 +324,16 @@ interface IndEntry {
   drawnResult: IndicatorResult | null;
 }
 
-const REFERENCE_LINES: Record<string, number[]> = {
-  rsi: [30, 70],
-  relvol: [1],
-};
-
 function lineOptions(
   color: string,
   out: OutputPlacement,
 ): LineSeriesPartialOptions {
   return {
     color,
-    lineWidth: out.name === "mid" || out.name === "signal" ? 1 : 2,
+    lineWidth:
+      out.name === "mid" || out.name === "signal" || out.name === "chikou"
+        ? 1
+        : 2,
     lineStyle: out.name === "signal" ? LineStyle.Dashed : LineStyle.Solid,
     priceLineVisible: false,
     lastValueVisible: false,
@@ -385,7 +384,8 @@ function addEntry(
       lines: [],
     };
     if (out.style === "line" && out.name === place?.outputs[0]?.name) {
-      for (const price of REFERENCE_LINES[item.spec.id] ?? []) {
+      for (const { value: price, label } of REFERENCE_LINES[item.spec.id] ??
+        []) {
         part.lines.push({
           price,
           line: (part.api as ISeriesApi<"Line">).createPriceLine({
@@ -394,7 +394,7 @@ function addEntry(
             lineWidth: 1,
             lineStyle: LineStyle.Dashed,
             axisLabelVisible: false,
-            title: "",
+            title: label,
           }),
         });
       }
@@ -421,7 +421,7 @@ function formatIndicator(id: string, v: number | undefined, precision: number) {
   if (v === undefined || Number.isNaN(v)) return "\u2014";
   if (PLACEMENT[id]?.kind === "overlay" || id === "atr")
     return formatPrice(v, precision);
-  return id === "obv" ? formatCompact(v) : v.toFixed(2);
+  return id === "obv" || id === "ad" ? formatCompact(v) : v.toFixed(2);
 }
 
 /**

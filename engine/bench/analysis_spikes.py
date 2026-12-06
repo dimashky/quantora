@@ -3,6 +3,7 @@
     cd engine && uv run python bench/analysis_spikes.py kernels
     cd engine && uv run python bench/analysis_spikes.py attach
     cd engine && uv run python bench/analysis_spikes.py hash
+    cd engine && uv run python bench/analysis_spikes.py fingerprint   # Task 6: the real hash
 
 Each subcommand prints one result line. Everything runs in a temporary folder, offline,
 and never touches the real Quantora data.
@@ -274,11 +275,104 @@ def spike_hash() -> int:
         return 0 if med <= BUDGET_HASH_MS else 1
 
 
+def spike_fingerprint() -> int:
+    """The real `input_hashes` (split-adjusted, sessions-filtered rows plus data_issues) per
+    4,096-bar span on 2.6M 1m bars with three splits and 2,000 issues."""
+    from importlib import resources
+
+    from quantora_engine.analysis import fingerprint as fp
+    from quantora_engine.analysis.chunks import chunk_span_ms, chunk_starts
+    from quantora_engine.data.bars import read_bars
+    from quantora_engine.store.duckdb import MarketDB
+
+    migrations = Path(str(resources.files("quantora_engine.store") / "migrations" / "market"))
+    t0 = 1_500_000_000_000 - 1_500_000_000_000 % 60_000
+    with tempfile.TemporaryDirectory() as tmp:
+        db = MarketDB.open(Path(tmp) / "market.duckdb", Path(tmp) / "tmp", migrations)
+
+        def seed(conn: duckdb.DuckDBPyConnection) -> None:
+            conn.execute(
+                "INSERT INTO instruments (symbol, asset_class, provider, provider_symbol) "
+                "VALUES ('SYN', 'equity', 'alpaca', 'SYN')"
+            )
+            conn.execute(
+                f"""INSERT INTO bars SELECT 1, '1m', 'alpaca',
+                    make_timestamp(({t0} + i * 60000) * 1000)::TIMESTAMPTZ,
+                    100 + i % 97 * 0.1, 101 + i % 89 * 0.1, 99 + i % 83 * 0.1,
+                    100 + i % 79 * 0.1, 1000 + i % 71, NULL, NULL, NULL,
+                    CASE WHEN i % 5 = 0 THEN 'pre' ELSE 'regular' END, now()
+                    FROM range({N}) t(i)"""
+            )
+            for days, ratio in ((300, 2.0), (900, 4.0), (1500, 3.0)):
+                conn.execute(
+                    "INSERT INTO corporate_actions VALUES (1, "
+                    "(make_timestamp(? * 1000)::TIMESTAMPTZ)::DATE, 'split', ?, NULL, 'alpaca')",
+                    [t0 + days * 86_400_000, ratio],
+                )
+            conn.execute(
+                f"""INSERT INTO data_issues (instrument_id, timeframe, source, ts_start, ts_end,
+                    kind) SELECT 1, '1m', 'alpaca',
+                    make_timestamp(({t0} + i * 1300 * 60000) * 1000)::TIMESTAMPTZ,
+                    make_timestamp(({t0} + (i * 1300 + 3) * 60000) * 1000)::TIMESTAMPTZ,
+                    'outlier' FROM range(2000) t(i)"""
+            )
+
+        db.write(seed)
+        db.checkpoint(timeout=30)
+        starts = chunk_starts(t0, t0 + (N - 1) * 60_000, "1m")
+        span = chunk_span_ms("1m")
+        sample = starts[:: max(1, len(starts) // 100)]
+        line = []
+        ok = True
+        for sessions in ("all", "regular"):
+            fp.input_hashes(db, 1, "1m", "alpaca", "split", sessions, sample[:1])  # warm
+            durs = []
+            for s in sample:
+                t = time.perf_counter()
+                got = fp.input_hashes(db, 1, "1m", "alpaca", "split", sessions, [s])
+                durs.append((time.perf_counter() - t) * 1000)
+                assert got[s][1] > 0
+            page_durs = []
+            for s in sample[:30]:
+                page = read_bars(db, 1, "1m", "alpaca", start=s, end=s + span - 1,
+                                 sessions=sessions, adjust="split")  # fmt: skip
+                t = time.perf_counter()
+                got_p = fp.page_input_hash(db, page, 1, "1m", "alpaca", "split", sessions, s)
+                page_durs.append((time.perf_counter() - t) * 1000)
+                assert got_p == fp.input_hashes(db, 1, "1m", "alpaca", "split", sessions, [s])[s]
+            t = time.perf_counter()
+            whole = fp.input_hashes(db, 1, "1m", "alpaca", "split", sessions, starts)
+            whole_ms = (time.perf_counter() - t) * 1000
+            assert sum(n for _, n in whole.values()) == (N if sessions == "all" else N * 4 // 5)
+            med = float(np.median(durs))
+            ok = ok and med <= BUDGET_HASH_MS
+            line.append(
+                f"sessions={sessions} per_span_ms median={med:.2f} "
+                f"p95={float(np.percentile(durs, 95)):.2f} max={max(durs):.2f} "
+                f"all_{len(starts)}_spans_one_call_ms={whole_ms:.0f} "
+                f"({whole_ms / len(starts):.3f} ms/span) "
+                f"page_recheck_ms median={float(np.median(page_durs)):.2f}"
+            )
+        db.close()
+        print(
+            f"fingerprint rows={N} splits=3 issues=2000 spans_sampled={len(sample)} "
+            + " | ".join(line)
+            + f" budget={BUDGET_HASH_MS:.0f}ms "
+            + ("OK" if ok else "FAIL")
+        )
+        return 0 if ok else 1
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("spike", choices=["kernels", "attach", "hash"])
+    p.add_argument("spike", choices=["kernels", "attach", "hash", "fingerprint"])
     args = p.parse_args()
-    return {"kernels": spike_kernels, "attach": spike_attach, "hash": spike_hash}[args.spike]()
+    return {
+        "kernels": spike_kernels,
+        "attach": spike_attach,
+        "hash": spike_hash,
+        "fingerprint": spike_fingerprint,
+    }[args.spike]()
 
 
 if __name__ == "__main__":

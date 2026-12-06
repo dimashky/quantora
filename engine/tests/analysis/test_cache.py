@@ -116,3 +116,16 @@ def test_clear_and_drop_instrument(db: MarketDB) -> None:
     assert cache.get(key(0, iid=2)) is not None
     assert cache.clear() == 1
     assert cache.size_bytes() == 0
+
+
+def test_get_links_returns_key_and_state_md5(db: MarketDB) -> None:
+    import hashlib
+
+    from quantora_engine.analysis.kernels.state import encode_state
+
+    cache = AnalysisCache(db, lambda: 512)
+    c = chunk(chain=21)
+    cache.put(key(0), c)
+    md5 = hashlib.md5(encode_state(c.state).encode()).hexdigest()
+    assert cache.get_links(key(0), [0, 4096]) == {0: (21, md5)}
+    assert cache.get_links(key(0), []) == {}

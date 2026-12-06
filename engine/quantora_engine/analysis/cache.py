@@ -89,6 +89,19 @@ class AnalysisCache:
             ).fetchall()
         return {int(r[0]): int(r[1]) for r in rows}
 
+    def get_links(self, base: ChunkKey, starts: list[int]) -> dict[int, tuple[int, str]]:
+        """chunk_start -> (stored chain_key, md5 hex of the stored state text) for the starts
+        present. Reads no payloads."""
+        if not starts:
+            return {}
+        with self._db.cursor() as cur:
+            rows = cur.execute(
+                f"SELECT chunk_start, chain_key, md5(state) FROM ac.chunks WHERE {_KEY_WHERE} "
+                "AND list_contains(?, chunk_start)",
+                [*_base(base), list(starts)],
+            ).fetchall()
+        return {int(r[0]): (int(r[1]), str(r[2])) for r in rows}
+
     def get(self, key: ChunkKey) -> StoredChunk | None:
         """The stored chunk, or None. Never writes: the read is only remembered, and its
         recency is saved by the next `put` (or `flush_touches`)."""

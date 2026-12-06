@@ -1850,6 +1850,8 @@ export interface components {
         };
         /** RegimesResponse */
         RegimesResponse: {
+            /** Bars */
+            bars: number;
             current: components["schemas"]["Current"];
             /** Definitions Version */
             definitions_version: string;

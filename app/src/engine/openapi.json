@@ -3164,6 +3164,10 @@
       },
       "RegimesResponse": {
         "properties": {
+          "bars": {
+            "title": "Bars",
+            "type": "integer"
+          },
           "current": {
             "$ref": "#/components/schemas/Current"
           },
@@ -3216,6 +3220,7 @@
           "segments",
           "summary",
           "min_history",
+          "bars",
           "notes",
           "definitions_version",
           "evidence"

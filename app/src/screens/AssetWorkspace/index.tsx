@@ -571,6 +571,13 @@ export function AssetWorkspace() {
                 ? { precision: pricePrecision(instrument, undefined) }
                 : {}),
             }}
+            relationships={{
+              candidates: list,
+              selected: layout.compare,
+              onSelected: (ids) => {
+                layout.set({ compare: ids });
+              },
+            }}
             onFocusIssue={focusAsset}
           />
         </div>

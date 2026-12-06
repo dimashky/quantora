@@ -69,6 +69,7 @@ describe("asset layout", () => {
       indicators: [],
       structure: [],
       patterns: [],
+      compare: [],
     });
 
     // A reload reads it back.
@@ -296,5 +297,39 @@ describe("patterns toggle", () => {
     expect(one.result.current.patterns).toEqual(["1h:binance", "1D:alpaca"]);
     const two = renderHook(() => useAssetLayout(2));
     expect(two.result.current.patterns).toEqual([]);
+  });
+});
+
+describe("comparison selection", () => {
+  it("comparison selection persists per instrument", async () => {
+    const one = renderHook(() => useAssetLayout(1));
+    const two = renderHook(() => useAssetLayout(2));
+    expect(one.result.current.compare).toEqual([]);
+    act(() => {
+      one.result.current.set({ compare: [5, 7] });
+    });
+    expect(one.result.current.compare).toEqual([5, 7]);
+    // Another instrument keeps its own (empty) choice.
+    expect(two.result.current.compare).toEqual([]);
+    // Saved with the layout, and read back after a reload.
+    const raw = localStorage.getItem(LAYOUT_KEY) ?? "";
+    useLayoutStore.setState({ byInstrument: {} });
+    localStorage.setItem(LAYOUT_KEY, raw);
+    await act(async () => {
+      await useLayoutStore.persist.rehydrate();
+    });
+    expect(one.result.current.compare).toEqual([5, 7]);
+    expect(two.result.current.compare).toEqual([]);
+  });
+
+  it("compare_sanitize_keeps_unique_positive_ids_up_to_five", async () => {
+    await loadStored({
+      "1": { compare: [3, 3, 4, "x", -1, 0, 2.5, null, 5, 6, 7, 8] },
+      "2": { compare: "3" },
+    });
+    const one = renderHook(() => useAssetLayout(1));
+    expect(one.result.current.compare).toEqual([3, 4, 5, 6, 7]);
+    const two = renderHook(() => useAssetLayout(2));
+    expect(two.result.current.compare).toEqual([]);
   });
 });

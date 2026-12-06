@@ -1,0 +1,66 @@
+{
+  "machine": "Apple M3 Pro, 18 GB",
+  "macos": "27.2.1",
+  "profile": "economy",
+  "engine_budget_mb": 2560,
+  "cache_cap_mb": 512,
+  "commit": "585a33b",
+  "dirty": true,
+  "timeframe": "1m",
+  "bars": 2600000,
+  "bars_appended": 100,
+  "chunks": 636,
+  "chunk_bars": 4096,
+  "indicators": [
+    "relvol_tod",
+    "pv_flow",
+    "breakout"
+  ],
+  "outputs": 5,
+  "window_bars": 20000,
+  "interactive_ceiling_rows": 50000,
+  "synthesise_seconds": 3.1,
+  "synthesise_peak_footprint_mb": 127.0,
+  "cold": {
+    "seconds": 73.19,
+    "chunks_computed": 636,
+    "stale_chunks_after": 0,
+    "read_seconds": 2.058,
+    "peak_footprint_mb": 789.3
+  },
+  "warm": {
+    "stale_chunks": 0,
+    "plan_seconds": 1.167,
+    "read_seconds": 1.974,
+    "window_rows": 20000,
+    "task_seconds": 1.28,
+    "task_chunks_computed": 0,
+    "peak_footprint_mb": 801.5
+  },
+  "append": {
+    "seconds": 1.43,
+    "chunks_computed": 1,
+    "stale_chunks": 1,
+    "stale_chunks_after": 0,
+    "read_seconds": 2.027,
+    "peak_footprint_mb": 897.1
+  },
+  "first_valid_scan": {
+    "spec": "relvol_tod(n=20)",
+    "chunks": 636,
+    "seconds": 119.65
+  },
+  "baseline_footprint_mb": 68.4,
+  "peak_footprint_mb": 897.1,
+  "samples": 831,
+  "sample_interval_ms": 250,
+  "cache_bytes_after_cold": 532805537,
+  "cache_disk_bytes_after_cold": 331045023,
+  "cache_bytes": 532809540,
+  "cache_disk_bytes": 331828211,
+  "within_budget": true,
+  "cache_within_cap": true,
+  "cache_thrash": false,
+  "ok": true,
+  "finished_at": "2026-12-06T10:41:00+00:00"
+}

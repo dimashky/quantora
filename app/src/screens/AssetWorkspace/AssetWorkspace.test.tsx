@@ -1874,6 +1874,43 @@ describe("AssetWorkspace opened from Data at a dataset and time", () => {
       expect(chartProps.current?.onIndicatorsMisaligned).toBeTypeOf("function");
     });
 
+    it("does_not_request_time_of_day_relative_volume_on_crypto_1m", async () => {
+      const relvol: IndicatorDef = {
+        ...REGISTRY[0],
+        id: "relvol_tod",
+        family: "volume",
+        cluster: "volume_flow",
+        label: "Relative volume (time of day)",
+        needs_volume: true,
+      } as IndicatorDef;
+      engineAnswers({
+        instruments: [BTC],
+        coverage: { 2: [cov(2, "1m", "binance")] },
+        indicators: [...REGISTRY, relvol],
+      });
+      fetchBars.mockResolvedValue(page(100));
+      useUi
+        .getState()
+        .openAsset({ instrumentId: 2, tf: "1m", source: "binance" });
+      useLayoutStore.getState().update(2, {
+        indicators: [
+          { id: "sma", params: { n: 20 } },
+          { id: "relvol_tod", params: { n: 20 } },
+        ],
+      });
+      renderWorkspace();
+      await waitFor(() => {
+        expect(chartProps.current?.indicators?.result).toBeTruthy();
+      });
+      expect(fetchIndicators.mock.calls[0]?.[0]).toMatchObject({
+        specs: [{ id: "sma", params: { n: 20 } }],
+      });
+      // Kept in the saved selection, so it is back at 5m.
+      expect(
+        useLayoutStore.getState().byInstrument[2]?.indicators,
+      ).toHaveLength(2);
+    });
+
     it("adds an indicator from the toolbar and saves it for the instrument", async () => {
       engineAnswers({
         instruments: [BTC],

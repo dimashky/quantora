@@ -25,7 +25,7 @@ import {
 import type { Timeframe } from "../../engine/bars";
 import type { IndicatorDef, IndicatorSpec } from "../../engine/indicators";
 import { Chevron } from "../../shared/icons";
-import { isIntraday } from "./data";
+import { dataBlocker, isIntraday } from "./data";
 import { instanceLabel } from "./indicatorSeries";
 import { defaultSpec, validateParams } from "./indicatorParams";
 import { MAX_INDICATORS, specKey } from "./layout";
@@ -34,6 +34,8 @@ export interface IndicatorPickerProps {
   defs: IndicatorDef[];
   selection: IndicatorSpec[];
   tf: Timeframe;
+  /** The instrument's asset class: some indicators cannot run on 24/7 markets at 1m. */
+  assetClass?: string | undefined;
   onChange: (next: IndicatorSpec[]) => void;
 }
 
@@ -56,10 +58,13 @@ function addBlocker(
   def: IndicatorDef,
   selection: readonly IndicatorSpec[],
   tf: Timeframe,
+  assetClass: string | undefined,
 ): string | null {
   const keys = new Set(selection.map(specKey));
   if (keys.has(specKey(defaultSpec(def)))) return "Already on the chart";
   if (def.intraday_only && !isIntraday(tf)) return "Intraday timeframes only";
+  const data = dataBlocker(def.id, tf, assetClass);
+  if (data !== null) return data;
   if (selection.length >= MAX_INDICATORS)
     return `Up to ${String(MAX_INDICATORS)} indicators`;
   return null;
@@ -69,6 +74,7 @@ export function IndicatorPicker({
   defs,
   selection,
   tf,
+  assetClass,
   onChange,
 }: IndicatorPickerProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -109,7 +115,7 @@ export function IndicatorPicker({
               <MenuGroup key={family.id}>
                 <MenuLabel>{family.label}</MenuLabel>
                 {members.map((def) => {
-                  const reason = addBlocker(def, selection, tf);
+                  const reason = addBlocker(def, selection, tf, assetClass);
                   return (
                     <MenuItem
                       key={def.id}
@@ -143,7 +149,8 @@ export function IndicatorPicker({
                 const def = defOf(spec.id);
                 const label = instanceLabel(spec, def);
                 const hidden =
-                  def?.intraday_only === true && !isIntraday(tf)
+                  (def?.intraday_only === true && !isIntraday(tf)) ||
+                  dataBlocker(spec.id, tf, assetClass) !== null
                     ? "Not drawn on this timeframe"
                     : null;
                 return (

@@ -5,8 +5,10 @@ import {
   PLACEMENT,
   REFERENCE_LINES,
   belowPriceShare,
+  breakoutMarkers,
   displaceByIndex,
   displacementFor,
+  divergenceMarkers,
   paneStretch,
   seriesData,
   volumeRatioFromBelow,
@@ -106,6 +108,9 @@ const REFERENCE = [
   "mfi",
   "ad",
   "cmf",
+  "relvol_tod",
+  "pv_flow",
+  "breakout",
 ];
 const SUBS = [
   "rsi",
@@ -123,11 +128,13 @@ const SUBS = [
   "mfi",
   "ad",
   "cmf",
+  "relvol_tod",
+  "pv_flow",
 ];
 
 describe("PLACEMENT", () => {
   it("placement_covers_all_registry_ids", () => {
-    expect(REFERENCE).toHaveLength(22);
+    expect(REFERENCE).toHaveLength(25);
     expect(Object.keys(PLACEMENT).sort()).toEqual([...REFERENCE].sort());
     for (const id of [
       "sma",
@@ -137,10 +144,16 @@ describe("PLACEMENT", () => {
       "supertrend",
       "ichimoku",
       "keltner",
+      "breakout",
     ])
       expect(PLACEMENT[id]?.kind).toBe("overlay");
     for (const id of SUBS) expect(PLACEMENT[id]?.kind).toBe("sub");
     const names = (id: string) => PLACEMENT[id]?.outputs.map((o) => o.name);
+    // Breakout draws no series of its own, only markers on the candles.
+    expect(PLACEMENT.breakout?.outputs).toEqual([]);
+    expect(names("relvol_tod")).toEqual(["value"]);
+    // pv_flow's div is markers, not a line.
+    expect(names("pv_flow")).toEqual(["flow"]);
     expect(names("bbands")).toEqual(["mid", "upper", "lower"]);
     expect(names("keltner")).toEqual(["mid", "upper", "lower"]);
     expect(PLACEMENT.macd?.outputs.map((o) => o.style)).toEqual([
@@ -181,6 +194,69 @@ describe("PLACEMENT", () => {
     expect(values("roc")).toEqual([0]);
     for (const id of Object.keys(REFERENCE_LINES))
       expect(PLACEMENT[id]?.kind).toBe("sub");
+  });
+
+  it("reference_lines_for_relvol_tod_and_pv_flow", () => {
+    expect(REFERENCE_LINES.relvol_tod).toEqual([{ value: 1, label: "normal" }]);
+    expect(REFERENCE_LINES.pv_flow).toEqual([{ value: 0, label: "0" }]);
+  });
+});
+
+describe("breakout and divergence markers", () => {
+  const tokens = { rise: "#rise", fall: "#fall" };
+  const t = [100, 200, 300, 400, 500];
+
+  it("breakoutMarkers_shapes_and_positions", () => {
+    const m = breakoutMarkers(
+      t,
+      [Number.NaN, 1, -1, 0, 1],
+      [Number.NaN, 2.34, 1.96, Number.NaN, Number.NaN],
+      tokens,
+    );
+    expect(m).toEqual([
+      {
+        time: 200,
+        position: "belowBar",
+        shape: "arrowUp",
+        color: "#rise",
+        text: "2.3\u00d7",
+      },
+      {
+        time: 300,
+        position: "aboveBar",
+        shape: "arrowDown",
+        color: "#fall",
+        text: "2.0\u00d7",
+      },
+      { time: 500, position: "belowBar", shape: "arrowUp", color: "#rise" },
+    ]);
+  });
+
+  it("breakoutMarkers_skip_null_dir_and_zero_dir", () => {
+    expect(
+      breakoutMarkers(
+        t,
+        [Number.NaN, 0, 0, Number.NaN, 0],
+        [1, 1, 1, 1, 1],
+        tokens,
+      ),
+    ).toEqual([]);
+    expect(breakoutMarkers([], [], [], tokens)).toEqual([]);
+  });
+
+  it("divergenceMarkers_up_for_plus_one_down_for_minus_one", () => {
+    expect(
+      divergenceMarkers(t, [1, 0, Number.NaN, -1, 0], tokens).map((m) => [
+        m.time,
+        m.shape,
+        m.position,
+        m.color,
+        m.text,
+      ]),
+    ).toEqual([
+      [100, "arrowUp", "belowBar", "#rise", undefined],
+      [400, "arrowDown", "aboveBar", "#fall", undefined],
+    ]);
   });
 });
 

@@ -120,7 +120,9 @@ test("indicators: add, read, remove and restore by keyboard", async ({
 
   // OBV on the DEMO range: not wholly without volume, so it is drawn with a value, and the
   // legend counts the flagged bars.
+  await expectRing(trigger);
   await page.keyboard.press("Enter");
+  await expect(menu).toBeVisible();
   await arrowTo(
     page,
     menu.getByRole("menuitem", { name: /^On-balance volume/ }),
@@ -151,6 +153,45 @@ test("indicators: add, read, remove and restore by keyboard", async ({
   await page.keyboard.press("Enter");
   await expect(legend).not.toContainText("Ichimoku");
   await expect(legend).not.toContainText("projection beyond the last bar");
+
+  // Breakout participation: added by keyboard, named in the legend.
+  await expectRing(trigger);
+  await page.keyboard.press("Enter");
+  await expect(menu).toBeVisible();
+  await arrowTo(
+    page,
+    menu.getByRole("menuitem", { name: /^Breakout participation/ }),
+  );
+  await page.keyboard.press("Enter");
+  await expect(legend).toContainText("Breakout participation");
+  // The readout is words, not a colour or an arrow: "breakout up/down, relative volume
+  // 2.3×" at a breakout bar, a dash at any other.
+  await expect(
+    legend.locator(".q-ind-item", { hasText: "Breakout participation" }),
+  ).toHaveText(
+    /Breakout participation.*(breakout (up|down), relative volume (\d+\.\d×|\u2014)|\u2014)/s,
+  );
+  await expectRing(trigger);
+
+  // Statistics tab by keyboard: its wording says breakouts are past behaviour, not a signal.
+  const drawerToggle = page.getByRole("button", { name: /^Evidence/ });
+  if ((await drawerToggle.getAttribute("aria-expanded")) !== "true")
+    await drawerToggle.click();
+  const statsTab = page.getByRole("tab", { name: "Statistics" });
+  await page.getByRole("tab", { name: "Evidence" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(statsTab).toBeFocused();
+  await expect(statsTab).toHaveAttribute("aria-selected", "true");
+  const panel = page.getByRole("tabpanel", { name: "Statistics" });
+  await expect(panel).toContainText(
+    "evidence of past behaviour, not a forecast",
+  );
+  await expect(panel.getByRole("table", { name: /histogram/i })).toBeVisible();
+  await page.keyboard.press("Home");
+  await expect(page.getByRole("tab", { name: "Evidence" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
 
   // Reload: the saved selection comes back for DEMO.
   await page.reload();

@@ -16,6 +16,7 @@ from quantora_engine.analysis.annualise import periods_per_year
 from quantora_engine.analysis.cache import AnalysisCache, ChunkKey
 from quantora_engine.analysis.chunks import chunk_span_ms
 from quantora_engine.analysis.kernels import KernelInput, State, anchor_keys, run_kernel
+from quantora_engine.analysis.kernels.state import slot_keys
 from quantora_engine.analysis.registry import REGISTRY, ResolvedSpec, Spec, validate_specs
 from quantora_engine.analysis.service import AnalysisService, Plan, PlanOutdated, SeriesRequest
 from quantora_engine.context import EngineContext
@@ -134,6 +135,7 @@ def one_shot(ctx: EngineContext, r: SeriesRequest, rs: ResolvedSpec) -> dict[str
         volume=page.column("volume").to_numpy(),
         volume_missing=(flags & MISSING_VOLUME_BIT) != 0,
         anchor=anchor_keys(ts, asset),
+        slot=slot_keys(ts, asset),
         periods_per_year=periods_per_year(r.tf, asset),
     )
     out, _ = run_kernel(rs, x, None)
@@ -356,7 +358,7 @@ def test_engine_version_bump_misses(
     iid = add_instrument(ctx, "AAA")
     seed_bars(ctx, iid, "1h", "alpaca", 40)
     run_all(svc, req(iid))
-    monkeypatch.setattr(fp, "ENGINE_VERSION", "3")
+    monkeypatch.setattr(fp, "ENGINE_VERSION", "4")
     plan = svc.plan(req(iid))
     assert plan.stale_chunks == len(plan.chunks)
     assert all(all(sp.stale) for sp in plan.specs)
@@ -771,7 +773,7 @@ def test_new_ids_recompute_only_what_changed(
 def test_vwap_style_intraday_rules_unchanged(
     ctx: EngineContext, svc: AnalysisService, cache: AnalysisCache
 ) -> None:
-    assert {i for i, d in REGISTRY.items() if d.intraday_only} == {"vwap"}
+    assert {i for i, d in REGISTRY.items() if d.intraday_only} == {"vwap", "relvol_tod"}
     for tf in ("1D", "1W", "1M"):  # none of the thirteen is refused above 4h
         assert len(validate_specs([Spec(id=i) for i in NEW_IDS[:8]], tf=tf)) == 8
         assert len(validate_specs([Spec(id=i) for i in NEW_IDS[8:]], tf=tf)) == 5
@@ -789,4 +791,53 @@ def test_vwap_style_intraday_rules_unchanged(
     firsts = np.flatnonzero(np.diff(anchor, prepend=anchor[0] - 1) != 0)
     assert len(firsts) >= 3
     np.testing.assert_allclose(vwap[firsts], tp[firsts], rtol=1e-12)  # restarts each session
+    assert_matches_one_shot(ctx, cache, plan, r)
+
+
+def test_relvol_tod_chunked_service_matches_one_shot(
+    ctx: EngineContext, svc: AnalysisService, cache: AnalysisCache
+) -> None:
+    iid = add_instrument(ctx, "AAA")
+    seed_walk(ctx, iid, 5 * 24)
+    r = req(iid, specs(("relvol_tod", {"n": 2})))
+    plan = run_all(svc, r)
+    assert len(plan.chunks) > 1
+    assert_matches_one_shot(ctx, cache, plan, r)
+
+
+def test_pv_flow_and_breakout_service_match_one_shot(
+    ctx: EngineContext, svc: AnalysisService, cache: AnalysisCache
+) -> None:
+    iid = add_instrument(ctx, "AAA")
+    seed_walk(ctx, iid, 5 * 24)
+    r = req(iid, specs(("pv_flow", {"n": 4}), ("breakout", {"n": 5, "rv": 3})))
+    plan = run_all(svc, r)
+    assert len(plan.chunks) > 1
+    assert_matches_one_shot(ctx, cache, plan, r)
+
+
+def test_phase2c_indicators_chunked_equals_one_shot_via_service(
+    ctx: EngineContext, svc: AnalysisService, cache: AnalysisCache
+) -> None:
+    iid = add_instrument(ctx, "AAA")
+    ts = seed_walk(ctx, iid, 9 * CHUNK + 5)  # ten chunks, the last one partial
+    missing_volume(ctx, iid, ts[30], ts[32])  # a missing-volume stretch inside the series
+    r = req(
+        iid,
+        specs(
+            ("relvol_tod", {"n": 2}),
+            ("pv_flow", {"n": 4}),
+            ("breakout", {"n": 5, "rv": 3}),
+        ),
+    )
+    plan = svc.plan(r)
+    assert len(plan.chunks) >= 3
+    while svc.execute(plan, max_chunks=2):  # small batches: state carried in memory
+        pass
+    assert_matches_one_shot(ctx, cache, plan, r)
+    seed_walk(ctx, iid, 20, t0=ts[-1] + HOUR, seed=9)  # append, then continue from the cache
+    plan = svc.plan(r)
+    while svc.execute(plan, max_chunks=1):
+        pass
+    assert plan.stale_chunks == 0
     assert_matches_one_shot(ctx, cache, plan, r)

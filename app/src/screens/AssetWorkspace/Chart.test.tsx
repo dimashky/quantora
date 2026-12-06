@@ -87,6 +87,12 @@ const lwc = vi.hoisted(() => {
   }
   const panes: Pane[] = [];
   const all = new Set<MockSeries>();
+  interface MockMarkers {
+    host: unknown;
+    markers: Record<string, unknown>[];
+    detached: boolean;
+  }
+  const markerPlugins: MockMarkers[] = [];
   let made = 0;
   const series = (kind: string, pane: Pane): MockSeries => {
     const main = made++ === 0;
@@ -194,6 +200,7 @@ const lwc = vi.hoisted(() => {
     panes,
     seriesCount: () => all.size,
     allSeries: () => [...all],
+    markerPlugins,
     seriesOf: (kind: string) => [...all].filter((s) => s.kind === kind),
     reset: () => {
       state.n = 0;
@@ -205,6 +212,7 @@ const lwc = vi.hoisted(() => {
       state.quiet = false;
       state.colors = null;
       panes.length = 0;
+      markerPlugins.length = 0;
       all.clear();
       made = 0;
     },
@@ -219,6 +227,27 @@ const lwc = vi.hoisted(() => {
       ColorType: { Solid: "solid" },
       CrosshairMode: { Normal: 0 },
       LineStyle: { Solid: 0, Dashed: 2 },
+      createSeriesMarkers: (
+        host: unknown,
+        initial: Record<string, unknown>[],
+      ) => {
+        const plugin: MockMarkers = {
+          host,
+          markers: initial,
+          detached: false,
+        };
+        markerPlugins.push(plugin);
+        return {
+          setMarkers: (m: Record<string, unknown>[]) => {
+            plugin.markers = m;
+          },
+          markers: () => plugin.markers,
+          detach: () => {
+            plugin.detached = true;
+            plugin.markers = [];
+          },
+        };
+      },
     },
   };
 });
@@ -563,6 +592,16 @@ describe("Chart indicators", () => {
       ],
     ),
     defOf("relvol", ["value"], [{ name: "n", default: 20 }]),
+    defOf("relvol_tod", ["value"], [{ name: "n", default: 20 }]),
+    defOf("pv_flow", ["flow", "div"], [{ name: "n", default: 20 }]),
+    defOf(
+      "breakout",
+      ["value", "dir"],
+      [
+        { name: "n", default: 20 },
+        { name: "rv", default: 20 },
+      ],
+    ),
     defOf("stoch", ["k", "d"], [{ name: "n", default: 14 }]),
     {
       ...defOf("mfi", ["value"], [{ name: "n", default: 14 }]),
@@ -1004,6 +1043,200 @@ describe("Chart indicators", () => {
     expect(lwc.seriesCount()).toBe(baseline + 1);
     const group = screen.getByRole("group", { name: "Indicators" });
     expect(group.querySelector("[data-ik]")?.textContent).toBe("\u2014");
+  });
+
+  describe("Volume indicators", () => {
+    const RT = item("relvol_tod", { n: 20 }, "relvol_tod(n=20)", "RVT", 0);
+    const PV = item("pv_flow", { n: 20 }, "pv_flow(n=20)", "PVF", 1);
+    const BO = item(
+      "breakout",
+      { n: 20, rv: 20 },
+      "breakout(n=20,rv=20)",
+      "BRK",
+      2,
+    );
+    /** Bar 5 breaks up on 2.34x, bar 7 breaks down on 1.96x; bar 9 is no breakout. */
+    const BO_DIR = (i: number) =>
+      i === 5 ? 1 : i === 7 ? -1 : i < 3 ? NaN : 0;
+    const boResult = (w: BarWindow) => {
+      const r = resultFor(w, ["breakout_20_20.value", "breakout_20_20.dir"]);
+      const [value, dir] = r.columns;
+      if (value)
+        value.values = Float64Array.from(w.ts, (_, i) =>
+          i === 5 ? 2.34 : i === 7 ? 1.96 : NaN,
+        );
+      if (dir) dir.values = Float64Array.from(w.ts, (_, i) => BO_DIR(i));
+      return r;
+    };
+    const pvResult = (w: BarWindow) => {
+      const r = resultFor(w, ["pv_flow_20.flow", "pv_flow_20.div"]);
+      const div = r.columns[1];
+      if (div)
+        div.values = Float64Array.from(w.ts, (_, i) =>
+          i === 4 ? 1 : i === 6 ? -1 : i < 3 ? NaN : 0,
+        );
+      return r;
+    };
+    const boProps = (w: BarWindow, items = [BO], result = boResult(w)) => ({
+      win: w,
+      precision: 2,
+      onEdge: () => undefined,
+      indicators: { items, result, defs },
+    });
+    const candlesPlugin = () =>
+      lwc.markerPlugins.find((p) =>
+        lwc.seriesOf("candles").includes(p.host as never),
+      );
+
+    it("relvol_tod_and_pv_flow_get_sub_panes_with_reference_lines", () => {
+      const w = fullWindow(20);
+      render(
+        <Chart
+          win={w}
+          precision={2}
+          onEdge={() => undefined}
+          indicators={{
+            items: [RT, PV],
+            result: resultFor(w, ["relvol_tod_20.value", "pv_flow_20.flow"]),
+            defs,
+          }}
+        />,
+      );
+      expect(lwc.panes).toHaveLength(4);
+      const [rt, pv] = lwc.seriesOf("line");
+      expect(lwc.panes[2]?.series.has(rt as never)).toBe(true);
+      expect(lwc.panes[3]?.series.has(pv as never)).toBe(true);
+      expect(
+        rt?.priceLines.map((l) => [
+          (l as { price: number }).price,
+          (l as { title: string }).title,
+        ]),
+      ).toEqual([[1, "normal"]]);
+      expect(pv?.priceLines.map((l) => (l as { price: number }).price)).toEqual(
+        [0],
+      );
+    });
+
+    it("breakout_has_no_pane_and_marks_the_candles", () => {
+      const w = fullWindow(20);
+      render(<Chart {...boProps(w)} />);
+      expect(lwc.panes).toHaveLength(2);
+      expect(lwc.seriesCount()).toBe(2);
+      const m = candlesPlugin()?.markers ?? [];
+      const at = (i: number) => (w.tsDisplay[i] ?? 0) / 1000;
+      expect(m).toEqual([
+        {
+          time: at(5),
+          position: "belowBar",
+          shape: "arrowUp",
+          color: BASE_COLORS.rise,
+          text: "2.3\u00d7",
+        },
+        {
+          time: at(7),
+          position: "aboveBar",
+          shape: "arrowDown",
+          color: BASE_COLORS.fall,
+          text: "2.0\u00d7",
+        },
+      ]);
+    });
+
+    it("pv_flow_div_is_marked_in_its_pane_not_drawn_as_a_line", () => {
+      const w = fullWindow(20);
+      render(
+        <Chart
+          win={w}
+          precision={2}
+          onEdge={() => undefined}
+          indicators={{ items: [PV], result: pvResult(w), defs }}
+        />,
+      );
+      expect(lwc.seriesOf("line")).toHaveLength(1);
+      const plugin = lwc.markerPlugins[0];
+      expect(plugin?.host).toBe(lwc.seriesOf("line")[0]);
+      expect(
+        plugin?.markers.map((m) => [m.shape, m.position, m.color]),
+      ).toEqual([
+        ["arrowUp", "belowBar", BASE_COLORS.rise],
+        ["arrowDown", "aboveBar", BASE_COLORS.fall],
+      ]);
+      const group = screen.getByRole("group", { name: "Indicators" });
+      const text = () => group.querySelector("[data-ik]")?.textContent;
+      act(() => {
+        for (const l of lwc.state.moves) l({ logical: 4 });
+      });
+      expect(text()).toBe("14.00  price rising, volume not backing it");
+      act(() => {
+        for (const l of lwc.state.moves) l({ logical: 6 });
+      });
+      expect(text()).toBe("16.00  price falling, volume not backing it");
+      act(() => {
+        for (const l of lwc.state.moves) l({ logical: 5 });
+      });
+      expect(text()).toBe("15.00");
+    });
+
+    it("breakout_legend_names_direction_and_relative_volume", () => {
+      render(<Chart {...boProps(fullWindow(20))} />);
+      const group = screen.getByRole("group", { name: "Indicators" });
+      const text = () => group.querySelector("[data-ik]")?.textContent;
+      act(() => {
+        for (const l of lwc.state.moves) l({ logical: 5 });
+      });
+      expect(text()).toBe("breakout up, relative volume 2.3\u00d7");
+      act(() => {
+        for (const l of lwc.state.moves) l({ logical: 7 });
+      });
+      expect(text()).toBe("breakout down, relative volume 2.0\u00d7");
+      act(() => {
+        for (const l of lwc.state.moves) l({ logical: 9 });
+      });
+      expect(text()).toBe("\u2014");
+    });
+
+    it("breakout_markers_cleared_on_removal", () => {
+      const w = fullWindow(20);
+      const view = render(<Chart {...boProps(w)} />);
+      expect(candlesPlugin()?.markers).toHaveLength(2);
+      view.rerender(<Chart {...boProps(w, [])} />);
+      expect(candlesPlugin()?.detached).toBe(true);
+      expect(candlesPlugin()?.markers).toEqual([]);
+    });
+
+    it("breakout_markers_recolour_with_the_theme", () => {
+      const w = fullWindow(20);
+      const r = boResult(w);
+      const view = render(<Chart {...boProps(w, [BO], r)} />);
+      lwc.state.colors = { ...BASE_COLORS, rise: "#0000ff", fall: "#ff8800" };
+      view.rerender(<Chart {...boProps(w, [BO], r)} />);
+      expect(candlesPlugin()?.markers.map((m) => m.color)).toEqual([
+        "#0000ff",
+        "#ff8800",
+      ]);
+    });
+
+    it("breakout_markers_cleared_on_dataset_switch", () => {
+      const w = fullWindow(20);
+      const view = render(<Chart {...boProps(w)} />);
+      expect(candlesPlugin()?.markers).toHaveLength(2);
+      const other = windowFromPage(page(T0, 20, false), {
+        key: "3|1h|binance|all|UTC",
+        instrumentId: 3,
+        tf: "1h",
+        source: "binance",
+        zone: "UTC",
+      });
+      view.rerender(
+        <Chart
+          win={other}
+          precision={2}
+          onEdge={() => undefined}
+          indicators={{ items: [BO], result: null, defs }}
+        />,
+      );
+      expect(candlesPlugin()?.markers).toEqual([]);
+    });
   });
 
   describe("states", () => {

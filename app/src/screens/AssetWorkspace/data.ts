@@ -89,6 +89,25 @@ export function isIntraday(tf: Timeframe): boolean {
   return tf !== "1D" && tf !== "1W" && tf !== "1M";
 }
 
+/** Timeframes with more than 500 bars a day on a 24/7 market (crypto 1m: 1440). */
+export const TOD_REASON = "needs a timeframe of 5m or higher on 24/7 markets";
+
+/**
+ * Why the indicator cannot be drawn on this dataset, or null. The engine refuses
+ * time-of-day relative volume above 500 bars a day (crypto 1m). The engine counts regular-session
+ * bars, so equity 1m is allowed even though extended hours give it up to about 960 slots a day;
+ * its n is capped at 60 for that reason (ruling C12).
+ */
+export function dataBlocker(
+  id: string,
+  tf: Timeframe,
+  assetClass: string | undefined,
+): string | null {
+  return id === "relvol_tod" && assetClass === "crypto" && tf === "1m"
+    ? TOD_REASON
+    : null;
+}
+
 export function isEquity(instrument: Instrument | undefined): boolean {
   return (
     instrument?.asset_class === "equity" || instrument?.asset_class === "etf"

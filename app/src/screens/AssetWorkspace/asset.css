@@ -1085,3 +1085,133 @@
   margin: var(--q-space-2) 0 0;
   color: var(--q-amber-text);
 }
+
+/* Drawer tabs: Evidence and Statistics. The selected one is underlined as well as bolder. */
+.q-drawer-tabs {
+  display: flex;
+  gap: var(--q-space-1);
+  padding: 0 var(--q-space-3);
+  border-bottom: 1px solid var(--q-hairline);
+}
+
+.q-drawer-tab {
+  padding: var(--q-space-2) var(--q-space-3);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--q-mist);
+  font: inherit;
+  font-size: var(--q-text-12);
+  cursor: pointer;
+}
+
+.q-drawer-tab[aria-selected="true"] {
+  border-bottom-color: var(--q-snow);
+  color: var(--q-snow);
+  font-weight: 600;
+}
+
+.q-drawer-body[hidden] {
+  display: none;
+}
+
+/* Statistics tab. One series colour for the bars; the numbers carry the meaning. */
+.q-stats {
+  display: grid;
+}
+
+.q-stats-block {
+  padding: var(--q-space-3) var(--q-space-4) var(--q-space-4);
+  border-bottom: 1px solid var(--q-hairline);
+}
+
+.q-stats-heading {
+  margin: 0 0 var(--q-space-2);
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+  font-weight: 500;
+}
+
+.q-stats-facts {
+  display: grid;
+  gap: var(--q-space-1);
+  margin: var(--q-space-2) 0;
+}
+
+.q-stats-fact {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--q-space-3);
+}
+
+.q-stats-fact dt {
+  color: var(--q-mist);
+}
+
+.q-stats-fact dd {
+  margin: 0;
+  font-family: var(--q-font-data);
+  font-variant-numeric: tabular-nums;
+}
+
+.q-stats-fact dd[data-na] {
+  color: var(--q-mist);
+}
+
+.q-stats-hist {
+  width: 100%;
+  height: auto;
+  margin-top: var(--q-space-2);
+}
+
+.q-stats-bar {
+  fill: var(--q-series-3);
+}
+
+.q-stats-zero {
+  stroke: var(--q-snow);
+  stroke-width: 1;
+}
+
+.q-stats-axis {
+  stroke: var(--q-hairline);
+}
+
+.q-stats-tick {
+  fill: var(--q-mist);
+  font-size: 9px;
+}
+
+.q-stats-table {
+  width: 100%;
+  margin-top: var(--q-space-2);
+  border-collapse: collapse;
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.q-stats-table th {
+  text-align: left;
+  font-weight: 500;
+  padding: 2px var(--q-space-2) 2px 0;
+}
+
+.q-stats-table td {
+  padding: 2px var(--q-space-2) 2px 0;
+  font-family: var(--q-font-data);
+}
+
+.q-stats-breakout-line {
+  margin: 0;
+  font-weight: 500;
+}
+
+.q-stats-notes {
+  margin: 0;
+  padding-left: var(--q-space-4);
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}

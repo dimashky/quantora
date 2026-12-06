@@ -12,6 +12,7 @@ from quantora_engine.analysis.kernels.state import (
     anchor_keys,
     decode_state,
     encode_state,
+    slot_keys,
 )
 from quantora_engine.analysis.registry import ResolvedSpec
 
@@ -36,6 +37,9 @@ KERNELS: dict[str, Kernel] = {
     "sma": rolling.sma,
     "bbands": rolling.bbands,
     "relvol": rolling.relvol,
+    "relvol_tod": rolling.relvol_tod,
+    "pv_flow": rolling.pv_flow,
+    "breakout": rolling.breakout,
     "stoch": rolling.stoch,
     "willr": rolling.willr,
     "roc": rolling.roc,
@@ -64,4 +68,5 @@ __all__ = [
     "decode_state",
     "encode_state",
     "run_kernel",
+    "slot_keys",
 ]

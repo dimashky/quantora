@@ -50,8 +50,13 @@ def bbands(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[
 
 def relvol(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
     """Volume over the mean of the n most recent non-missing volumes before the bar."""
-    n = int(rs.params["n"])
-    tail = _tail(state, "tail_volume")  # the last n non-missing volumes seen so far
+    out, tail_out = _relvol_values(x, _tail(state, "tail_volume"), int(rs.params["n"]))
+    return {"value": out}, {"tail_volume": tail_out}
+
+
+def _relvol_values(x: KernelInput, tail: F64, n: int) -> tuple[F64, list[float]]:
+    """Relative volume of each bar over `tail` (the last n non-missing volumes seen so far) and
+    the new tail."""
     valid_new = ~x.volume_missing
     pool = np.concatenate([tail, x.volume[valid_new]])
     # valid volumes strictly before each new bar
@@ -62,10 +67,104 @@ def relvol(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[
         ok = (before >= n) & valid_new
         idx = np.nonzero(ok)[0]
         mean = windows[before[idx] - n].mean(axis=-1)
-        with np.errstate(invalid="ignore", divide="ignore"):
+        with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
             val = x.volume[idx] / mean
         out[idx] = np.where(mean != 0, val, np.nan)
-    return {"value": out}, {"tail_volume": [float(v) for v in pool[max(0, len(pool) - n) :]]}
+    return out, [float(v) for v in pool[max(0, len(pool) - n) :]]
+
+
+def relvol_tod(
+    rs: ResolvedSpec, x: KernelInput, state: State | None
+) -> tuple[dict[str, F64], State]:
+    """Volume over the mean volume of the same time-of-day slot on the n previous days.
+
+    Each slot keeps its own last n non-missing volumes (the current bar is excluded from its
+    own mean). Null until the slot holds n earlier volumes, on a missing-volume bar, or when
+    the slot's mean is zero. Slots a session never visits (early closes, halts) simply have
+    no new entry that day.
+    """
+    n = int(rs.params["n"])
+    slots: dict[int, list[float]] = {
+        int(k): [float(v) for v in vals] for k, vals in (state or {}).get("slots", {}).items()
+    }
+    out = np.full(len(x.volume), np.nan, dtype=np.float64)
+    for i in range(len(x.volume)):
+        if x.volume_missing[i]:
+            continue
+        hist = slots.setdefault(int(x.slot[i]), [])
+        vol = float(x.volume[i])
+        if len(hist) >= n:
+            mean = float(np.array(hist, dtype=np.float64).mean())
+            if mean != 0.0:
+                out[i] = vol / mean
+        hist.append(vol)
+        del hist[: max(0, len(hist) - n)]
+    return {"value": out}, {"slots": {str(k): v for k, v in slots.items()}}
+
+
+def pv_flow(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """Signed volume over total volume across the n most recent usable bars.
+
+    A bar's signed volume is sign(close - previous close) * volume. A missing-volume bar, and
+    the very first bar (no previous close), are null and never enter the window. `div` is +1
+    when the close rose over the window while flow is not positive, -1 when it fell while flow
+    is not negative, else 0; the close change runs from the previous close of the window's
+    oldest bar to the current close.
+    """
+    n = int(rs.params["n"])
+    sg = _tail(state, "tail_signed").tolist()
+    vl = _tail(state, "tail_volume").tolist()
+    pv = _tail(state, "tail_prev").tolist()
+    last = float(state["last_close"]) if state is not None and "last_close" in state else np.nan
+    m = len(x.close)
+    flow = np.full(m, np.nan, dtype=np.float64)
+    div = np.full(m, np.nan, dtype=np.float64)
+    for i in range(m):
+        close = float(x.close[i])
+        prev, last = last, close
+        if x.volume_missing[i] or np.isnan(prev):
+            continue
+        vol = float(x.volume[i])
+        step = close - prev
+        sg.append(vol if step > 0.0 else -vol if step < 0.0 else 0.0)
+        vl.append(vol)
+        pv.append(prev)
+        del sg[: max(0, len(sg) - n)], vl[: max(0, len(vl) - n)], pv[: max(0, len(pv) - n)]
+        if len(vl) < n:
+            continue
+        total = float(np.array(vl, dtype=np.float64).sum())
+        if total <= 0.0:
+            continue
+        f = float(np.array(sg, dtype=np.float64).sum()) / total
+        change = close - pv[0]
+        flow[i] = f
+        div[i] = 1.0 if change > 0.0 and f <= 0.0 else -1.0 if change < 0.0 and f >= 0.0 else 0.0
+    new: State = {"tail_signed": sg, "tail_volume": vl, "tail_prev": pv, "last_close": last}
+    return {"flow": flow, "div": div}, new
+
+
+def breakout(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """Close beyond the highest high (+1) or lowest low (-1) of the previous n bars.
+
+    The current bar is not part of its own window, and equality is not a breakout. `value` is
+    the bar's relative volume over the previous rv non-missing volumes (as `relvol`), kept only
+    on breakout bars. `dir` is null for the first n bars.
+    """
+    n, rv = int(rs.params["n"]), int(rs.params["rv"])
+    rows_h, keep_h = _roll(x.high, _tail(state, "tail_high"), n + 1)
+    rows_l, keep_l = _roll(x.low, _tail(state, "tail_low"), n + 1)
+    hh = rows_h[:, :-1].max(axis=-1)  # a NaN row (short history) stays NaN
+    ll = rows_l[:, :-1].min(axis=-1)
+    direction = np.where(x.close > hh, 1.0, np.where(x.close < ll, -1.0, 0.0))
+    direction = np.where(np.isnan(hh) | np.isnan(ll), np.nan, direction)
+    rel, keep_v = _relvol_values(x, _tail(state, "tail_volume"), rv)
+    value = np.where(np.nan_to_num(direction) != 0.0, rel, np.nan)
+    new: State = {
+        "tail_high": _floats(keep_h),
+        "tail_low": _floats(keep_l),
+        "tail_volume": keep_v,
+    }
+    return {"value": value, "dir": direction}, new
 
 
 def _roll(new: F64, tail: F64, n: int) -> tuple[F64, F64]:

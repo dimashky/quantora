@@ -35,6 +35,7 @@ import {
   type Sessions,
   datasetTimeframes,
   defaultInstrument,
+  dataBlocker,
   isEquity,
   isIntraday,
   pickTimeframe,
@@ -237,7 +238,10 @@ export function AssetWorkspace() {
   const defs = registry.data;
   const selected = layout.indicators.filter((spec) => {
     const def = defs?.find((d) => d.id === spec.id);
-    return !(def?.intraday_only === true && !isIntraday(tf));
+    return (
+      !(def?.intraday_only === true && !isIntraday(tf)) &&
+      dataBlocker(spec.id, tf, instrument?.asset_class) === null
+    );
   });
   const indicators = useIndicators({
     dataset,
@@ -432,6 +436,7 @@ export function AssetWorkspace() {
                 defs,
                 selection: layout.indicators,
                 tf,
+                assetClass: instrument?.asset_class,
                 onChange: (next) => {
                   layout.set({ indicators: next });
                 },
@@ -493,6 +498,12 @@ export function AssetWorkspace() {
                   }
                 : null
             }
+            stats={{
+              dataset,
+              sessions: current?.sessions ?? sessions,
+              ready: current !== undefined && shown?.key === key,
+              zoneLabel: instrument?.asset_class === "crypto" ? "UTC" : "ET",
+            }}
             onFocusIssue={focusAsset}
           />
         </div>

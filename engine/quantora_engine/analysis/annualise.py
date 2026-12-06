@@ -26,3 +26,9 @@ def periods_per_year(tf: str, asset_class: str) -> float:
     if tf not in table:
         raise ValueError(f"unknown timeframe '{tf}'")
     return float(days * table[tf])
+
+
+def bars_per_day(tf: str, asset_class: str) -> int | None:
+    """Bars in one trading day for an intraday timeframe; None for daily and above."""
+    table = _CRYPTO_PER_DAY if asset_class == "crypto" else _EQUITY_PER_DAY
+    return table.get(tf)

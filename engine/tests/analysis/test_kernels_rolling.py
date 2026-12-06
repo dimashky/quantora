@@ -4,6 +4,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from numpy.typing import NDArray
 
+from quantora_engine.analysis.errors import BadParams
 from quantora_engine.analysis.kernels import KERNELS, KernelInput, run_kernel
 from quantora_engine.analysis.kernels.state import (
     anchor_keys,
@@ -760,8 +761,9 @@ def test_relvol_tod_state_keeps_n_volumes_per_slot() -> None:
 
 
 def test_relvol_tod_rejected_on_daily() -> None:
-    with pytest.raises(Exception, match="intraday|4h|VWAP|bars"):  # noqa: B017
+    with pytest.raises(BadParams, match="cannot be calculated on 1D bars") as e:
         validate_specs([Spec(id="relvol_tod")], tf="1D")
+    assert "needs intraday bars" in str(e.value.hint)
     assert validate_specs([Spec(id="relvol_tod")], tf="30m")[0].prefix == "relvol_tod_20"
 
 

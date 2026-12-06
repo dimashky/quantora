@@ -173,7 +173,7 @@ def test_stats_missing_volume_excluded() -> None:
     assert got[720].bars == 1 and got[720].mean_rel_volume == pytest.approx(40 / (80 / 3))
 
 
-def test_stats_zero_volume_slot_is_skipped() -> None:
+def test_stats_all_zero_volume_gives_empty_profile() -> None:
     out = compute_stats(bars([1.0, 2.0], volume=[0.0, 0.0]), asset_class="crypto", tf="1h", n=3)
     assert out.volume_by_time == []
 

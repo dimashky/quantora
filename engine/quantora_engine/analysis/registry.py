@@ -11,7 +11,9 @@ from quantora_engine.analysis.errors import BadParams
 
 MAX_SPECS = 8
 # relvol_tod keeps one history per time-of-day slot: more than this many bars a day makes its
-# cache and first-valid scan too costly (crypto 1m is 1440; equity 1m is 390).
+# cache and first-valid scan too costly (crypto 1m is 1440; equity 1m is 390 in regular hours,
+# up to 960 with extended hours, which this table does not see). Its n is capped at 60 for the
+# same reason: the state is slots x n floats.
 MAX_SLOTS_PER_DAY = 500
 
 INTRADAY_TFS: frozenset[str] = frozenset({"1m", "5m", "15m", "30m", "1h", "4h"})
@@ -205,7 +207,7 @@ REGISTRY: dict[str, IndicatorDef] = {
             "volume_flow",
             ("volume",),
             _out("value"),
-            (ParamSpec(name="n", kind="int", default=20, min=2, max=250),),
+            (ParamSpec(name="n", kind="int", default=20, min=2, max=60),),
             recursive=False,
             needs_volume=True,
             intraday_only=True,

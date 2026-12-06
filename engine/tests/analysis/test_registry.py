@@ -225,3 +225,11 @@ def test_relvol_tod_rejected_when_a_day_holds_over_500_bars(
         validate_specs(specs, tf=tf, asset_class=asset_class)
     assert "5m or higher on 24/7 markets" in str(e.value.hint)
     assert "1440 a day" in e.value.message
+
+
+def test_relvol_tod_n_is_capped_at_60() -> None:
+    assert validate_specs([Spec(id="relvol_tod", params={"n": 60})], tf="5m")
+    with pytest.raises(BadParams, match="outside the allowed range"):
+        validate_specs([Spec(id="relvol_tod", params={"n": 61})], tf="5m")
+    n = next(p for p in REGISTRY["relvol_tod"].params if p.name == "n")
+    assert (n.min, n.max) == (2, 60)

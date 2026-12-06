@@ -351,7 +351,13 @@ class Driver:
 def _batch_stats(sizes: list[int]) -> dict[str, Any]:
     if not sizes:
         return {"batches": 0}
-    return {"batches": len(sizes), "min": min(sizes), "max": max(sizes)}
+    full = sizes[:-1] or sizes  # the last batch is the remainder of the list
+    return {
+        "batches": len(sizes),
+        "min_excluding_last": min(full),
+        "max": max(sizes),
+        "last": sizes[-1],
+    }
 
 
 def _cache_state(ctx: EngineContext, profile_cap_mb: int) -> dict[str, Any]:
@@ -450,25 +456,19 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 t_start = time.monotonic()
                 scan_id = d.start_scan()
                 t_chart, chart_tid = d.start_chart()
-                both: dict[str, list[float]] = {}
-                during_scan: dict[str, list[float]] = {}
+                groups: dict[str, dict[str, list[float]]] = {}
                 rounds = 0
                 scan_done = chart_done = False
                 scan_secs = chart_secs = None
                 scan_task_rec: dict[str, Any] = {}
                 while not (scan_done and chart_done) or rounds < ROUNDS_MIN:
-                    states = {
-                        "scan": d.task(scan_id)["state"] not in DONE,
-                        "chart": chart_tid is not None and d.task(chart_tid)["state"] not in DONE,
-                    }
+                    scan_state = d.task(scan_id)["state"]
+                    chart_state = d.task(chart_tid)["state"] if chart_tid else "inline"
                     sample = d.one_round()
                     rounds += 1
-                    if states["scan"] and states["chart"]:
-                        for k, v in sample.items():
-                            both.setdefault(k, []).append(v)
-                    elif states["scan"]:
-                        for k, v in sample.items():
-                            during_scan.setdefault(k, []).append(v)
+                    g = groups.setdefault(f"scan_{scan_state}__chart_{chart_state}", {})
+                    for k, v in sample.items():
+                        g.setdefault(k, []).append(v)
                     if not scan_done and d.task(scan_id)["state"] in DONE:
                         scan_done = True
                         scan_task_rec = d.task(scan_id)
@@ -482,24 +482,26 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 scan_summary = d.scan_result(scan_task_rec)
                 combined_peak = round(sampler.phase_peak() / MB, 1)
                 chart_rec = d.task(chart_tid) if chart_tid else {"notes": []}
-                multiples = {
-                    k: round(statistics.median(v) / solo_med, 2)
-                    for k, v in both.items()
-                    if (solo_med := statistics.median(solo[k])) > 0
+                requests_by_state = {
+                    name: {
+                        "rounds": len(next(iter(g.values()))),
+                        "latency": {k: _stats(v) for k, v in g.items()},
+                        "median_multiple_of_solo": {
+                            k: round(statistics.median(v) / statistics.median(solo[k]), 2)
+                            for k, v in g.items()
+                        },
+                        "max_multiple_of_solo_median": {
+                            k: round(max(v) / statistics.median(solo[k]), 2) for k, v in g.items()
+                        },
+                    }
+                    for name, g in groups.items()
                 }
                 scenarios["d_combined"] = {
                     "scan_seconds_wall": scan_secs,
                     "chart_task_seconds_wall": chart_secs,
                     "chart_total_seconds": chart["seconds"],
                     "rounds": rounds,
-                    "requests_while_scan_and_chart_ran": {k: _stats(v) for k, v in both.items()},
-                    "requests_while_only_scan_ran": {k: _stats(v) for k, v in during_scan.items()},
-                    "starvation_multiple_median_vs_solo": multiples,
-                    "worst_multiple_max_vs_solo_median": {
-                        k: round(max(v) / statistics.median(solo[k]), 2)
-                        for k, v in both.items()
-                        if statistics.median(solo[k]) > 0
-                    },
+                    "requests_by_task_states": requests_by_state,
                     "scan": scan_summary,
                     "scan_batch_sizes": _batch_stats(d.batches),
                     "chart_task_notes": chart_rec["notes"],

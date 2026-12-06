@@ -36,5 +36,5 @@ def test_bench_runs_on_a_tiny_library(tmp_path: Path) -> None:
     assert set(sc["c_requests_solo"]) >= {"stats", "levels", "patterns", "mtf", "correlation"}
     d = sc["d_combined"]
     assert d["scan"]["scanned"] == 24
-    assert d["rounds"] >= 2
+    assert d["rounds"] >= 2 and d["requests_by_task_states"]
     assert "peak_footprint_mb" in d

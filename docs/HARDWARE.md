@@ -55,12 +55,12 @@ Reading: **`relvol_tod` is slow and its cache blobs are large.** Its state holds
 
   `level_history` is a Python loop over every bar after a level's second pivot. Since 89c76a7 levels are ranked and capped first, so it runs for at most the 12 kept levels, however many clusters there are. The first run of this script (commit 4c9a458, before that change, history for every cluster: 0.20 s at the defaults and 0.79 s in the worst case, up to 694 history calls) is superseded by the numbers above; those older numbers are upper bounds. Random-walk data; real series with clearer levels give fewer clusters. No case reached 1 s, so no limitation is recorded for the latency itself.
 
-  - **Patterns latency (Phase 2D.2)**, same script and data (`structure_latency.json`, run at commit 73bd953 from a clean tree), 20,000 1h random-walk bars, all six kinds, horizon 20, five requests per case (min / median / max). Memory was not measured for this request (it runs under an interactive lease estimate, no benchmark of its footprint was made):
+  - **Patterns latency (Phase 2D.2)**, same script and data (`structure_latency.json`, rerun at commit bfafd76 from a clean tree after the double bottom fix; the first run at 73bd953 counted 122 double bottoms at k=5 because of that bug and took 0.181 / 0.226 / 0.335 s), 20,000 1h random-walk bars, all six kinds, horizon 20, five requests per case (min / median / max). Memory was not measured for this request (it runs under an interactive lease estimate, no benchmark of its footprint was made):
 
 | Request | Min / median / max | Returned |
 |---|---|---|
-| `POST /analysis/patterns`, defaults (k=5) | 0.181 / 0.226 / 0.335 s | 40 detections; history counts double top 132, double bottom 122, head and shoulders 11, inverse 21, range 66, channel 206 |
-| `POST /analysis/patterns`, k=2 | 0.143 / 0.180 / 0.213 s | 40 detections; 85, 80, 20, 14, 212, 206 |
+| `POST /analysis/patterns`, defaults (k=5) | 0.149 / 0.150 / 0.166 s | 40 detections; history counts double top 132, double bottom 120, head and shoulders 11, inverse 21, range 66, channel 206 |
+| `POST /analysis/patterns`, k=2 | 0.131 / 0.132 / 0.165 s | 40 detections; 85, 80, 20, 14, 212, 206 |
 
   Random-walk data; no case reached 1 s. The engine suite takes the same input shape in the tests.
 

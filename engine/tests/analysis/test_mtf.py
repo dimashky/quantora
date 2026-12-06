@@ -109,8 +109,8 @@ def test_mtf_indicator_numbers_match_plain_loops() -> None:
 
 
 def test_mtf_rsi_zones() -> None:
-    assert summarize(series(list(np.arange(100.0, 200.0)))).rsi_zone == "overbought"
-    assert summarize(series(list(np.arange(200.0, 100.0, -1.0)))).rsi_zone == "oversold"
+    assert summarize(series(list(np.arange(100.0, 200.0)))).rsi_zone == "above_70"
+    assert summarize(series(list(np.arange(200.0, 100.0, -1.0)))).rsi_zone == "below_30"
     wave = 100 + np.sin(np.arange(150) / 3.0)
     assert summarize(series(wave)).rsi_zone == "neutral"
 

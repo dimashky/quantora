@@ -6,7 +6,7 @@ numbers, never a score or a single direction:
 - `trend`: `up` when the close is above SMA(50) and SMA(50) rose by more than 0.1 % over the
   last 10 bars, `down` when below and it fell by more than 0.1 %, else `flat`. Null with fewer
   than 60 bars. Exactly 0.1 % is `flat`.
-- `rsi_zone`: `overbought` above 70, `oversold` below 30, else `neutral`.
+- `rsi_zone`: `above_70`, `below_30`, else `neutral`.
 - `atr_pct` is ATR(14) over the close, in percent; `atr_percentile` is the share (0 to 100) of
   the window's ATR values at or below the last one.
 - `range_position` is (close - lowest low) / (highest high - lowest low) over the last 100 bars,
@@ -45,7 +45,7 @@ NOTES = [
 
 
 Trend = Literal["up", "down", "flat"]
-RsiZone = Literal["overbought", "oversold", "neutral"]
+RsiZone = Literal["above_70", "below_30", "neutral"]
 
 
 class TimeframeSummary(BaseModel):
@@ -137,7 +137,7 @@ def summarize(series: MtfSeries) -> TimeframeSummary:
     rsi_last = float(rsi[-1])
     zone: RsiZone | None = None
     if math.isfinite(rsi_last):
-        zone = "overbought" if rsi_last > 70 else "oversold" if rsi_last < 30 else "neutral"
+        zone = "above_70" if rsi_last > 70 else "below_30" if rsi_last < 30 else "neutral"
     valid_atr = atr[np.isfinite(atr)]
     atr_last = float(atr[-1])
     atr_pct = atr_last / close * 100.0 if math.isfinite(atr_last) and close != 0.0 else math.nan

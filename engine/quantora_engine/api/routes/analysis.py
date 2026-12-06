@@ -63,6 +63,7 @@ from quantora_engine.api.deps import Ctx
 from quantora_engine.api.routes.bars import ARROW_MEDIA_TYPE, Timeframe, _ipc_bytes, _NoData
 from quantora_engine.context import EngineContext
 from quantora_engine.data.flags import GAP_BIT, KIND_BITS, MISSING_VOLUME_BIT
+from quantora_engine.data.providers.base import TF_MS
 from quantora_engine.data.sync import SYNC_TASK
 from quantora_engine.store.duckdb import CACHE_SCHEMA_VERSION
 
@@ -400,6 +401,10 @@ async def post_levels(body: LevelsBody, ctx: Ctx) -> Response:
     return Response(text, media_type="application/json")
 
 
+def _by_length(tfs: set[str]) -> list[str]:
+    return sorted(tfs, key=lambda tf: TF_MS[tf], reverse=True)
+
+
 def _mtf_work(ctx: EngineContext, body: MtfBody) -> MtfResponse:
     instrument = ctx.instruments.get(body.instrument_id)  # 404 for an unknown id
     available = ctx.analysis.datasets(body.instrument_id, body.source)
@@ -420,7 +425,7 @@ def _mtf_work(ctx: EngineContext, body: MtfBody) -> MtfResponse:
 
     omitted = [
         missing(tf)
-        for tf in (wanted if wanted is not None else has_bars - set(available))
+        for tf in (wanted if wanted is not None else _by_length(has_bars - set(available)))
         if tf not in available
     ]
     series: list[MtfSeries] = []

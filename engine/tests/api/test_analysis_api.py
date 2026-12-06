@@ -834,3 +834,34 @@ def test_mtf_every_dataset_empty_is_a_valid_empty_answer(
     assert d["timeframes"] == [] and len(d["omitted"]) == 3
     assert d["evidence"]["timeframe"] == "" and d["evidence"]["range_start"] is None
     assert d["agreement"] == ["No timeframe has enough data to state a trend"]
+
+
+def test_mtf_omitted_list_is_ordered_longest_first(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, multi: int
+) -> None:
+    ctx.market_db.write(
+        lambda con: con.execute(
+            "UPDATE coverage SET is_primary = false WHERE instrument_id = ?", [multi]
+        )
+    )
+    other = add_instrument(ctx, "ORDER")
+    seed_bars(ctx, other, "1h", "alpaca", 80, step=HOUR)
+    ctx.market_db.write(
+        lambda con: con.execute(
+            "UPDATE coverage SET is_primary = false WHERE instrument_id = ? AND timeframe != '1h'",
+            [other],
+        )
+    )
+    d = post_mtf(client, auth, mtf_body(other)).json()
+    assert [t["tf"] for t in d["timeframes"]] == ["1h"] and d["omitted"] == []
+    # three non-primary timeframes and no primary at all: every one is listed, longest first
+    seed_bars(ctx, other, "1D", "alpaca", 80, step=86_400_000)
+    seed_bars(ctx, other, "5m", "alpaca", 80, step=300_000)
+    ctx.market_db.write(
+        lambda con: con.execute(
+            "UPDATE coverage SET is_primary = false WHERE instrument_id = ? AND timeframe != '1h'",
+            [other],
+        )
+    )
+    d = post_mtf(client, auth, mtf_body(other)).json()
+    assert [o["tf"] for o in d["omitted"]] == ["1D", "5m"]

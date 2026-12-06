@@ -814,3 +814,30 @@ def test_pv_flow_and_breakout_service_match_one_shot(
     plan = run_all(svc, r)
     assert len(plan.chunks) > 1
     assert_matches_one_shot(ctx, cache, plan, r)
+
+
+def test_phase2c_indicators_chunked_equals_one_shot_via_service(
+    ctx: EngineContext, svc: AnalysisService, cache: AnalysisCache
+) -> None:
+    iid = add_instrument(ctx, "AAA")
+    ts = seed_walk(ctx, iid, 9 * CHUNK + 5)  # ten chunks, the last one partial
+    missing_volume(ctx, iid, ts[30], ts[32])  # a missing-volume stretch inside the series
+    r = req(
+        iid,
+        specs(
+            ("relvol_tod", {"n": 2}),
+            ("pv_flow", {"n": 4}),
+            ("breakout", {"n": 5, "rv": 3}),
+        ),
+    )
+    plan = svc.plan(r)
+    assert len(plan.chunks) >= 3
+    while svc.execute(plan, max_chunks=2):  # small batches: state carried in memory
+        pass
+    assert_matches_one_shot(ctx, cache, plan, r)
+    seed_walk(ctx, iid, 20, t0=ts[-1] + HOUR, seed=9)  # append, then continue from the cache
+    plan = svc.plan(r)
+    while svc.execute(plan, max_chunks=1):
+        pass
+    assert plan.stale_chunks == 0
+    assert_matches_one_shot(ctx, cache, plan, r)

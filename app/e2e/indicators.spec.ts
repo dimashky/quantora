@@ -133,6 +133,25 @@ test("indicators: add, read, remove and restore by keyboard", async ({
   await expect(obv.locator(".q-ind-value")).toHaveText(/\d/);
   await expect(legend).toContainText(/\d+ flagged bars?/);
 
+  // Ichimoku: its legend says the projection past the last bar is not drawn; removing it
+  // takes the note away.
+  await page.keyboard.press("Enter");
+  await arrowTo(page, menu.getByRole("menuitem", { name: /^Ichimoku/ }));
+  await page.keyboard.press("Enter");
+  await expect(legend).toContainText("Ichimoku");
+  await expect(legend).toContainText(
+    "projection beyond the last bar not drawn",
+  );
+  await expectRing(trigger);
+  await page.keyboard.press("Enter");
+  const removeIchimoku = menu.getByRole("menuitem", {
+    name: /^Remove Ichimoku/,
+  });
+  await arrowTo(page, removeIchimoku);
+  await page.keyboard.press("Enter");
+  await expect(legend).not.toContainText("Ichimoku");
+  await expect(legend).not.toContainText("projection beyond the last bar");
+
   // Reload: the saved selection comes back for DEMO.
   await page.reload();
   await openDemo(page, "30m");

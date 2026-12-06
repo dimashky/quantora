@@ -1,0 +1,27 @@
+# Phase 2F rulings
+
+Decisions made while building the research scanner (plan `docs/superpowers/plans/2026-12-08-phase2f-scanner.md`). Screen and benchmark rulings are appended by their tasks.
+
+## Rulings made while writing the plan
+
+- **(a)** Feature definitions as design section 3: window = latest 400 stored bars; `atr_percentile` mid-rank like regimes; `dist_*_250_pct` over up to 250 bars, percent relative to the close; `breakout` = the 2C rule with n = 20 on the last bar; `corr_change` = recent-60 minus prior-60 Pearson of aligned log returns against the benchmark using the 2E alignment.
+- **(b)** A feature that needs more bars than the instrument has is null; an instrument with fewer than 60 bars is `skipped` with a reason.
+- **(c)** `stale_bars` is approximate (see the S1 ruling below).
+- **(d)** `between` is inclusive; there is no `abs` operator, so `abs_ret_5` and `abs_corr_change` are derived features.
+- **(e)** Results keep at most 500 rows ordered by the chosen sort feature, highest first, nulls last.
+- **(f)** One scan at a time: a second request while a `scan_run` is active returns the active task id.
+- **(g)** Pruning keeps the 10 newest runs by `created_at`.
+
+## Rulings made in S1
+
+- Ruling: `stale_bars` = `max(0, (newest_last_ts - last_ts) // TF_MS[tf])`, where `newest_last_ts` is the largest end time among the primary datasets of the instruments being scanned (read from `coverage` when the scan is requested and stored in the task params, so a resumed scan uses the same value) and `last_ts` is the instrument's own last bar. Whole bars of nominal length; `1M` uses the 28-day nominal length. Approximate for equity daily bars; documented in ANALYSIS.md and KNOWN_LIMITATIONS.md.
+- Ruling: `compute_features` takes the benchmark as a `BenchmarkFrame` (open times and closes) instead of the plan's `benchmark_returns`, because the 2E alignment needs open times to match keys. It also takes `flagged_bars` and `newest_last_ts` as keyword arguments, so it stays pure.
+- Ruling: the benchmark need not be a member of the universe; it must exist (404 otherwise) and have a primary dataset at the scan's timeframe (422 otherwise). A correlation feature in a condition or as the sort without a benchmark is 422. A benchmark given with no correlation feature is ignored for filtering (the correlation columns are still filled). The benchmark's own row has null correlation features.
+- Ruling: `atr_percentile` is 0 to 1 (so the preset `>= 0.9` reads as the top tenth), over the finite ATR(14)/close values of the window with mid-rank ties; it needs 60 bars. This differs from the multi-timeframe summary's 0 to 100 and is stated in KNOWN_LIMITATIONS.md. Likewise `dist_high_250_pct`, `dist_low_250_pct` need 60 bars and use up to 250.
+- Ruling: `scanned` counts instruments whose features were computed (they may or may not match); skipped instruments (fewer than 60 bars, no dataset at the timeframe, unreadable, deleted mid-scan) are counted in `skipped_count` only. `matched` counts every match including rows beyond the 500 kept; progress counts all instruments to walk (those with a dataset).
+- Ruling: the default sort is the first condition's feature that is not a caveat field (`flagged_bars`, `stale_bars`, `last_ts`); with only caveat fields it is symbol order. The effective sort is stored in the run's `config.sort`. During the run only the best 500 hits are kept (so state and memory stay bounded); the order is deterministic (value, then symbol, then id), so a resumed scan gives identical hits.
+- Ruling: the task holds one 32 MB lease for the whole run (the queue's lease), not one per batch; "a lease per batch" is realised by reading `lease.batch_rows` before every batch, so the batch size follows pressure at that moment (8 normally, 4 elevated, minimum 1). The batch size scales with `lease.batch_rows / profile.batch_rows`.
+- Ruling: the universe (ids, skipped members, newest last bar) is resolved once when the scan is requested and stored in the task params, so a resumed scan walks the same list. `{kind: "all"}` means every instrument with a primary dataset at the timeframe, ordered by symbol; a watchlist is walked in its own order, and members without a dataset are listed as skipped ("no 1D bars"). A request whose universe has no instrument with data is a plain 422.
+- Ruling: an instrument whose bars cannot be read is skipped with the reason "The bars could not be read." (logged) rather than failing the scan; an instrument interrupted by cancel or shutdown is not counted, so a resume reads it again.
+- Ruling: `GET /analysis/scan/runs/{id}` for a pruned or unknown id is 404 `scan.not_found` with the hint to run the scan again.
+- Ruling: the scan audit row has kind `scan`, action `run` and detail `{run_id, matched, scanned, skipped}`; it is written in the same transaction as the run.

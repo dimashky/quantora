@@ -951,3 +951,227 @@ def test_mtf_omitted_list_is_ordered_longest_first(
     )
     d = post_mtf(client, auth, mtf_body(other)).json()
     assert [o["tf"] for o in d["omitted"]] == ["1D", "5m"]
+
+
+# --- /analysis/correlation and /analysis/regimes --------------------------------------------
+
+
+def corr_body(ids: list[int], **over: Any) -> dict[str, Any]:
+    return {"instrument_ids": ids, "tf": "1h", "start": T0, "end": FAR, "window": 20, **over}
+
+
+def post_corr(client: TestClient, auth: dict[str, str], payload: dict[str, Any]) -> Any:
+    return client.post("/analysis/correlation", json=payload, headers=auth)
+
+
+def regimes_body(iid: int, **over: Any) -> dict[str, Any]:
+    return {"instrument_id": iid, "tf": "1h", "start": T0, "end": FAR, **over}
+
+
+def post_regimes(client: TestClient, auth: dict[str, str], payload: dict[str, Any]) -> Any:
+    return client.post("/analysis/regimes", json=payload, headers=auth)
+
+
+@pytest.fixture
+def pair(ctx: EngineContext, aapl: int) -> tuple[int, int]:
+    other = add_instrument(ctx, "MSFT")
+    seed_bars(ctx, other, "1h", "alpaca", 100, step=HOUR, base=300.0)
+    return aapl, other
+
+
+def test_post_correlation_returns_shape_and_evidence(
+    client: TestClient, auth: dict[str, str], pair: tuple[int, int]
+) -> None:
+    r = post_corr(client, auth, corr_body(list(pair)))
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert set(d) == {
+        "matrix", "spearman", "n", "aligned_bars", "per_instrument", "pair", "notes",
+        "definitions_version", "evidence",
+    }  # fmt: skip
+    assert d["definitions_version"] == "2e" and d["n"] == 99 and d["aligned_bars"] == 100
+    assert len(d["matrix"]) == 2 and d["matrix"][0][0] == 1.0
+    assert d["matrix"][0][1] == d["matrix"][1][0] and d["matrix"][0][1] > 0.99
+    assert [p["bars"] for p in d["per_instrument"]] == [100, 100]
+    assert [p["dropped"] for p in d["per_instrument"]] == [0, 0]
+    p = d["pair"]
+    assert p["base_id"] == pair[0] and p["benchmark_id"] == pair[1]  # default: the second id
+    assert set(p) == {
+        "base_id", "benchmark_id", "window", "beta", "alpha_per_bar", "r2", "corr",
+        "residual_stdev", "recent", "prior", "full", "change", "rolling",
+    }  # fmt: skip
+    assert set(p["recent"]) == {"corr", "n", "lo", "hi"} and p["recent"]["n"] == 20
+    assert len(p["rolling"]) == 80 and set(p["rolling"][0]) == {"ts", "corr"}
+    assert [e["instrument_id"] for e in d["evidence"]] == list(pair)
+    assert all(e["kind"] == "calculated" and e["source"] == "alpaca" for e in d["evidence"])
+    assert all(e["adjust"] == "split" and e["sessions"] == "all" for e in d["evidence"])
+    assert any("not causation" in n for n in d["notes"])
+    # a chosen benchmark and source
+    third = pair[0]
+    r = post_corr(client, auth, corr_body([pair[1], third], benchmark_id=third))
+    assert r.status_code == 200 and r.json()["pair"]["benchmark_id"] == third
+    r = post_corr(client, auth, corr_body(list(pair), sources={str(pair[0]): "alpaca"}))
+    assert r.status_code == 200
+
+
+def test_post_correlation_requires_token_and_host(
+    client: TestClient, auth: dict[str, str], pair: tuple[int, int]
+) -> None:
+    assert client.post("/analysis/correlation", json=corr_body(list(pair))).status_code == 401
+    r = client.post(
+        "/analysis/correlation", json=corr_body(list(pair)), headers={**auth, "Host": "evil.com"}
+    )
+    assert r.status_code == 403
+
+
+def test_post_correlation_error_shape_unknown_instrument(
+    client: TestClient, auth: dict[str, str], pair: tuple[int, int]
+) -> None:
+    r = post_corr(client, auth, corr_body([pair[0], 99_999]))
+    assert r.status_code == 404
+    assert set(r.json()) >= {"code", "message", "hint"}
+
+
+def test_post_correlation_rejects_more_than_12_and_fewer_than_2(
+    client: TestClient, auth: dict[str, str], pair: tuple[int, int]
+) -> None:
+    assert post_corr(client, auth, corr_body(list(range(1, 14)))).status_code == 422
+    r = post_corr(client, auth, corr_body([pair[0]]))
+    assert r.status_code == 422 and set(r.json()) >= {"code", "message", "hint"}
+    assert post_corr(client, auth, corr_body([])).status_code == 422
+    # other bad values: window bounds, repeats, a benchmark that is not in the list
+    assert post_corr(client, auth, corr_body(list(pair), window=9)).status_code == 422
+    assert post_corr(client, auth, corr_body(list(pair), window=501)).status_code == 422
+    r = post_corr(client, auth, corr_body([pair[0], pair[0]]))
+    assert r.status_code == 422 and r.json()["code"] == "analysis.bad_params"
+    r = post_corr(client, auth, corr_body(list(pair), benchmark_id=99_999))
+    assert r.status_code == 422 and r.json()["code"] == "analysis.bad_params"
+    r = post_corr(client, auth, corr_body(list(pair), benchmark_id=pair[0]))  # the base itself
+    assert r.status_code == 422 and r.json()["code"] == "analysis.bad_params"
+
+
+def test_post_correlation_missing_dataset_is_plain_error(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, pair: tuple[int, int]
+) -> None:
+    bare = add_instrument(ctx, "NOBARS")
+    r = post_corr(client, auth, corr_body([pair[0], bare]))
+    assert r.status_code == 404 and r.json()["code"] == "bars.no_data"
+    assert "NOBARS" in r.json()["message"] and r.json()["hint"]
+    r = post_corr(client, auth, corr_body(list(pair), sources={str(pair[1]): "binance"}))
+    assert r.status_code == 404 and r.json()["code"] == "bars.no_data"
+    r = post_corr(client, auth, corr_body(list(pair), tf="1D"))
+    assert r.status_code == 404 and r.json()["code"] == "bars.no_data"
+
+
+def test_post_correlation_over_window_cap_is_plain_error(
+    client: TestClient,
+    auth: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    pair: tuple[int, int],
+) -> None:
+    monkeypatch.setattr("quantora_engine.analysis.service.MAX_WINDOW_BARS", 50)
+    r = post_corr(client, auth, corr_body(list(pair)))
+    assert r.status_code == 422 and r.json()["code"] == "analysis.window_too_large"
+
+
+def test_post_correlation_json_strict(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, pair: tuple[int, int]
+) -> None:
+    flat = add_instrument(ctx, "FLATC")
+    seed_zigzag(ctx, flat, 100, flat=True)  # every return is 0: no correlation, no beta
+    r = post_corr(client, auth, corr_body([pair[0], flat]))
+    d = json.loads(r.text, parse_constant=_no_constants)
+    assert r.status_code == 200
+    assert d["matrix"][0][1] is None and d["matrix"][1][1] is None
+    assert d["pair"]["beta"] is None and d["pair"]["corr"] is None
+    assert all(p["corr"] is None for p in d["pair"]["rolling"])
+    # fewer than 30 aligned returns: a result with nulls and a note, not an error
+    short = add_instrument(ctx, "SHORTC")
+    seed_bars(ctx, short, "1h", "alpaca", 10, step=HOUR, base=50.0)
+    r = post_corr(client, auth, corr_body([pair[0], short]))
+    d = json.loads(r.text, parse_constant=_no_constants)
+    assert r.status_code == 200 and d["n"] == 9 and d["aligned_bars"] == 10
+    assert d["matrix"] == [[None, None], [None, None]] and d["pair"]["rolling"] == []
+    assert any("30" in n for n in d["notes"])
+    assert [p["dropped"] for p in d["per_instrument"]] == [90, 0]
+
+
+def test_post_regimes_returns_shape_and_evidence(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    r = post_regimes(client, auth, regimes_body(aapl))
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert set(d) == {
+        "current", "segments", "summary", "min_history", "notes", "definitions_version",
+        "evidence",
+    }  # fmt: skip
+    assert d["definitions_version"] == "2e" and d["min_history"] == 60
+    assert set(d["current"]) == {"trend", "volatility", "momentum", "drawdown"}
+    assert d["current"]["trend"]["label"] == "up"
+    assert set(d["segments"]) == {"trend", "volatility", "momentum", "drawdown"}
+    assert d["segments"]["trend"][-1]["bars"] == 100 - 59
+    assert {r["dimension"] for r in d["summary"]} == set(d["segments"])
+    assert d["evidence"]["kind"] == "calculated" and d["evidence"]["source"] == "alpaca"
+    assert any("what follows" in n for n in d["notes"])
+    assert not any("score" in k or "composite" in k for k in d)
+
+
+def test_post_regimes_requires_token_and_host(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    assert client.post("/analysis/regimes", json=regimes_body(aapl)).status_code == 401
+    r = client.post(
+        "/analysis/regimes", json=regimes_body(aapl), headers={**auth, "Host": "evil.com"}
+    )
+    assert r.status_code == 403
+    r = post_regimes(client, auth, regimes_body(99_999))
+    assert r.status_code == 404 and set(r.json()) >= {"code", "message", "hint"}
+    r = post_regimes(client, auth, regimes_body(aapl, source="binance"))
+    assert r.status_code == 404 and r.json()["code"] == "bars.no_data"
+
+
+def test_post_regimes_json_strict(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, aapl: int
+) -> None:
+    flat = add_instrument(ctx, "FLATR")
+    seed_zigzag(ctx, flat, 120, flat=True)  # constant ATR and ROC: every percentile is 0.5
+    r = post_regimes(client, auth, regimes_body(flat))
+    d = json.loads(r.text, parse_constant=_no_constants)
+    assert r.status_code == 200
+    assert d["current"]["volatility"]["label"] == "normal"
+    assert d["current"]["momentum"]["label"] == "none"
+    assert d["current"]["trend"]["label"] == "sideways"
+    # fewer than 60 bars: labels and numbers are null, with a note
+    one = add_instrument(ctx, "ONER")
+    seed_bars(ctx, one, "1h", "alpaca", 3, step=HOUR)
+    r = post_regimes(client, auth, regimes_body(one))
+    d = json.loads(r.text, parse_constant=_no_constants)
+    assert r.status_code == 200 and d["current"]["trend"]["label"] is None
+    assert d["summary"] == [] and all(v == [] for v in d["segments"].values())
+    assert any("60" in n for n in d["notes"])
+
+
+def test_post_regimes_over_window_cap_is_plain_error(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch, aapl: int
+) -> None:
+    monkeypatch.setattr("quantora_engine.analysis.service.MAX_WINDOW_BARS", 50)
+    r = post_regimes(client, auth, regimes_body(aapl))
+    assert r.status_code == 422
+    assert r.json()["code"] == "analysis.window_too_large"
+    assert set(r.json()) >= {"code", "message", "hint"}
+
+
+def test_correlation_and_regimes_do_not_leak_lease(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, pair: tuple[int, int]
+) -> None:
+    assert post_corr(client, auth, corr_body(list(pair))).status_code == 200
+    assert post_regimes(client, auth, regimes_body(pair[0])).status_code == 200
+    bad_corr = corr_body(list(pair), start=T0 + 10 * HOUR, end=T0)
+    assert post_corr(client, auth, bad_corr).status_code != 200
+    missing = corr_body([pair[0], 99_999])
+    assert post_corr(client, auth, missing).status_code != 200
+    bad = regimes_body(pair[0], start=T0 + 10 * HOUR, end=T0)
+    assert post_regimes(client, auth, bad).status_code != 200
+    snap = ctx.rm.snapshot()
+    assert snap["used_mb"] == 0 and snap["active"] == []

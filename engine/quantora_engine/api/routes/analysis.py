@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from quantora_engine.analysis import chunks
 from quantora_engine.analysis import fingerprint as fp
+from quantora_engine.analysis.errors import BadParams
 from quantora_engine.analysis.evidence import (
     PROVISIONAL_MESSAGE,
     EvidenceMeta,
@@ -49,7 +50,11 @@ from quantora_engine.analysis.patterns import (
     Kind,
     compute_patterns,
 )
+from quantora_engine.analysis.regimes import DEFINITIONS_VERSION as REGIMES_VERSION
+from quantora_engine.analysis.regimes import RegimesCore, compute_regimes
 from quantora_engine.analysis.registry import REGISTRY, IndicatorDef, Spec, validate_specs
+from quantora_engine.analysis.relationships import DEFINITIONS_VERSION as CORR_VERSION
+from quantora_engine.analysis.relationships import CorrelationCore, Frame, compute_correlation
 from quantora_engine.analysis.service import CacheEvicted, Plan, PlanOutdated, SeriesRequest
 from quantora_engine.analysis.stats import (
     NOTES,
@@ -170,6 +175,42 @@ class MtfBody(BaseModel):
     timeframes: list[Timeframe] | None = Field(default=None, max_length=9)  # default: all
 
 
+class CorrelationBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    instrument_ids: list[int] = Field(min_length=2, max_length=12)  # the first is the base
+    tf: Timeframe
+    adjust: Literal["raw", "split"] = "split"
+    sessions: Literal["regular", "all"] = "all"
+    start: int
+    end: int
+    window: int = Field(default=60, ge=10, le=500)  # rolling and recent/prior length, returns
+    benchmark_id: int | None = None  # default: the second instrument
+    sources: dict[int, str] | None = None  # default: each dataset's primary source
+
+
+class CorrelationResponse(CorrelationCore):
+    definitions_version: str
+    evidence: list[EvidenceMeta]  # one per instrument, in `instrument_ids` order
+
+
+class RegimesBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    instrument_id: int
+    tf: Timeframe
+    source: str | None = None
+    adjust: Literal["raw", "split"] = "split"
+    sessions: Literal["regular", "all"] = "all"
+    start: int
+    end: int
+
+
+class RegimesResponse(RegimesCore):
+    definitions_version: str
+    evidence: EvidenceMeta
+
+
 class TaskStarted(BaseModel):
     task_id: str
 
@@ -183,27 +224,38 @@ def list_indicators() -> list[IndicatorDef]:
     return list(REGISTRY.values())
 
 
-def _resolve(
-    ctx: EngineContext, body: SeriesBody | StatsBody | LevelsBody | PatternsBody
+def _dataset(
+    ctx: EngineContext, instrument_id: int, tf: str, source: str | None
 ) -> tuple[str, str, bool]:
-    """(source, volume_scope, history_floor_set) for the requested dataset. Blocking."""
-    instrument = ctx.instruments.get(body.instrument_id)  # 404 for an unknown id
-    coverage = ctx.coverage.get(body.instrument_id)
-    source = body.source
+    """(source, volume_scope, history_floor_set) of an instrument's dataset. Blocking."""
+    instrument = ctx.instruments.get(instrument_id)  # 404 for an unknown id
+    coverage = ctx.coverage.get(instrument_id)
+    named = source is not None
     if source is None:
-        source = next((c.source for c in coverage if c.timeframe == body.tf and c.is_primary), None)
-    dataset = next((c for c in coverage if c.timeframe == body.tf and c.source == source), None)
+        source = next((c.source for c in coverage if c.timeframe == tf and c.is_primary), None)
+    dataset = next((c for c in coverage if c.timeframe == tf and c.source == source), None)
     if source is None or dataset is None:
         raise _NoData(
-            f"There are no {body.tf} bars for {instrument.symbol} yet.",
+            f"There are no {tf} bars for {instrument.symbol}"
+            + (f" from {source}." if named else " yet."),
             hint="Sync this timeframe or import a file.",
         )
-    floor = ctx.coverage.history_floor(body.instrument_id, body.tf, source)
+    floor = ctx.coverage.history_floor(instrument_id, tf, source)
     return source, dataset.volume_scope, floor is not None
 
 
+def _resolve(
+    ctx: EngineContext,
+    body: SeriesBody | StatsBody | LevelsBody | PatternsBody | RegimesBody,
+) -> tuple[str, str, bool]:
+    """(source, volume_scope, history_floor_set) for the requested dataset. Blocking."""
+    return _dataset(ctx, body.instrument_id, body.tf, body.source)
+
+
 def _provisional(
-    ctx: EngineContext, body: SeriesBody | StatsBody | LevelsBody | PatternsBody, floor_set: bool
+    ctx: EngineContext,
+    body: SeriesBody | StatsBody | LevelsBody | PatternsBody | RegimesBody,
+    floor_set: bool,
 ) -> bool:
     return _tf_provisional(ctx, body.instrument_id, body.tf, floor_set)
 
@@ -579,6 +631,116 @@ async def post_mtf(body: MtfBody, ctx: Ctx) -> Response:
     est = estimate(est_req, ctx.rm.profile.batch_rows, "interactive")
     async with ctx.rm.lease(est):
         result = await asyncio.to_thread(_mtf_work, ctx, body)
+    text = json.dumps(result.model_dump(mode="json"), allow_nan=False)
+    return Response(text, media_type="application/json")
+
+
+def _regimes_work(
+    ctx: EngineContext, req: SeriesRequest, scope: str, provisional: bool
+) -> RegimesResponse:
+    page, flags = ctx.analysis.read_window(req)
+    bars = _stat_bars(page, flags)
+    core = compute_regimes(bars, req.tf)
+    notes = [f"Volume scope of this dataset: {scope.replace('_', ' ')}."]
+    evidence = _window_evidence(req, scope, provisional, bars.ts, flags, notes)
+    return RegimesResponse(
+        **core.model_dump(), definitions_version=REGIMES_VERSION, evidence=evidence
+    )
+
+
+@router.post("/regimes", response_model=RegimesResponse)
+async def post_regimes(body: RegimesBody, ctx: Ctx) -> Response:
+    """Causal trend, volatility, momentum and drawdown labels of one bounded window. Inline
+    only, never cached."""
+    source, scope, floor_set = await asyncio.to_thread(_resolve, ctx, body)
+    specs = validate_specs(
+        [
+            Spec(id="sma", params={"n": 50}),
+            Spec(id="atr", params={"n": 14}),
+            Spec(id="roc", params={"n": 12}),
+        ],
+        tf=body.tf,
+    )
+    req = SeriesRequest(
+        instrument_id=body.instrument_id, tf=body.tf, source=source, adjust=body.adjust,
+        sessions=body.sessions, start=body.start, end=body.end, specs=tuple(specs),
+    )  # fmt: skip
+    await asyncio.to_thread(ctx.analysis.check_window, req)  # refuse before any lease
+    provisional = _provisional(ctx, body, floor_set)
+    est = estimate(req, ctx.rm.profile.batch_rows, "interactive")
+    async with ctx.rm.lease(est):
+        result = await asyncio.to_thread(_regimes_work, ctx, req, scope, provisional)
+    text = json.dumps(result.model_dump(mode="json"), allow_nan=False)
+    return Response(text, media_type="application/json")
+
+
+def _check_correlation_body(body: CorrelationBody) -> int:
+    """The benchmark's id (the second instrument when none is named); plain errors for a
+    repeated instrument, a benchmark outside the list and sources for strangers."""
+    ids = body.instrument_ids
+    if len(set(ids)) != len(ids):
+        raise BadParams(
+            "An instrument appears more than once in the list.",
+            "Pick each instrument once.",
+        )
+    benchmark = body.benchmark_id if body.benchmark_id is not None else ids[1]
+    if benchmark not in ids[1:]:
+        raise BadParams(
+            "The benchmark must be one of the other instruments in the list.",
+            "Choose a benchmark from the comparison instruments, not the base instrument.",
+        )
+    if body.sources and not set(body.sources) <= set(ids):
+        raise BadParams(
+            "A source was named for an instrument that is not in the list.",
+            "Name sources only for the instruments you are comparing.",
+        )
+    return benchmark
+
+
+def _correlation_work(
+    ctx: EngineContext, body: CorrelationBody, benchmark: int
+) -> CorrelationResponse:
+    frames: list[Frame] = []
+    classes: list[str] = []
+    evidence: list[EvidenceMeta] = []
+    for iid in body.instrument_ids:  # one instrument at a time: only ts and close are kept
+        instrument = ctx.instruments.get(iid)  # 404 for an unknown id
+        source, scope, floor_set = _dataset(ctx, iid, body.tf, (body.sources or {}).get(iid))
+        req = SeriesRequest(
+            instrument_id=iid, tf=body.tf, source=source, adjust=body.adjust,
+            sessions=body.sessions, start=body.start, end=body.end, specs=(),
+        )  # fmt: skip
+        page, flags = ctx.analysis.read_window(req)
+        ts = page.column("ts").cast(pa.int64()).to_numpy()
+        close = page.column("close").to_numpy()
+        evidence.append(
+            _window_evidence(
+                req, scope, _tf_provisional(ctx, iid, body.tf, floor_set), ts, flags, []
+            )
+        )
+        frames.append(Frame(instrument_id=iid, symbol=instrument.symbol, ts=ts, close=close))
+        classes.append(instrument.asset_class)
+    core = compute_correlation(
+        frames, classes, tf=body.tf, window=body.window,
+        benchmark=body.instrument_ids.index(benchmark),
+    )  # fmt: skip
+    return CorrelationResponse(**core.model_dump(), definitions_version=CORR_VERSION,
+                               evidence=evidence)  # fmt: skip
+
+
+@router.post("/correlation", response_model=CorrelationResponse)
+async def post_correlation(body: CorrelationBody, ctx: Ctx) -> Response:
+    """Correlation, beta and rolling correlation of the aligned returns of 2 to 12
+    instruments. Inline only, never cached."""
+    benchmark = _check_correlation_body(body)
+    specs = validate_specs([Spec(id="sma", params={"n": 50})], tf=body.tf)
+    est_req = SeriesRequest(
+        instrument_id=body.instrument_ids[0], tf=body.tf, source="", adjust=body.adjust,
+        sessions=body.sessions, start=body.start, end=body.end, specs=tuple(specs),
+    )  # fmt: skip
+    est = estimate(est_req, ctx.rm.profile.batch_rows, "interactive")
+    async with ctx.rm.lease(est):
+        result = await asyncio.to_thread(_correlation_work, ctx, body, benchmark)
     text = json.dumps(result.model_dump(mode="json"), allow_nan=False)
     return Response(text, media_type="application/json")
 

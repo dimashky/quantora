@@ -5,7 +5,12 @@ from hypothesis import strategies as st
 from numpy.typing import NDArray
 
 from quantora_engine.analysis.kernels import KERNELS, KernelInput, run_kernel
-from quantora_engine.analysis.kernels.state import anchor_keys, decode_state, encode_state
+from quantora_engine.analysis.kernels.state import (
+    anchor_keys,
+    decode_state,
+    encode_state,
+    slot_keys,
+)
 from quantora_engine.analysis.registry import REGISTRY, ResolvedSpec, Spec, validate_specs
 from tests.analysis.test_golden import _read
 
@@ -32,6 +37,7 @@ def kin(
         volume=vol,
         volume_missing=np.array(missing if missing is not None else [False] * n, dtype=np.bool_),
         anchor=np.zeros(n, dtype=np.int64),
+        slot=np.zeros(n, dtype=np.int64),
         periods_per_year=252.0,
     )
 
@@ -45,6 +51,7 @@ def sl(x: KernelInput, a: int, b: int) -> KernelInput:
         x.volume[a:b],
         x.volume_missing[a:b],
         x.anchor[a:b],
+        x.slot[a:b],
         x.periods_per_year,
     )
 
@@ -189,6 +196,7 @@ def khlc(high: list[float], low: list[float], close: list[float]) -> KernelInput
         x.volume,
         x.volume_missing,
         x.anchor,
+        x.slot,
         x.periods_per_year,
     )
 
@@ -203,6 +211,7 @@ def _golden_input() -> KernelInput:
         volume=d["volume"],
         volume_missing=d["volume_missing"].astype(np.bool_),
         anchor=d["anchor"].astype(np.int64),
+        slot=slot_keys(d["ts"].astype(np.int64), "crypto"),
         periods_per_year=252.0,
     )
 
@@ -386,6 +395,7 @@ def khlcv(
         np.array(volume, dtype=np.float64),
         np.array(missing if missing is not None else [False] * len(close), dtype=np.bool_),
         x.anchor,
+        x.slot,
         x.periods_per_year,
     )
 
@@ -664,3 +674,102 @@ def test_composed_group_chunked_equals_one_shot(
     for name in whole:
         assert whole[name].shape == (m,)
         assert whole[name].tobytes() == chunk[name].tobytes()
+
+
+# ---- Phase 2C: relvol_tod and the slot key ----
+
+
+def _ms(stamp: str) -> int:
+    return int(np.datetime64(stamp, "ms").astype(np.int64))
+
+
+def test_slot_keys_equity_uses_new_york_time() -> None:
+    summer = _ms("2024-07-01T13:30")  # 09:30 EDT
+    winter = _ms("2024-01-02T14:30")  # 09:30 EST
+    got = slot_keys(np.array([summer, winter], dtype=np.int64), "equity")
+    assert got.tolist() == [570, 570]
+    assert slot_keys(np.array([summer], dtype=np.int64), "etf").tolist() == [570]
+    assert got.dtype == np.int64
+
+
+def test_slot_keys_crypto_is_utc_minute() -> None:
+    got = slot_keys(np.array([_ms("2024-01-02T13:30"), _ms("2024-07-01T00:00")]), "crypto")
+    assert got.tolist() == [13 * 60 + 30, 0]
+    with pytest.raises(ValueError):
+        slot_keys(np.array([0], dtype=np.int64), "fx")
+
+
+def ispec(id_: str, **params: float) -> ResolvedSpec:
+    return validate_specs([Spec(id=id_, params=dict(params))], tf="30m")[0]
+
+
+def kslot(slots: list[int], volume: list[float], missing: list[bool] | None = None) -> KernelInput:
+    x = kin([1.0] * len(slots), volume, missing)
+    return KernelInput(
+        x.ts, x.high, x.low, x.close, x.volume, x.volume_missing, x.anchor,
+        np.array(slots, dtype=np.int64), x.periods_per_year,
+    )  # fmt: skip
+
+
+def test_relvol_tod_hand_case() -> None:
+    x = kslot([570, 600, 570, 601, 570, 602], [10, 5, 20, 5, 30, 5])
+    out, _ = run_kernel(ispec("relvol_tod", n=2), x, None)
+    v = out["value"]
+    assert v[4] == 30 / 15.0
+    assert np.isnan(v[[0, 1, 2, 3, 5]]).all()
+
+
+def test_relvol_tod_skips_missing_volume_bars() -> None:
+    x = kslot([5, 5, 5, 5], [10, 99, 20, 30], [False, True, False, False])
+    v = run_kernel(ispec("relvol_tod", n=2), x, None)[0]["value"]
+    assert np.isnan(v[:3]).all()  # own volume missing, then only one earlier volume
+    assert v[3] == 30 / 15.0  # the 99 never entered the slot history
+
+
+def test_relvol_tod_zero_mean_is_nan() -> None:
+    out, _ = run_kernel(ispec("relvol_tod", n=2), kslot([7, 7, 7], [0, 0, 5]), None)
+    assert np.isnan(out["value"][2])
+
+
+@settings(max_examples=120, deadline=None)
+@given(
+    data=st.data(),
+    m=st.integers(1, 90),
+    n=st.integers(2, 6),
+    nslots=st.integers(1, 5),
+)
+def test_relvol_tod_chunked_equals_one_shot(
+    data: st.DataObject, m: int, n: int, nslots: int
+) -> None:
+    slots = data.draw(st.lists(st.integers(0, nslots - 1), min_size=m, max_size=m))
+    vol = data.draw(st.lists(st.floats(0.0, 1e6), min_size=m, max_size=m))
+    miss = data.draw(st.lists(st.booleans(), min_size=m, max_size=m))
+    x = kslot(slots, vol, miss)
+    rs = ispec("relvol_tod", n=n)
+    cuts = data.draw(st.lists(st.integers(0, m), max_size=6))
+    whole, _ = run_kernel(rs, x, None)
+    chunk = _chunked(rs, x, cuts)
+    assert whole["value"].tobytes() == chunk["value"].tobytes()
+
+
+def test_relvol_tod_state_keeps_n_volumes_per_slot() -> None:
+    x = kslot([1, 2] * 6, [float(i) for i in range(12)])
+    _, st_ = run_kernel(ispec("relvol_tod", n=3), x, None)
+    assert set(st_["slots"]) == {"1", "2"}
+    assert all(len(v) == 3 for v in st_["slots"].values())
+
+
+def test_relvol_tod_rejected_on_daily() -> None:
+    with pytest.raises(Exception, match="intraday|4h|VWAP|bars"):  # noqa: B017
+        validate_specs([Spec(id="relvol_tod")], tf="1D")
+    assert validate_specs([Spec(id="relvol_tod")], tf="30m")[0].prefix == "relvol_tod_20"
+
+
+def test_relvol_tod_registry() -> None:
+    d = REGISTRY["relvol_tod"]
+    assert (d.family, d.cluster, d.inputs) == ("volume", "volume_flow", ("volume",))
+    assert d.needs_volume and d.intraday_only and not d.recursive
+    assert tuple(o.name for o in d.outputs) == ("value",)
+    for n in (1, 251):
+        with pytest.raises(Exception):  # noqa: B017,PT011
+            validate_specs([Spec(id="relvol_tod", params={"n": n})], tf="30m")

@@ -68,6 +68,35 @@ def relvol(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[
     return {"value": out}, {"tail_volume": [float(v) for v in pool[max(0, len(pool) - n) :]]}
 
 
+def relvol_tod(
+    rs: ResolvedSpec, x: KernelInput, state: State | None
+) -> tuple[dict[str, F64], State]:
+    """Volume over the mean volume of the same time-of-day slot on the n previous days.
+
+    Each slot keeps its own last n non-missing volumes (the current bar is excluded from its
+    own mean). Null until the slot holds n earlier volumes, on a missing-volume bar, or when
+    the slot's mean is zero. Slots a session never visits (early closes, halts) simply have
+    no new entry that day.
+    """
+    n = int(rs.params["n"])
+    slots: dict[int, list[float]] = {
+        int(k): [float(v) for v in vals] for k, vals in (state or {}).get("slots", {}).items()
+    }
+    out = np.full(len(x.volume), np.nan, dtype=np.float64)
+    for i in range(len(x.volume)):
+        if x.volume_missing[i]:
+            continue
+        hist = slots.setdefault(int(x.slot[i]), [])
+        vol = float(x.volume[i])
+        if len(hist) >= n:
+            mean = float(np.array(hist, dtype=np.float64).mean())
+            if mean != 0.0:
+                out[i] = vol / mean
+        hist.append(vol)
+        del hist[: max(0, len(hist) - n)]
+    return {"value": out}, {"slots": {str(k): v for k, v in slots.items()}}
+
+
 def _roll(new: F64, tail: F64, n: int) -> tuple[F64, F64]:
     """Windows of length n ending at each new value, given the tail carried from before.
 

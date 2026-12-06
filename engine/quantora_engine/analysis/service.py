@@ -6,8 +6,8 @@ valid only when its key equals the key computed now.
 
 - Recursive indicators (`ema`, `rsi`, `macd`, `atr`, `obv`) chain on the previous chunk's
   KEY: a change anywhere invalidates that chunk and every later one.
-- Rolling and anchored ones (`sma`, `bbands`, `relvol`, `vwap`) chain on a digest of the
-  previous chunk's carried STATE (their whole dependency on the past). A change invalidates
+- Rolling and anchored ones (`sma`, `bbands`, `relvol`, `relvol_tod`, `vwap`) chain on a digest
+  of the previous chunk's carried STATE (their whole dependency on the past). A change invalidates
   its chunk, and a later chunk only if the state it starts from changed. While the previous
   chunk is still to be recomputed that state is unknown, so the chunk counts as stale until
   `execute` gets there and can compare.
@@ -34,7 +34,7 @@ from quantora_engine.analysis.evidence import (
     Provisional,
     to_schema_metadata,
 )
-from quantora_engine.analysis.kernels import KernelInput, State, anchor_keys, run_kernel
+from quantora_engine.analysis.kernels import KernelInput, State, anchor_keys, run_kernel, slot_keys
 from quantora_engine.analysis.registry import REGISTRY, ResolvedSpec, column_names, volume_window
 from quantora_engine.data.bars import read_bars
 from quantora_engine.data.coverage import CoverageRepo
@@ -296,7 +296,7 @@ class AnalysisService:
         plan.cursor = i
         return done
 
-    def _read(self, plan: Plan, i: int, need_anchor: bool) -> KernelInput:
+    def _read(self, plan: Plan, i: int, need_anchor: bool, need_slot: bool) -> KernelInput:
         r = plan.req
         adjust, sessions = _check(r)
         ch = plan.chunks[i]
@@ -326,11 +326,19 @@ class AnalysisService:
             anchor=anchor_keys(ts, plan.asset_class)
             if need_anchor
             else np.zeros(len(ts), dtype=np.int64),
+            slot=slot_keys(ts, plan.asset_class)
+            if need_slot
+            else np.zeros(len(ts), dtype=np.int64),
             periods_per_year=periods_per_year(r.tf, plan.asset_class),
         )
 
     def _compute(self, plan: Plan, i: int, todo: list[tuple[SpecPlan, State | None]]) -> None:
-        x = self._read(plan, i, any(sp.spec.id == "vwap" for sp, _ in todo))
+        x = self._read(
+            plan,
+            i,
+            any(sp.spec.id == "vwap" for sp, _ in todo),
+            any(sp.spec.id == "relvol_tod" for sp, _ in todo),
+        )
         for sp, state in todo:
             key = sp.keys[i]
             assert key is not None

@@ -8,6 +8,7 @@ import pytest
 from numpy.typing import NDArray
 
 from quantora_engine.analysis.kernels import KernelInput, anchor_keys, run_kernel
+from quantora_engine.analysis.kernels.state import slot_keys
 from quantora_engine.analysis.registry import Spec, validate_specs
 
 FIX = Path(__file__).parent / "fixtures"
@@ -35,6 +36,7 @@ def golden_in() -> KernelInput:
         volume=d["volume"],
         volume_missing=d["volume_missing"].astype(np.bool_),
         anchor=d["anchor"].astype(np.int64),
+        slot=slot_keys(d["ts"].astype(np.int64), "crypto"),
         periods_per_year=252.0,
     )
 

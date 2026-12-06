@@ -27,6 +27,7 @@ class KernelInput:
     volume: NDArray[np.float64]
     volume_missing: NDArray[np.bool_]
     anchor: NDArray[np.int64]  # session key for vwap (see anchor_keys)
+    slot: NDArray[np.int64]  # minute of the exchange (or UTC) day, 0..1439 (see slot_keys)
     periods_per_year: float  # bars per year for this timeframe and asset class
 
 
@@ -67,6 +68,22 @@ def anchor_keys(ts_ms: NDArray[np.int64], asset_class: str) -> NDArray[np.int64]
     Equities and ETFs use the New York date (so post-market bars stay with their
     session and a DST change cannot move a bar); crypto uses the UTC date.
     """
+    local = _local_ms(ts_ms, asset_class)
+    result: NDArray[np.int64] = local.astype("datetime64[D]").astype(np.int64)
+    return result
+
+
+def slot_keys(ts_ms: NDArray[np.int64], asset_class: str) -> NDArray[np.int64]:
+    """Minute of the local day, 0..1439: New York time for equities and ETFs (so 09:30 is
+    slot 570 in summer and winter alike), UTC for crypto."""
+    local = _local_ms(ts_ms, asset_class)
+    day = local.astype("datetime64[D]").astype("datetime64[ms]")
+    result: NDArray[np.int64] = ((local - day) // np.timedelta64(60_000, "ms")).astype(np.int64)
+    return result
+
+
+def _local_ms(ts_ms: NDArray[np.int64], asset_class: str) -> NDArray[np.datetime64]:
+    """Epoch milliseconds shifted to wall-clock time in the asset class's exchange zone."""
     if asset_class not in ("equity", "etf", "crypto"):
         raise ValueError(f"unknown asset class '{asset_class}'")
     ms = np.asarray(ts_ms, dtype=np.int64)
@@ -85,5 +102,5 @@ def anchor_keys(ts_ms: NDArray[np.int64], asset_class: str) -> NDArray[np.int64]
         local = ms.astype("datetime64[ms]") + offs[inverse.reshape(-1)]
     else:
         local = ms.astype("datetime64[ms]")
-    result: NDArray[np.int64] = local.astype("datetime64[D]").astype(np.int64)
-    return result
+    shifted: NDArray[np.datetime64] = local
+    return shifted

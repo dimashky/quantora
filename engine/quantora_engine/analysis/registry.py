@@ -194,6 +194,18 @@ REGISTRY: dict[str, IndicatorDef] = {
             needs_volume=True,
         ),
         _def(
+            "relvol_tod",
+            "Relative volume (time of day)",
+            "volume",
+            "volume_flow",
+            ("volume",),
+            _out("value"),
+            (ParamSpec(name="n", kind="int", default=20, min=2, max=250),),
+            recursive=False,
+            needs_volume=True,
+            intraday_only=True,
+        ),
+        _def(
             "stoch",
             "Stochastic oscillator",
             "momentum",
@@ -400,7 +412,7 @@ def _resolve(spec: Spec, tf: str) -> ResolvedSpec:
     if ind.intraday_only and tf not in INTRADAY_TFS:
         raise _bad(
             f"{ind.label} cannot be calculated on {tf} bars.",
-            "VWAP needs intraday bars (4h or shorter) because it restarts each session.",
+            f"{ind.label} needs intraday bars (4h or shorter), because it works within a day.",
         )
     values: dict[str, Number] = {
         p.name: _resolve_param(ind, p, spec.params.get(p.name, p.default)) for p in ind.params

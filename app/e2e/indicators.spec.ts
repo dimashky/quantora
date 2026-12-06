@@ -247,7 +247,7 @@ test("indicators: add, read, remove and restore by keyboard", async ({
     timeframesPanel.getByRole("columnheader", { name: /score|direction/i }),
   ).toHaveCount(0);
   // Relationships is the next stop: with nothing chosen it says what to pick and
-  // calculates nothing (no tables), and its picker is a labelled control.
+  // calculates nothing (no tables). The picker itself is covered by the unit tests.
   await page.keyboard.press("ArrowRight");
   const relationshipsTab = page.getByRole("tab", { name: "Relationships" });
   await expect(relationshipsTab).toBeFocused();

@@ -4,8 +4,8 @@ Decisions made while building the relationships and regimes endpoints (plan `doc
 
 ## Rulings made while writing the plan
 
-- **(a)** Alignment keys: exact open ts for intraday; for 1D and above the session date (America/New_York for equity/etf, UTC for crypto); only keys common to all instruments; returns between consecutive common keys.
-- **(b)** `volatility` and `momentum` percentiles use the trailing 250 bars but are emitted once 60 bars exist (field `min_history` states 60; below 250 the percentile is over fewer bars, noted in the evidence).
+- **(a)** Alignment keys: exact open ts for intraday; for 1D the session date (America/New_York for equity/etf, UTC for crypto), for 1W the Monday of that date's week and for 1M its year and month (final review I1: a week or month stamped from its first trading day still meets a calendar-start bar); only keys common to all instruments; returns between consecutive common keys.
+- **(b)** `volatility` and `momentum` percentiles use the trailing 250 bars but are emitted once 60 bars exist (field `min_history` states 60; below 250 the percentile is over fewer bars, noted in the top-level `notes`, not the evidence block, and the response's `bars` says how many were read).
 - **(c)** The base instrument is the first id; `benchmark_id` defaults to the second id.
 - **(d)** Fisher-z intervals assume independent returns and use n - 3; reported as such.
 - **(e)** The rolling series is computed in full then thinned to at most 400 points by even index stride including the last point.
@@ -31,7 +31,8 @@ Decisions made while building the relationships and regimes endpoints (plan `doc
 - Ruling: a segment is a run of one label over consecutive bars; an unlabelled bar ends a run. At most the 200 most recent come back per dimension; the summary counts every run. `end_ts` is the open time of the run's last bar.
 - Ruling: summary rows exist for every label of a dimension once any bar is labelled (zero-share labels have null means and `n` 0) and the list is empty when no bar is labelled. `mean_return` and `stdev_return` (sample, n - 1; null under 2) are over the log returns ending at the labelled bars themselves, so the return of a bar that earned a label is part of its label's sample; the notes say so. They are not the return that followed.
 - Ruling: `segments` is generated as `{[key: string]: Segment[]}` in the app types (a dict keyed by dimension); the four keys are always present.
-- Ruling: both endpoints use `check_window` before any lease (a 20,000-bar cap per instrument), read each instrument's dataset one after another and keep only open times and closes; one interactive lease with the same estimate as MTF covers the request.
+- Ruling: regimes calls `check_window` before the lease; correlation reads each instrument's dataset one after another inside the lease (the 20,000-bar cap per instrument is enforced by `read_window`, and the error names the instrument that went over), keeping only open times and closes. One interactive lease sized like MTF's (one instrument, deliberately: only open times and closes are held) covers the request.
+- Ruling (final review): an intraday request that mixes equity/etf with crypto and aligns fewer than 30 returns adds a note that equity 1h and 4h bars start at 09:30 New York time and never share open times with crypto hour bars (use 30m or 1D). A zero SMA slope in the Regimes tab reads "was flat"; its sentences say "the N bars loaded" instead of "the trailing 250 bars" when fewer than 250 were read.
 - Ruling: latency on 20,000 1h bars per instrument, five runs: correlation 3 instruments 0.062 / 0.068 / 0.21 s (min / median / max), 12 instruments 0.356 / 0.381 / 0.401 s, regimes 0.070 / 0.071 / 0.086 s (HARDWARE.md). No limitation recorded for the time.
 
 ## Chart side (task P2)

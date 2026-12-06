@@ -405,3 +405,25 @@ def test_window_too_large(
         read(svc, plan)
     assert e.value.code == "analysis.window_too_large"
     assert e.value.hint and "shorter" in e.value.hint
+
+
+def test_first_valid_scan_fetches_each_chunk_once_per_spec(
+    ctx: EngineContext, svc: AnalysisService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The series-wide scan covers every output of a spec in one pass over its chunks."""
+    iid = add_instrument(ctx, "AAA")
+    ts = seed_bars(ctx, iid, "1h", "alpaca", 4 * CHUNK, t0=aligned_t0())
+    sp = specs(("bbands", {"n": 5, "k": 2.0}))
+    plan = run_all(
+        svc, service.SeriesRequest(iid, "1h", "alpaca", "split", "all", ts[3 * CHUNK], ts[-1], sp)
+    )
+    calls: list[int] = []
+    original = svc._chunk_values
+    monkeypatch.setattr(
+        svc, "_chunk_values", lambda p, s, i: (calls.append(i), original(p, s, i))[1]
+    )
+    _, ev = read(svc, plan)
+    assert ev.first_valid["bbands_5_2p0.upper"] == ts[4]
+    window_chunks = [i for i in range(len(plan.chunks)) if svc._in_window(plan, i)]
+    assert len(calls) == len(set(calls)) and calls.count(0) == 1
+    assert len(calls) == len(window_chunks) + 1  # the scan stops at chunk 0, where all are found

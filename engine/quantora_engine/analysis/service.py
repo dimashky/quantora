@@ -452,26 +452,44 @@ class AnalysisService:
         return pa.Table.from_arrays(columns, schema=schema), evidence
 
     def _first_valid_ts(
-        self, plan: Plan, sp: SpecPlan, output: str, ts: np.ndarray, null: np.ndarray
-    ) -> int | None:
-        """Series-wide ts of the output's first non-null value. Looks through the chunks from
-        the series start up to the window's first chunk; from there the window holds it."""
+        self,
+        plan: Plan,
+        sp: SpecPlan,
+        outputs: list[str],
+        ts: np.ndarray,
+        null: dict[str, np.ndarray],
+    ) -> dict[str, int | None]:
+        """Series-wide ts of each output's first non-null value, in one pass over the spec's
+        chunks (each is fetched once, however many outputs). Looks through the chunks from the
+        series start up to the window's first chunk, stopping once every output has a value;
+        from there the window holds it."""
         r = plan.req
         span = chunks.chunk_span_ms(r.tf)
+        found: dict[str, int | None] = {}
         for i, ch in enumerate(plan.chunks):
-            if self._in_window(plan, i):
+            if self._in_window(plan, i) or len(found) == len(outputs):
                 break
-            vals = self._chunk_values(plan, sp, i).column(output).to_numpy()
-            valid = np.flatnonzero(~np.isnan(vals))
-            if len(valid):
-                page = read_bars(
-                    self._db, r.instrument_id, r.tf, r.source,
-                    start=ch.start, end=ch.start + span - 1,
-                    sessions=cast(Sessions, r.sessions), adjust=cast(Adjust, r.adjust),
-                )  # fmt: skip
-                return int(page.column("ts").cast(pa.int64()).to_numpy()[int(valid[0])])
-        valid = np.flatnonzero(~null)
-        return int(ts[valid[0]]) if len(valid) else None
+            table = self._chunk_values(plan, sp, i)
+            ts_chunk: np.ndarray | None = None
+            for out in outputs:
+                if out in found:
+                    continue
+                valid = np.flatnonzero(~np.isnan(table.column(out).to_numpy()))
+                if not len(valid):
+                    continue
+                if ts_chunk is None:
+                    page = read_bars(
+                        self._db, r.instrument_id, r.tf, r.source,
+                        start=ch.start, end=ch.start + span - 1,
+                        sessions=cast(Sessions, r.sessions), adjust=cast(Adjust, r.adjust),
+                    )  # fmt: skip
+                    ts_chunk = page.column("ts").cast(pa.int64()).to_numpy()
+                found[out] = int(ts_chunk[int(valid[0])])
+        for out in outputs:
+            if out not in found:
+                valid = np.flatnonzero(~null[out])
+                found[out] = int(ts[valid[0]]) if len(valid) else None
+        return found
 
     def _evidence(
         self,
@@ -502,12 +520,13 @@ class AnalysisService:
         for sp in plan.specs:
             ind = REGISTRY[sp.spec.id]
             needs_volume = needs_volume or ind.needs_volume
-            for o in ind.outputs:
-                if o.kind == "flag":
-                    continue
+            value_outs = [o for o in ind.outputs if o.kind != "flag"]
+            nulls = {o.name: np.isnan(arrays[f"{sp.spec.prefix}.{o.name}"]) for o in value_outs}
+            firsts = self._first_valid_ts(plan, sp, [o.name for o in value_outs], ts, nulls)
+            for o in value_outs:
                 name = f"{sp.spec.prefix}.{o.name}"
-                null = np.isnan(arrays[name])
-                fv = self._first_valid_ts(plan, sp, o.name, ts, null)
+                null = nulls[o.name]
+                fv = firsts[o.name]
                 first_valid[name] = fv
                 early = ts < fv if fv is not None else np.ones(len(ts), dtype=bool)
                 by_volume = null & missing if ind.needs_volume else np.zeros_like(null)

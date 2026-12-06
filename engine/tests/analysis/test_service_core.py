@@ -21,6 +21,7 @@ from quantora_engine.context import EngineContext
 from quantora_engine.data.bars import merge_bars, read_bars
 from quantora_engine.data.flags import MISSING_VOLUME_BIT, flag_page
 from quantora_engine.data.providers.base import TF_MS
+from quantora_engine.store.duckdb import CACHE_SCHEMA_VERSION
 from tests.api.seed import HOUR, T0, add_instrument, seed_bars
 
 CHUNK = 16
@@ -200,10 +201,18 @@ def test_plan_runs_from_first_bar_to_chunk_of_end(ctx: EngineContext, svc: Analy
         assert all(sp.stale) and len(sp.keys) == 3
     ema = next(sp for sp in plan.specs if sp.spec.id == "ema")
     assert ema.keys[0] == fp.chain_key(
-        fp.FIRST_LINK, plan.chunks[0].input_hash, ema.spec.key, fp.ENGINE_VERSION, 1
+        fp.FIRST_LINK,
+        plan.chunks[0].input_hash,
+        ema.spec.key,
+        fp.ENGINE_VERSION,
+        CACHE_SCHEMA_VERSION,
     )
     assert ema.keys[1] == fp.chain_key(
-        ema.keys[0], plan.chunks[1].input_hash, ema.spec.key, fp.ENGINE_VERSION, 1
+        ema.keys[0],
+        plan.chunks[1].input_hash,
+        ema.spec.key,
+        fp.ENGINE_VERSION,
+        CACHE_SCHEMA_VERSION,
     )
 
 

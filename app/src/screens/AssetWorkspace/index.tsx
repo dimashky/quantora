@@ -493,6 +493,12 @@ export function AssetWorkspace() {
                   }
                 : null
             }
+            stats={{
+              dataset,
+              sessions: current?.sessions ?? sessions,
+              ready: current !== undefined && shown?.key === key,
+              zoneLabel: instrument?.asset_class === "crypto" ? "UTC" : "ET",
+            }}
             onFocusIssue={focusAsset}
           />
         </div>

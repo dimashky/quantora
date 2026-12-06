@@ -11,7 +11,14 @@
  */
 
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { type KeyboardEvent, type ReactNode, useMemo, useRef } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { Button } from "../../design/primitives";
 import { DRAWER_MAX, DRAWER_MIN, DRAWER_STEP } from "./layout";
@@ -33,7 +40,16 @@ import {
   columnPrefixFor,
 } from "../../engine/indicators";
 import { formatInZone } from "../../shared/time";
-import type { CorporateAction, Coverage, Instrument, Issue } from "./data";
+import type {
+  CorporateAction,
+  Coverage,
+  DatasetSel,
+  Instrument,
+  Issue,
+  Sessions,
+} from "./data";
+import { StatsPanel } from "./StatsPanel";
+import { useStats } from "./useStats";
 import { instanceLabel } from "./indicatorSeries";
 import { specKey } from "./layout";
 import type { BarWindow } from "./window";
@@ -81,9 +97,26 @@ export interface EvidenceDrawerProps {
     /** The display zone for times; UTC when absent. */
     zone?: string;
   } | null;
+  /** What the Statistics tab calculates over: the bars window above, for this dataset. */
+  stats?: {
+    dataset: DatasetSel | null;
+    sessions: Sessions;
+    /** The chart's bars are the ones asked about. */
+    ready: boolean;
+    /** What volume-by-time slots are in ("ET" or "UTC"). */
+    zoneLabel: string;
+  } | null;
 }
 
+type TabId = "evidence" | "statistics";
+const TABS: readonly { id: TabId; label: string }[] = [
+  { id: "evidence", label: "Evidence" },
+  { id: "statistics", label: "Statistics" },
+];
+
 const ROW_HEIGHT = 52;
+/** The breakout lookback the statistics ask for (the engine default). */
+const BREAKOUT_N = 20;
 
 const MARK_KEY: readonly {
   kind: string;
@@ -126,6 +159,26 @@ const MARK_KEY: readonly {
 export function EvidenceDrawer(props: EvidenceDrawerProps) {
   const { id, open, instrument, tf, sources, source, win, issues } = props;
   const current = sources.find((s) => s.source === source);
+  const [tab, setTab] = useState<TabId>("evidence");
+  const tabsId = useId();
+  const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({
+    evidence: null,
+    statistics: null,
+  });
+
+  /** Arrow keys, Home and End move between tabs (and select them). */
+  const onTabKey = (e: KeyboardEvent, at: number) => {
+    let to = -1;
+    if (e.key === "ArrowRight") to = (at + 1) % TABS.length;
+    else if (e.key === "ArrowLeft") to = (at - 1 + TABS.length) % TABS.length;
+    else if (e.key === "Home") to = 0;
+    else if (e.key === "End") to = TABS.length - 1;
+    const next = TABS[to];
+    if (!next) return;
+    e.preventDefault();
+    setTab(next.id);
+    tabRefs.current[next.id]?.focus();
+  };
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Escape" && !e.defaultPrevented) {
@@ -175,7 +228,39 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
         </button>
       </header>
 
-      <div className="q-drawer-body">
+      <div className="q-drawer-tabs" role="tablist" aria-label="Evidence views">
+        {TABS.map((t, i) => (
+          <button
+            key={t.id}
+            ref={(el) => {
+              tabRefs.current[t.id] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`${tabsId}-tab-${t.id}`}
+            aria-selected={tab === t.id}
+            aria-controls={`${tabsId}-panel-${t.id}`}
+            tabIndex={tab === t.id ? 0 : -1}
+            className="q-drawer-tab q-press"
+            onClick={() => {
+              setTab(t.id);
+            }}
+            onKeyDown={(e) => {
+              onTabKey(e, i);
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div
+        className="q-drawer-body"
+        role="tabpanel"
+        id={`${tabsId}-panel-evidence`}
+        aria-labelledby={`${tabsId}-tab-evidence`}
+        hidden={tab !== "evidence"}
+      >
         <SourceSection {...props} current={current} />
         <CoverageSection
           current={current}
@@ -195,7 +280,46 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
           actions={props.corporateActions}
         />
       </div>
+      <div
+        className="q-drawer-body"
+        role="tabpanel"
+        id={`${tabsId}-panel-statistics`}
+        aria-labelledby={`${tabsId}-tab-statistics`}
+        hidden={tab !== "statistics"}
+      >
+        <StatisticsTab
+          active={tab === "statistics" && open}
+          stats={props.stats ?? null}
+          win={win}
+        />
+      </div>
     </aside>
+  );
+}
+
+function StatisticsTab({
+  active,
+  stats,
+  win,
+}: {
+  active: boolean;
+  stats: EvidenceDrawerProps["stats"] | null;
+  win: BarWindow | undefined;
+}) {
+  const result = useStats({
+    dataset: stats?.dataset ?? null,
+    sessions: stats?.sessions ?? "all",
+    win: win ?? null,
+    enabled: active && stats?.ready === true,
+  });
+  return (
+    <Section title="Statistics">
+      <StatsPanel
+        stats={result}
+        zoneLabel={stats?.zoneLabel ?? "UTC"}
+        breakoutN={BREAKOUT_N}
+      />
+    </Section>
   );
 }
 

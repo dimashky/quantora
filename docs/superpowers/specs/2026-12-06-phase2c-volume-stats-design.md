@@ -18,7 +18,7 @@ Statistics endpoint `POST /analysis/stats` (same auth, error shape, instrument/t
 - log-return distribution: count, mean, stdev, skew, excess kurtosis, quantiles (1, 5, 25, 50, 75, 95, 99 %), 20-bin histogram, historical VaR/ES at 95 % (positive loss numbers);
 - volume by time of day: mean relative volume per slot (intraday only);
 - breakout history: count, share whose close fell back inside the prior range within n bars ("failed" = reversal evidence, not a prediction), and median relative volume of failed vs held breakouts.
-Plus the evidence block (same fields as series, kind `calculated`, notes with the OHLCV limits). Stats are computed on demand, single pass, under the same resource policy (inline up to the interactive ceiling, otherwise the same background task path); not cached in 2C (a result is small and cheap relative to the series cache). Nothing is stored.
+Plus the evidence block (same fields as series, kind `calculated`, notes with the OHLCV limits). Stats are computed on demand, single pass, inline only, under an interactive lease and the 20,000-bar window cap of the series route (plan ruling (a); there is no background task path); not cached in 2C (a result is small and cheap relative to the series cache). Nothing is stored.
 
 Non-goals: order-book, volume profile, CVD, open interest (§7.5, need data we do not have); patterns, support/resistance (2D); cross-instrument (2E); new cache layout.
 

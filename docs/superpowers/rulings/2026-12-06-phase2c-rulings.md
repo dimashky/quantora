@@ -43,20 +43,28 @@ The route reads at most the 20,000-bar window cap (the same `check_window` rule 
 
 See the benchmark section below and `docs/KNOWN_LIMITATIONS.md`. The carried state holds up to n volumes per slot, as hex floats in JSON.
 
+## C11. `volume_by_time` baseline
+
+The plan's definition (mean of v / that slot's own mean) is 1.0 for every slot by algebra. Ruling after review: `mean_rel_volume` is the slot's mean volume divided by the mean volume of all non-missing bars in the range (above 1 is busier than average). Field name and shape are unchanged.
+
+## C10. No time-of-day relative volume above 500 bars a day
+
+Cost ruling: `relvol_tod` keeps one volume history per slot, so on crypto 1m (1,440 slots) one column fills about 427 MiB of the 512 MiB Economy cache and a first-valid scan takes 116 s (C9). The registry refuses it on a market when a day holds more than 500 bars of the timeframe (`MAX_SLOTS_PER_DAY`, from `annualise.bars_per_day`): crypto 1m is refused, with the hint "Time-of-day relative volume needs a timeframe of 5m or higher on 24/7 markets"; equity 1m (390), and every timeframe from 5m up, stay allowed. The check needs the asset class, so `validate_specs` takes it as an optional argument; the series route passes it, the stored-task path (specs already validated at submission) does not. The bench skips `relvol_tod` on crypto 1m with a printed note.
+
 ## C9. Benchmark
 
-Apple M3 Pro, 18 GB, macOS 27.2.1, Economy, 2,600,000 synthetic 1m bars (636 chunks), commit 9bd1663 for the default run and 585a33b (engine tree identical, a chart commit on top) for the rest; the JSONs say `dirty` because the default result file was already modified when they ran.
+Apple M3 Pro, 18 GB, macOS 27.2.1, Economy, 2,600,000 synthetic 1m bars (636 chunks), commit 9bd1663 for the other runs and af56dc6 (clean tree, after C10) for the default run; the table's `relvol_tod` rows predate C10 and 585a33b (engine tree identical, a chart commit on top) for the rest; the JSONs say `dirty` because the default result file was already modified when they ran.
 
-| Run | Outputs | Cold | Warm read (20k bars) | +100 bars | Peak footprint | Cache counted |
+| Run | Outputs | Cold | Warm read (20k bars) | +100 bars | Peak footprint (MiB) | Cache counted (cap 512 MiB) |
 |---|---|---|---|---|---|---|
-| Default (the 8 heaviest, unchanged) | 23 | 35.8 s | 0.49 s | 0.41 s | 888 MB (630 MB on a second run; 440 MB at 2B) | 461.5 MB |
-| `relvol_tod` alone | 1 | 48.0 s | 2.4 s | 1.1 s | 738 MB | 426.6 MB |
-| `relvol_tod, pv_flow, breakout` | 5 | 73.2 s | 3.1 s | 1.4 s | 897 MB | 508.1 MB |
-| `--indicators all` (25, four requests) | 44 | 128.7 s | n/a (all chunks evicted) | 136.7 s | 1,324 MB | 495 MB |
+| Default (the 8 heaviest, unchanged) | 23 | 36.0 s | 0.38 s | 0.35 s | 972.5 MiB (earlier runs: 888, 630; 440 at 2B) | 461.5 MiB |
+| `relvol_tod` alone | 1 | 48.0 s | 2.4 s | 1.1 s | 738 MiB | 426.6 MiB |
+| `relvol_tod, pv_flow, breakout` | 5 | 73.2 s | 3.1 s | 1.4 s | 897 MiB | 508.1 MiB |
+| `--indicators all` (25, four requests) | 44 | 128.7 s | n/a (all chunks evicted) | 136.7 s | 1,324 MiB | 495 MiB |
 
 Findings:
-- **`relvol_tod` is the expensive one**, not `pv_flow` or `breakout`. Its state holds up to n volumes per slot as JSON hex floats, about 0.7 MB per chunk at n = 20, so one column costs about 20 times an ordinary column in cache (447 MB counted for one column against about 21 MB), and it takes 48 s cold against about 36 s for eight indicators. Finding the first value of a never-valid output scans every chunk's state: 116 s for `relvol_tod`.
-- The default 8-indicator run does not change (cold 35.8 s against 35.7 s at 2B); its peak footprint varies between runs (440, 630 and 888 MB) with machine load, not with the code: the new ids are not computed there. The default set stays the same eight, since none of the new indicators has more output columns than the least of them (`pv_flow` and `breakout` have 2, `relvol_tod` 1); by cache cost `relvol_tod` is the heaviest, so a `relvol_tod` stress is the separate `--indicators relvol_tod` run.
+- **`relvol_tod` is the expensive one**, not `pv_flow` or `breakout`. Its state holds up to n volumes per slot as JSON hex floats, about 0.7 MiB per chunk at n = 20, so one column costs about 20 times an ordinary column in cache (427 MiB counted for one column against about 20 MiB), and it takes 48 s cold against about 36 s for eight indicators. Finding the first value of a never-valid output scans every chunk's state: 116 s for `relvol_tod`, paid by any request that asks for such an output.
+- The default 8-indicator run does not change (cold 36.0 s against 35.7 s at 2B); its peak footprint varies between runs (440, 630, 888 and 972 MiB) and the cause was not investigated: the new ids are not computed there, but `_read`, `KernelInput` and `_relvol_values` changed since 2B. The default set stays the same eight, since none of the new indicators has more output columns than the least of them (`pv_flow` and `breakout` have 2, `relvol_tod` 1); by cache cost `relvol_tod` is the heaviest, so a `relvol_tod` stress is the separate `--indicators relvol_tod` run.
 - With all 25 the Economy cache holds nothing (2,544 of 2,544 chunks stale after the cold run), so every request recomputes (about 130 s as a task). Correctness is unaffected.
 - Not fixed in this task: compacting the `relvol_tod` state (a float array instead of JSON hex, or fewer slots kept) is a candidate follow-up if `relvol_tod` is wanted on 1m series over many years.
 

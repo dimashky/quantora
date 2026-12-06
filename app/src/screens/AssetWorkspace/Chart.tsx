@@ -81,6 +81,12 @@ import {
 } from "./format";
 import { CloudPrimitive } from "./cloudPrimitive";
 import { type Level, MAX_LEVEL_LINES, levelLineOptions } from "./levelLines";
+import {
+  type Detection,
+  type LineSpec,
+  lineSeriesData,
+  patternLines,
+} from "./patternLines";
 import { ProvenanceMarks } from "./gapPrimitive";
 import { NO_VOLUME_TEXT, deriveStates } from "./deriveStates";
 import type { IndicatorStatus } from "./useIndicators";
@@ -164,6 +170,13 @@ export interface ChartProps {
    * none.
    */
   levels?: { key: string; items: readonly Level[] } | null;
+  /**
+   * Chart patterns on the price pane, from the Patterns toggle: each as lines through its
+   * defining points with a label at the end. `key` is the window key they were calculated
+   * for; they only draw while it is the key of `win`. Null (toggle off, not yet answered)
+   * draws none.
+   */
+  patterns?: { key: string; items: readonly Detection[] } | null;
 }
 
 interface Handles {
@@ -414,6 +427,24 @@ function lineOptions(
   };
 }
 
+/** One pattern line on the chart, and the label marker on its end when it has one. */
+interface PatternDrawing {
+  api: ISeriesApi<"Line">;
+  label: ISeriesMarkersPluginApi<Time> | null;
+}
+
+/** A pattern line's look: solid when confirmed and dashed when not, in the direction's colour. */
+function patternOptions(spec: LineSpec): LineSeriesPartialOptions {
+  return {
+    color: spec.color,
+    lineWidth: spec.width,
+    lineStyle: spec.dashed ? LineStyle.Dashed : LineStyle.Solid,
+    priceLineVisible: false,
+    lastValueVisible: false,
+    crosshairMarkerVisible: false,
+  };
+}
+
 function applyPartColor(
   part: IndPart,
   item: ChartIndicator,
@@ -622,6 +653,7 @@ export function Chart({
   indicators,
   onIndicatorsMisaligned,
   levels,
+  patterns,
 }: ChartProps) {
   const colors = useChartColors();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -685,6 +717,16 @@ export function Chart({
     const h = handles.current;
     for (const line of levelLines.current) h?.candles.removePriceLine(line);
     levelLines.current = [];
+  };
+  // The pattern lines (and their end labels) on the price pane, kept to remove them.
+  const patternSeries = useRef<PatternDrawing[]>([]);
+  const clearPatternSeries = () => {
+    const h = handles.current;
+    for (const d of patternSeries.current) {
+      d.label?.detach();
+      h?.chart.removeSeries(d.api);
+    }
+    patternSeries.current = [];
   };
   // The window last drawn, to keep the view on the same bars across a merge.
   const drawn = useRef<BarWindow | null>(null);
@@ -780,6 +822,11 @@ export function Chart({
       // Lines go before the chart does (an unmount is one of the ways they are removed).
       for (const line of levelLines.current) candles.removePriceLine(line);
       levelLines.current = [];
+      for (const d of patternSeries.current) {
+        d.label?.detach();
+        chart.removeSeries(d.api);
+      }
+      patternSeries.current = [];
       chart.unsubscribeCrosshairMove(onMove);
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
       candles.detachPrimitive(marks);
@@ -1068,6 +1115,48 @@ export function Chart({
         ),
       );
   }, [levelKey, levelItems, win.key, colors, precision]);
+
+  // Pattern lines: drawn only for the window they were calculated for, and made again
+  // (never added to) when the patterns, the window, or the colours change, so no series or
+  // label is left behind.
+  const patternKey = patterns?.key;
+  const patternItems = patterns?.items;
+  useEffect(() => {
+    const h = handles.current;
+    if (!h) return;
+    clearPatternSeries();
+    if (patternKey !== win.key || !patternItems) return;
+    const specs = patternLines(patternItems, {
+      rise: colors.rise,
+      fall: colors.fall,
+      mist: colors.mist,
+    });
+    for (const spec of specs) {
+      const data = lineSeriesData(spec.points, win.ts, win.tsDisplay);
+      const end = data[data.length - 1];
+      if (data.length < 2 || end === undefined) continue;
+      const api = h.chart.addSeries(LineSeries, patternOptions(spec), 0);
+      api.setData(
+        data.map((d) => ({ time: d.time as UTCTimestamp, value: d.value })),
+      );
+      patternSeries.current.push({
+        api,
+        label:
+          spec.label === null
+            ? null
+            : createSeriesMarkers(api, [
+                {
+                  time: end.time as UTCTimestamp,
+                  position: spec.labelAbove ? "aboveBar" : "belowBar",
+                  shape: "circle",
+                  color: spec.color,
+                  size: 0.5,
+                  text: spec.label,
+                },
+              ]),
+      });
+    }
+  }, [patternKey, patternItems, win, colors]);
 
   // The panes' shares of the height: price, volume, then one per sub-pane instrument.
   useEffect(() => {

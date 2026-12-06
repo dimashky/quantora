@@ -209,11 +209,21 @@ interface Answers {
   indicators?: IndicatorDef[];
   /** The answer to `POST /analysis/levels` (a promise, or a value). */
   levels?: unknown;
+  /** The answer to `POST /analysis/patterns` (a promise, or a value). */
+  patterns?: unknown;
 }
 
 const EMPTY_LEVELS = {
   levels: [],
   pivots: { highs: 0, lows: 0 },
+  evidence: { notes: [] },
+};
+
+const EMPTY_PATTERNS = {
+  detections: [],
+  history: [],
+  rules: {},
+  definitions_version: "2d.2",
   evidence: { notes: [] },
 };
 
@@ -267,6 +277,8 @@ function engineAnswers(a: Answers) {
         return Promise.resolve(undefined);
       case "/analysis/levels":
         return Promise.resolve(a.levels ?? EMPTY_LEVELS);
+      case "/analysis/patterns":
+        return Promise.resolve(a.patterns ?? EMPTY_PATTERNS);
       case "/settings/network-mode":
         return Promise.resolve({ network_mode: "sync" });
       case "/sync":
@@ -2033,6 +2045,99 @@ describe("AssetWorkspace opened from Data at a dataset and time", () => {
           expect(levelCalls()).toHaveLength(1);
         });
         expect(levelCalls()[0]?.[2]).toMatchObject({ body: { k: 5 } });
+      });
+    });
+
+    describe("patterns", () => {
+      const DETECTION = {
+        id: "double_top:1",
+        kind: "double_top",
+        start_ts: T0,
+        end_ts: T0 + 30 * HOUR,
+        confirmed_ts: null,
+        status: "unconfirmed",
+        direction: "down",
+        points: [],
+        neckline: null,
+        outcome: null,
+        favourable_atr: null,
+        adverse_atr: null,
+        detail: {},
+      };
+      const patternCalls = () =>
+        apiCall.mock.calls.filter(([, path]) => path === "/analysis/patterns");
+
+      it("patterns_are_off_until_toggled_then_ask_for_patterns_and_save_it_per_dataset", async () => {
+        engineAnswers({
+          instruments: [BTC],
+          coverage: { 2: [cov(2, "1h", "binance")] },
+          patterns: { ...EMPTY_PATTERNS, detections: [DETECTION] },
+        });
+        fetchBars.mockResolvedValue(page(100));
+        useLayoutStore.getState().update(2, {
+          indicators: [{ id: "swing", params: { k: 3 } }],
+        });
+        const user = userEvent.setup();
+        renderWorkspace();
+        await screen.findByTestId("chart");
+        const toggle = await screen.findByRole("button", { name: "Patterns" });
+        expect(toggle.getAttribute("aria-pressed")).toBe("false");
+        expect(patternCalls()).toHaveLength(0);
+        expect(chartProps.current?.patterns ?? null).toBeNull();
+
+        await user.click(toggle);
+        await waitFor(() => {
+          expect(chartProps.current?.patterns?.items).toEqual([DETECTION]);
+        });
+        expect(patternCalls()).toHaveLength(1);
+        expect(patternCalls()[0]?.[2]).toMatchObject({
+          body: {
+            instrument_id: 2,
+            tf: "1h",
+            source: "binance",
+            start: T0,
+            end: T0 + 99 * HOUR,
+            k: 3,
+            horizon: 20,
+          },
+        });
+        expect(chartProps.current?.patterns?.key).toBe(
+          chartProps.current?.win.key,
+        );
+        expect(useLayoutStore.getState().byInstrument[2]?.patterns).toEqual([
+          "1h:binance",
+        ]);
+        // Structure is its own toggle: levels were never asked for.
+        expect(
+          apiCall.mock.calls.filter(([, path]) => path === "/analysis/levels"),
+        ).toHaveLength(0);
+
+        // Off again: the drawings go, and nothing more is asked.
+        await user.click(screen.getByRole("button", { name: "Patterns" }));
+        await waitFor(() => {
+          expect(chartProps.current?.patterns ?? null).toBeNull();
+        });
+        expect(patternCalls()).toHaveLength(1);
+        expect(useLayoutStore.getState().byInstrument[2]?.patterns).toEqual([]);
+      });
+
+      it("patterns_section_shows_in_the_structure_tab_when_on", async () => {
+        engineAnswers({
+          instruments: [BTC],
+          coverage: { 2: [cov(2, "1h", "binance")] },
+          patterns: { ...EMPTY_PATTERNS, detections: [DETECTION] },
+        });
+        fetchBars.mockResolvedValue(page(100));
+        useLayoutStore.getState().update(2, { patterns: ["1h:binance"] });
+        const user = userEvent.setup();
+        renderWorkspace();
+        await user.click(await screen.findByRole("tab", { name: "Structure" }));
+        const panel = screen.getByRole("tabpanel", { name: "Structure" });
+        expect(
+          await within(panel).findByRole("table", {
+            name: "Chart patterns found",
+          }),
+        ).toBeTruthy();
       });
     });
 

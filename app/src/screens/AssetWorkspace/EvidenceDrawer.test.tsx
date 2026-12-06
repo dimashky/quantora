@@ -236,6 +236,28 @@ describe("EvidenceDrawer Structure and Timeframes tabs", () => {
     }
   });
 
+  it("shows the Patterns section in the Structure tab when its toggle is on", () => {
+    useStats.mockReturnValue({ state: "idle" });
+    useMtf.mockReturnValue({ state: "idle" });
+    render(
+      <EvidenceDrawer
+        {...props({
+          structure: {
+            on: false,
+            levels: { state: "idle" },
+            patterns: { on: true, result: { state: "loading" }, tf: "1h" },
+          },
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Structure" }));
+    const panel = screen.getByRole("tabpanel", { name: "Structure" });
+    expect(within(panel).getByRole("status").textContent).toMatch(
+      /chart patterns/i,
+    );
+    expect(within(panel).queryByText(/Structure is off/)).toBeNull();
+  });
+
   it("tells the user Structure is off when its toggle is off", () => {
     useStats.mockReturnValue({ state: "idle" });
     useMtf.mockReturnValue({ state: "idle" });

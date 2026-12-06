@@ -65,6 +65,7 @@ import { useAssetLayout } from "./layout";
 import { IndicatorStatusLine } from "./IndicatorStates";
 import { useIndicators } from "./useIndicators";
 import { useLevels } from "./useLevels";
+import { usePatterns } from "./usePatterns";
 import { Toolbar } from "./Toolbar";
 import { holdsTs, requestKey } from "./window";
 
@@ -279,6 +280,21 @@ export function AssetWorkspace() {
     const rest = layout.structure.filter((k) => k !== structureKey);
     layout.set({ structure: on ? [...rest, structureKey] : rest });
   };
+  // Patterns: chart patterns, per dataset, with their own toggle, same pivot distance.
+  const patternsOn =
+    structureKey !== null && layout.patterns.includes(structureKey);
+  const patterns = usePatterns({
+    dataset,
+    sessions: current?.sessions ?? sessions,
+    win: shown,
+    enabled: patternsOn && current !== undefined && shown?.key === key,
+    k: pivotK,
+  });
+  const setPatterns = (on: boolean) => {
+    if (structureKey === null) return;
+    const rest = layout.patterns.filter((k) => k !== structureKey);
+    layout.set({ patterns: on ? [...rest, structureKey] : rest });
+  };
 
   useEffect(
     () => () => {
@@ -380,6 +396,11 @@ export function AssetWorkspace() {
           ? { key: w.key, items: levels.data.levels }
           : null
       }
+      patterns={
+        patterns.state === "ready"
+          ? { key: w.key, items: patterns.data.detections }
+          : null
+      }
     />
   );
 
@@ -465,6 +486,9 @@ export function AssetWorkspace() {
         structure={
           dataset ? { on: structureOn, onChange: setStructure } : undefined
         }
+        patterns={
+          dataset ? { on: patternsOn, onChange: setPatterns } : undefined
+        }
         indicatorPicker={
           defs !== undefined
             ? {
@@ -542,6 +566,7 @@ export function AssetWorkspace() {
             structure={{
               on: structureOn,
               levels,
+              patterns: { on: patternsOn, result: patterns, tf },
               ...(instrument?.price_precision != null
                 ? { precision: pricePrecision(instrument, undefined) }
                 : {}),

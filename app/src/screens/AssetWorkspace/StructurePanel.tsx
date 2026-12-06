@@ -11,8 +11,21 @@
 import type { ReactNode } from "react";
 
 import { Button } from "../../design/primitives";
-import { formatCount, formatDate, formatPrice, plural } from "./format";
+import type { Timeframe } from "../../engine/bars";
+import {
+  formatBarTime,
+  formatCount,
+  formatDate,
+  formatPrice,
+  plural,
+} from "./format";
+import { KIND_NAMES } from "./patternLines";
 import type { LevelsResponse, UseLevels } from "./useLevels";
+import {
+  PATTERN_HORIZON,
+  type PatternsResponse,
+  type UsePatterns,
+} from "./usePatterns";
 
 export interface StructurePanelProps {
   /** Whether the toolbar's Structure toggle is on for this dataset. */
@@ -20,6 +33,13 @@ export interface StructurePanelProps {
   levels: UseLevels;
   /** Decimal places for prices; sized from the levels when absent. */
   precision?: number;
+  /** The Patterns section: whether its toolbar toggle is on, and what it asked for. */
+  patterns?: {
+    on: boolean;
+    result: UsePatterns;
+    /** The dataset's timeframe, for the times of intraday patterns. */
+    tf?: Timeframe;
+  };
 }
 
 const NA = "n/a";
@@ -67,14 +87,13 @@ function sizePrecision(levels: readonly Level[]): number {
   return Math.min(8, Math.max(2, 1 - Math.floor(Math.log10(sample)) + 2));
 }
 
-export function StructurePanel({ on, levels, precision }: StructurePanelProps) {
-  if (!on)
-    return (
-      <p className="q-ev-empty">
-        Structure is off. Turn on Structure in the toolbar to calculate support
-        and resistance levels for this dataset.
-      </p>
-    );
+function LevelsBlock({
+  levels,
+  precision,
+}: {
+  levels: UseLevels;
+  precision: number | undefined;
+}) {
   if (levels.state === "idle")
     return <p className="q-ev-empty">No bars to calculate from.</p>;
   if (levels.state === "loading")
@@ -101,7 +120,7 @@ export function StructurePanel({ on, levels, precision }: StructurePanelProps) {
     <li key={n}>{n}</li>
   ));
   return (
-    <div className="q-stats">
+    <>
       <section className="q-stats-block" aria-labelledby="q-structure-levels">
         <h3 id="q-structure-levels" className="q-stats-heading">
           Levels
@@ -165,6 +184,296 @@ export function StructurePanel({ on, levels, precision }: StructurePanelProps) {
           </li>
         </ul>
       </section>
+    </>
+  );
+}
+
+type Detection = PatternsResponse["detections"][number];
+type HistoryRow = PatternsResponse["history"][number];
+
+const KIND_ORDER = Object.keys(KIND_NAMES);
+
+/** `Double top`: the kind's name with a capital. */
+function kindName(kind: string): string {
+  const name = (KIND_NAMES as Record<string, string | undefined>)[kind] ?? kind;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+const STATUS: Record<string, string> = {
+  confirmed: "Confirmed",
+  unconfirmed: "Unconfirmed",
+  pending: "Pending",
+};
+
+/** What the rule names, never what will happen. */
+const DIRECTION: Record<string, string> = {
+  down: "Down",
+  up: "Up",
+  either: "Either side",
+};
+
+function number(v: number | null | undefined, digits: number): string | null {
+  return v === null || v === undefined || !Number.isFinite(v)
+    ? null
+    : v.toFixed(digits);
+}
+
+function atr(v: number | null | undefined): string {
+  const t = number(v, 1);
+  return t === null ? NA : `${t} ATR`;
+}
+
+function outcome(d: Detection): string {
+  switch (d.outcome) {
+    case "followed":
+    case "opposed":
+    case "neither":
+      return `${d.outcome.charAt(0).toUpperCase()}${d.outcome.slice(1)} within ${String(PATTERN_HORIZON)} bars`;
+    case "pending":
+      return "Pending (the bars after confirmation are not all in yet)";
+    default:
+      return NA;
+  }
+}
+
+/**
+ * The numbers a detection carries, in words. The engine's `detail` is a bag of optional
+ * numbers (a double top has a height, a channel has an R-squared), so each is shown only
+ * when it is there.
+ */
+function detail(d: Detection, places: number): string {
+  const parts: string[] = [];
+  if (d.neckline) {
+    const a = price(d.neckline.price0, places);
+    const b = price(d.neckline.price1, places);
+    parts.push(a === b ? `neckline ${a}` : `neckline ${a} to ${b}`);
+  }
+  const x = d.detail as Record<string, number | null | undefined>;
+  const n = x.n;
+  if (n !== null && n !== undefined && Number.isFinite(n))
+    parts.push(plural(n, "bar"));
+  const height = number(x.height_atr, 1);
+  if (height !== null) parts.push(`height ${height} ATR`);
+  const r2 = number(x.r2, 2);
+  if (r2 !== null) parts.push(`R² ${r2}`);
+  const slope = number(x.slope_atr_per_bar, 2);
+  if (slope !== null) parts.push(`slope ${slope} ATR per bar`);
+  if (x.breakout === 1) parts.push("broke out up");
+  else if (x.breakout === -1) parts.push("broke out down");
+  return parts.length === 0 ? NA : parts.join("; ");
+}
+
+function patternPlaces(detections: readonly Detection[]): number {
+  const prices = detections.flatMap((d) =>
+    d.neckline
+      ? [{ price: d.neckline.price0 }, { price: d.neckline.price1 }]
+      : [],
+  );
+  return sizePrecision(prices as unknown as readonly Level[]);
+}
+
+function PatternsBlock({
+  result,
+  tf,
+}: {
+  result: UsePatterns;
+  tf: Timeframe | undefined;
+}) {
+  if (result.state === "idle")
+    return <p className="q-ev-empty">No bars to look for patterns in.</p>;
+  if (result.state === "loading")
+    return (
+      <p className="q-ev-empty" role="status">
+        Looking for chart patterns in the bars on the chart...
+      </p>
+    );
+  if (result.state === "error") {
+    const hint = (result.error as { hint?: string | null }).hint;
+    return (
+      <div className="q-ev-error" role="alert">
+        <p>{result.error.message}</p>
+        {hint ? <p className="q-ev-note">{hint}</p> : null}
+        <Button variant="quiet" onClick={result.retry}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+  const d = result.data;
+  const when = (ts: number | null | undefined) =>
+    ts === null || ts === undefined || !Number.isFinite(ts)
+      ? NA
+      : tf
+        ? formatBarTime(ts, tf)
+        : formatDate(ts);
+  const places = patternPlaces(d.detections);
+  const seen = d.history.filter((h) => h.count > 0);
+  const ruleKinds = [
+    ...KIND_ORDER.filter((k) => k in d.rules),
+    ...Object.keys(d.rules).filter((k) => !KIND_ORDER.includes(k)),
+  ];
+  const notes: ReactNode[] = (d.evidence.notes ?? []).map((n) => (
+    <li key={n}>{n}</li>
+  ));
+  const horizon = String(PATTERN_HORIZON);
+  return (
+    <>
+      <section className="q-stats-block" aria-labelledby="q-structure-patterns">
+        <h3 id="q-structure-patterns" className="q-stats-heading">
+          Patterns
+        </h3>
+        {d.detections.length === 0 ? (
+          <p className="q-ev-empty">
+            No chart patterns met the rules in this range
+          </p>
+        ) : (
+          <>
+            <p className="q-ev-note">
+              {plural(d.detections.length, "pattern")} in this range, most
+              recent first
+              {d.detections.length >= 40 ? " (the 40 most recent)" : ""}. The
+              direction is the one each rule names; it is not a forecast.
+            </p>
+            <div
+              className="q-struct-scroll"
+              tabIndex={0}
+              role="region"
+              aria-label="Chart patterns found, scrollable"
+            >
+              <table
+                className="q-stats-table q-struct-table"
+                aria-label="Chart patterns found"
+              >
+                <thead>
+                  <tr>
+                    <th scope="col">Pattern</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Direction named by the rule</th>
+                    <th scope="col">From</th>
+                    <th scope="col">To</th>
+                    <th scope="col">Confirmed</th>
+                    <th scope="col">Outcome</th>
+                    <th scope="col">Favourable move</th>
+                    <th scope="col">Adverse move</th>
+                    <th scope="col">Detail</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.detections.map((p) => (
+                    <tr key={p.id}>
+                      <td>{kindName(p.kind)}</td>
+                      <td>{STATUS[p.status] ?? p.status}</td>
+                      <td>{DIRECTION[p.direction] ?? p.direction}</td>
+                      <td>{when(p.start_ts)}</td>
+                      <td>{when(p.end_ts)}</td>
+                      <td>{when(p.confirmed_ts)}</td>
+                      <td className="q-struct-history">{outcome(p)}</td>
+                      <td>{atr(p.favourable_atr)}</td>
+                      <td>{atr(p.adverse_atr)}</td>
+                      <td className="q-struct-history">{detail(p, places)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+        {seen.length > 0 ? (
+          <>
+            <p className="q-ev-note">
+              Earlier patterns of each kind: followed / opposed / neither within{" "}
+              {horizon} bars on this instrument (measured history, not a
+              forecast). Followed means the close moved 1 ATR the way the rule
+              names before it moved 1 ATR the other way, counted from the close
+              that confirmed the pattern.
+            </p>
+            <div
+              className="q-struct-scroll"
+              tabIndex={0}
+              role="region"
+              aria-label="Earlier patterns on this instrument, scrollable"
+            >
+              <table
+                className="q-stats-table q-struct-table"
+                aria-label="Earlier patterns on this instrument"
+              >
+                <thead>
+                  <tr>
+                    <th scope="col">Pattern</th>
+                    <th scope="col">Seen</th>
+                    <th scope="col">{`Outcome within ${horizon} bars`}</th>
+                    <th scope="col">Pending</th>
+                    <th scope="col">Median moves</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {seen.map((h: HistoryRow) => (
+                    <tr key={h.kind}>
+                      <td>
+                        {kindName(h.kind)}
+                        {h.small_sample ? (
+                          <span className="q-ev-note q-struct-warn">
+                            {`Small sample: ${count(h.count)} seen, fewer than 20. Read the counts with care.`}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td>{count(h.count)}</td>
+                      <td className="q-struct-history">{`followed ${count(h.followed)}, opposed ${count(h.opposed)}, neither ${count(h.neither)} (of ${count(h.classified)} classified)`}</td>
+                      <td>{`${count(h.pending)} pending`}</td>
+                      <td className="q-struct-history">{`favourable ${atr(h.median_favourable_atr)}, adverse ${atr(h.median_adverse_atr)}`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : null}
+      </section>
+      <section className="q-stats-block" aria-labelledby="q-structure-rules">
+        <h3 id="q-structure-rules" className="q-stats-heading">
+          How patterns are found
+        </h3>
+        <dl className="q-struct-rules">
+          {ruleKinds.map((k) => (
+            <div key={k}>
+              <dt>{kindName(k)}</dt>
+              <dd>{d.rules[k]}</dd>
+            </div>
+          ))}
+        </dl>
+        <ul className="q-stats-notes">
+          {notes}
+          <li>
+            A pattern is a description of past price drawn by a fixed numeric
+            rule. Its name does not say what price does next.
+          </li>
+        </ul>
+      </section>
+    </>
+  );
+}
+
+export function StructurePanel({
+  on,
+  levels,
+  precision,
+  patterns,
+}: StructurePanelProps) {
+  const patternsOn = patterns?.on ?? false;
+  if (!on && !patternsOn)
+    return (
+      <p className="q-ev-empty">
+        Structure is off. Turn on Structure in the toolbar to calculate support
+        and resistance levels for this dataset, or Patterns to list chart
+        patterns.
+      </p>
+    );
+  return (
+    <div className="q-stats">
+      {on ? <LevelsBlock levels={levels} precision={precision} /> : null}
+      {patterns && patternsOn ? (
+        <PatternsBlock result={patterns.result} tf={patterns.tf} />
+      ) : null}
     </div>
   );
 }

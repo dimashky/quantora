@@ -5,6 +5,18 @@ Results from `engine/bench/` are recorded here with machine, macOS version, prof
 ## Measurements
 - Economy profile, 5 years of BTCUSDT 1m (`engine/bench/memory_sync.py`, result in `engine/bench/results/memory_sync_economy.json`): measured on this Mac (Apple M3 Pro, 18 GB, macOS 27.2.1, commit f5e0418, **not** a 16 GB machine; 16 GB still pending). 2,629,719 rows in 673.8 s. Peak `phys_footprint` 264.0 MB (budget 2,560 MB), DuckDB peak 91.2 MB (limit 1,024 MB). Sampled every 250 ms.
 - **Approximated 16 GB** (M7 checks 4 and 6, result in `engine/bench/results/memory_sync_economy_ballast2.json`): the same sync on Economy while `engine/bench/ballast.py --gb 2` held 2 GB of re-touched random bytes, so the 18 GB Mac had about 16 GB left. Commit 62b93da (newest-first sync), 2026-12-05. 2,629,719 rows in 729.7 s. Peak `phys_footprint` 302.0 MB (budget 2,560 MB), DuckDB peak 97.2 MB (limit 1,024 MB), baseline 72.4 MB. Within budget. This is an approximation, not a run on a 16 GB machine.
+- **Analysis engine** (`engine/bench/analysis_compute.py`, result in `engine/bench/results/analysis_compute_economy.json`): Economy profile on this Mac (Apple M3 Pro, 18 GB, macOS 27.2.1, commit 7ccba64, **not** a 16 GB machine), offline, in a tmp data folder. 2,600,000 synthetic BTC-like 1m bars (636 chunks of 4,096), all nine indicators (14 output columns) in two requests (the first eight, then relvol), run as `compute_analysis` tasks. Sampled every 250 ms.
+
+| Step | Time | Peak `phys_footprint` |
+|---|---|---|
+| Synthesise and store the bars | 2.8 s | 120.1 MB (baseline 73.1 MB) |
+| Cold: compute every chunk | 32.65 s (1,272 chunks: 636 per request) | 418.6 MB |
+| Cold: read the last 20,000 bars | 3.55 s | |
+| Warm: plan (0 stale) / task finds nothing to do / read the window | 0.13 s / 0.21 s / 3.51 s | 143.5 MB |
+| After 100 appended bars: task (1 chunk per request) / read the window | 1.24 s / 3.56 s | 147.1 MB |
+
+  Peak over the whole run 418.6 MB (Economy budget 2,560 MB). Cache after the cold run: 294.9 MB stored (281.3 MiB; cap 512 MiB), 366 MB on disk (349 MiB); the cache file grew by 0.3 MB after the append. Interactive ceiling kept at 50,000 rows (ruling R4).
+- **Warm reads are slow, and a never-valid output is very slow** (same run): reading a 20,000-bar window of cached values takes about 3.5 s, and the scan `read` does for an output that never becomes valid (it loads every earlier chunk) took 45.5 s for one output over the 636 chunks. Cause found by profiling: fetching a cached chunk's payload from the ZSTD-compressed `payload` column costs about 46 ms per chunk (0.3 ms for the key and state columns, and 0.3 ms for the payload in an uncompressed copy of the table; measured on a 600,000-bar cache). Not fixed in this task; recorded in ruling R4 and KNOWN_LIMITATIONS.
 
 ## Memory pressure (M7 check 5)
 On the reference machine (2026-12-05, commit 62b93da), Economy with a background 1m sync and re-touched ballast added in steps: **elevated** at 7 GB of ballast (level 2, compressed Δ 3.8 GB/60 s), **critical** at 8 GB (swap Δ 1.26 GB/60 s). 6 GB added at once went straight to critical (swap Δ 3.8 GB). Pageouts stayed at 0/s. Critical cleared about a minute later even with the ballast still held, once macOS had finished swapping. No threshold changed. Details in `docs/VERIFICATION.md`, check 5.

@@ -46,3 +46,12 @@
 - Found and fixed: the pressure banner was missing (R21); the M6 carried items (Task 6).
 - No pressure threshold needed calibrating (R22).
 - Pending, owner-run: offline relaunch with `nettop`/`lsof` (3), Safari Timelines (9), VoiceOver, and the app-side eye checks. Listed in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+
+## Phase 2A.1 Analysis engine (M0 to M4 done, 2026-12-06; branch `feat/phase2a-analysis`)
+Plan: `docs/superpowers/plans/2026-12-05-phase2a1-analysis-engine.md`. Design: `docs/superpowers/specs/2026-12-05-phase2a-analysis-foundation-design.md`. Definitions and rules: [ANALYSIS.md](ANALYSIS.md); cache design: [ADR 007](adr/007-analysis-chunk-cache.md); rulings R1 to R5 in `docs/superpowers/rulings/2026-12-05-phase2a1-engine-rulings.md`.
+- **M0 Spikes:** kernel speed (pure-Python loops on float lists), ATTACH with concurrent writes (works), cache-hash cost (about 0.5 ms per span).
+- **M1 Registry and kernels:** nine indicators with bounded, validated parameters; recursive kernels bit-identical when split into chunks; golden tests.
+- **M2 Cache and fingerprints:** the attached `ac` cache with LRU cap, DuckDB-side input hashes, chain keys, planning and execution that recompute only stale chunks.
+- **M3 Service, task and API:** windowed read with evidence, resource policy and the `compute_analysis` task, `/analysis/series`, `/analysis/indicators`, `/analysis/cache/clear`, the `analysis.updated` event, cache cleanup on instrument delete.
+- **M4 Benchmark and docs:** `engine/bench/analysis_compute.py` (smoke test in `make test`). Economy, 2.6M 1m bars, nine indicators: cold 32.65 s, peak footprint 418.6 MB (budget 2,560 MB), cache 281 MiB (cap 512 MiB); see [HARDWARE.md](HARDWARE.md). The benchmark found slow cache reads (ruling R4); the fix is still to do.
+- Not started: the chart side (indicators drawn on the chart) is a later plan; no UI work is part of 2A.1.

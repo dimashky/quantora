@@ -28,6 +28,9 @@ Source: design §5.
 - Alpaca 1D bars include extended-hours volume (verified live in M4); see [Live provider verification](#live-provider-verification).
 - Crypto: every timeframe is fetched natively with `session=na`.
 
+## Analysis outputs
+Indicator values from the analysis engine (`/analysis/series`) are **`calculated`** evidence, never `observed`: they are derived from stored bars of one named source, adjust mode and session filter, and carry that dataset's `volume_scope`. Their evidence (fingerprint, first valid bar, flagged and null counts, notes, provisional state) travels in the Arrow schema metadata. They are stored only in the disposable analysis cache, never in `market.duckdb`. Definitions and rules: [ANALYSIS.md](ANALYSIS.md).
+
 ## Units
 Crypto volume is in the base asset and turnover in the quote asset. Equity volume is in shares, and no turnover is stored (`turnover_kind=none`).
 

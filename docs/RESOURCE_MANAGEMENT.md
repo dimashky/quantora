@@ -26,7 +26,8 @@ Starting thresholds, calibrated in M7. The static kernel level alone is never a 
 | Headroom | 5 GB | 5.5 GB | 7.5 GB |
 | `batch_rows` | 50k | 100k | 250k |
 | Background concurrency | 1 | 2 | 3 |
-| Analysis cache cap (disk) | 512 MB | 1 GB | 2 GB |
+| Analysis cache cap (stored bytes, LRU) | 512 MB | 1 GB | 2 GB |
+| Interactive analysis ceiling (uncached bar rows) | 50k | 100k | 250k |
 | Model slots / idle unload (Phase 3) | 1 / immediately | 1-2 / 2 min | 2-3 / 10 min |
 | Default forecast samples (Phase 3) | 10 | 20 | 50 |
 
@@ -36,4 +37,13 @@ The user can override the profile. A change applies at the next lease, and DuckD
 `async with rm.lease(ResourceEstimate(memory_mb, kind, priority)) as lease:` exposes `batch_rows`, `should_yield()` and `shrink_events`. A lease is granted when `used + estimate <= budget` and pressure allows it. An estimate above the whole budget fails fast with a plain explanation. Reduced batches or holds are recorded in the task `notes` and shown in the UI.
 
 ## Background tasks
-asyncio scheduler with priorities interactive > background > maintenance, a bounded thread pool for blocking work, and a cooperative `CancelToken` checked at page boundaries. States: `queued`, `waiting_resources`, `running`, `paused`, `completed`, `failed`, `cancelled`, `interrupted`. Tasks persist in SQLite, and running tasks become `interrupted` after a restart. Progress events are limited to 4 per second per task. Phase 1 types: `sync_bars`, `import_file`, `export_bars`, `refresh_symbol_universe`, `validate_dataset`.
+asyncio scheduler with priorities interactive > background > maintenance, a bounded thread pool for blocking work, and a cooperative `CancelToken` checked at page boundaries. States: `queued`, `waiting_resources`, `running`, `paused`, `completed`, `failed`, `cancelled`, `interrupted`. Tasks persist in SQLite, and running tasks become `interrupted` after a restart. Progress events are limited to 4 per second per task. Phase 1 types: `sync_bars`, `import_file`, `export_bars`, `refresh_symbol_universe`, `validate_dataset`. Phase 2A.1 adds `compute_analysis`.
+
+## Analysis work
+Source: `engine/quantora_engine/analysis/task.py`, [ANALYSIS.md](ANALYSIS.md).
+- **Interactive ceiling.** `/analysis/series` plans first (a DuckDB hash scan, no bars moved). When the stale chunks times 4,096 rows are at or under `interactive_ceiling_rows(profile)` (the profile's `batch_rows`: 50k, 100k, 250k), it computes inline under an interactive lease, which never shrinks or holds under pressure. Above it, the route checks the background lease against the whole budget (an immediate 422 if it can never fit) and answers `202 {task_id}`. A request fully served from cache never counts against the ceiling.
+- **`compute_analysis` task.** Background priority, deduplicated on its exact request (an active task with the same parameters is reused). It plans once, then computes `lease.batch_rows // 4096` chunks per batch (12 on Economy, halved under elevated pressure), and publishes `analysis.updated` when it computed anything. Completed chunks are its checkpoint: an interrupted task plans again and finds them valid.
+- **Lease estimate.** `batch_rows x (6 input columns + output columns) x 8 bytes x 4`, never under 32 MB.
+- **Checkpoint granularity.** The task checkpoints once per batch. Pause and pressure holds therefore take effect at the end of the current batch (at most about 12 chunks on Economy); the cancel token is also polled before every chunk, so cancel and shutdown stop within one chunk. Ruling R5 in `docs/superpowers/rulings/2026-12-05-phase2a1-engine-rulings.md`.
+- **Cache cap.** The cap counts stored payload and state bytes. Past it, the least recently used chunks are evicted down to 90% of the cap.
+

@@ -193,6 +193,46 @@ test("indicators: add, read, remove and restore by keyboard", async ({
     "true",
   );
 
+  // Swing pivots by keyboard, then the Structure toggle: the legend names the indicator,
+  // and the Structure and Timeframes tabs answer in words (never a score or a direction).
+  await tabTo(page, trigger, 40);
+  await page.keyboard.press("Enter");
+  await expect(menu).toBeVisible();
+  await arrowTo(page, menu.getByRole("menuitem", { name: /^Swing pivots/ }));
+  await page.keyboard.press("Enter");
+  await expect(legend).toContainText("Swing pivots");
+  const structure = page.getByRole("button", { name: "Structure" });
+  await tabTo(page, structure, 40);
+  await expect(structure).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Space");
+  await expect(structure).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("tab", { name: "Evidence" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  const structureTab = page.getByRole("tab", { name: "Structure" });
+  await expect(structureTab).toBeFocused();
+  await expect(structureTab).toHaveAttribute("aria-selected", "true");
+  const structurePanel = page.getByRole("tabpanel", { name: "Structure" });
+  await expect(structurePanel).toContainText(/pivot highs? and .* pivot lows?/);
+  await expect(structurePanel).toContainText(
+    /not a forecast|No levels met the touch rule/,
+  );
+  await page.keyboard.press("ArrowRight");
+  const timeframesTab = page.getByRole("tab", { name: "Timeframes" });
+  await expect(timeframesTab).toBeFocused();
+  const timeframesPanel = page.getByRole("tabpanel", { name: "Timeframes" });
+  await expect(
+    timeframesPanel.getByRole("table", { name: "Timeframes" }),
+  ).toBeVisible();
+  await expect(
+    timeframesPanel.getByRole("columnheader", { name: /score|direction/i }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Home");
+  await expect(page.getByRole("tab", { name: "Evidence" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+
   // Reload: the saved selection comes back for DEMO.
   await page.reload();
   await openDemo(page, "30m");

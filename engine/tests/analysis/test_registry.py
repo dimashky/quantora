@@ -1,5 +1,6 @@
 import pytest
 
+from quantora_engine.analysis.annualise import periods_per_year
 from quantora_engine.analysis.errors import BadParams
 from quantora_engine.analysis.registry import REGISTRY, Spec, column_names, validate_specs
 
@@ -109,3 +110,34 @@ def test_vwap_refused_above_4h() -> None:
         assert "intraday" in (e.value.hint or "")
     for tf in ("1m", "1h", "4h"):
         assert one("vwap", tf=tf).id == "vwap"
+
+
+def test_every_indicator_has_a_cluster() -> None:
+    expected = {
+        "sma": "trend_following",
+        "ema": "trend_following",
+        "macd": "trend_following",
+        "rsi": "oscillator",
+        "bbands": "volatility_band",
+        "atr": "volatility_band",
+        "obv": "volume_flow",
+        "vwap": "volume_flow",
+        "relvol": "volume_flow",
+    }
+    assert {i: d.cluster for i, d in REGISTRY.items()} == expected
+
+
+def test_periods_per_year_table() -> None:
+    assert periods_per_year("1m", "crypto") == 525_600
+    assert periods_per_year("1D", "crypto") == 365
+    assert periods_per_year("4h", "crypto") == 365 * 6
+    assert periods_per_year("30m", "equity") == 252 * 13 == 3276
+    assert periods_per_year("5m", "etf") == 252 * 78
+    assert periods_per_year("1h", "equity") == 252 * 7
+    assert periods_per_year("1D", "equity") == 252
+    assert periods_per_year("1W", "equity") == 52
+    assert periods_per_year("1M", "crypto") == 12
+    with pytest.raises(ValueError):
+        periods_per_year("2h", "crypto")
+    with pytest.raises(ValueError):
+        periods_per_year("1D", "fx")

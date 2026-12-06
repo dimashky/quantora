@@ -213,6 +213,7 @@ const REGISTRY: IndicatorDef[] = [
   {
     id: "sma",
     family: "trend",
+    cluster: "trend_following",
     label: "SMA",
     inputs: ["close"],
     intraday_only: false,
@@ -224,6 +225,7 @@ const REGISTRY: IndicatorDef[] = [
   {
     id: "vwap",
     family: "volume",
+    cluster: "volume_flow",
     label: "VWAP",
     inputs: ["close", "volume"],
     intraday_only: true,

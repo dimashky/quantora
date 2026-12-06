@@ -223,7 +223,7 @@ def test_state_digest_matches_stored_digest(ctx: EngineContext) -> None:
 
 
 def test_versions() -> None:
-    assert fp.ENGINE_VERSION == "1"
+    assert fp.ENGINE_VERSION == "2"
     assert CACHE_SCHEMA_VERSION >= 1
 
 

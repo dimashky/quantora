@@ -520,6 +520,7 @@ describe("Chart indicators", () => {
     params: { name: string; default: number; kind?: "int" | "float" }[],
   ): IndicatorDef => ({
     family: "trend",
+    cluster: "trend_following",
     id,
     inputs: ["close"],
     intraday_only: false,

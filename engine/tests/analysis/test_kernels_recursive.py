@@ -35,6 +35,7 @@ def kin(
         volume=np.array(volume if volume is not None else [1.0] * n, dtype=np.float64),
         volume_missing=np.array(missing if missing is not None else [False] * n, dtype=np.bool_),
         anchor=np.array(anchor if anchor is not None else [0] * n, dtype=np.int64),
+        periods_per_year=252.0,
     )
 
 
@@ -47,6 +48,7 @@ def sl(x: KernelInput, a: int, b: int) -> KernelInput:
         x.volume[a:b],
         x.volume_missing[a:b],
         x.anchor[a:b],
+        x.periods_per_year,
     )
 
 

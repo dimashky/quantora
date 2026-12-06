@@ -24,6 +24,7 @@ import pyarrow as pa
 
 from quantora_engine.analysis import chunks
 from quantora_engine.analysis import fingerprint as fp
+from quantora_engine.analysis.annualise import periods_per_year
 from quantora_engine.analysis.cache import AnalysisCache, ChunkKey, StoredChunk
 from quantora_engine.analysis.errors import WindowTooLarge
 from quantora_engine.analysis.evidence import (
@@ -313,6 +314,7 @@ class AnalysisService:
             anchor=anchor_keys(ts, plan.asset_class)
             if need_anchor
             else np.zeros(len(ts), dtype=np.int64),
+            periods_per_year=periods_per_year(r.tf, plan.asset_class),
         )
 
     def _compute(self, plan: Plan, i: int, todo: list[tuple[SpecPlan, State | None]]) -> None:

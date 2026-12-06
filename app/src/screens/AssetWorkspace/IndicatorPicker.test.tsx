@@ -24,6 +24,7 @@ function def(
   return {
     id,
     family,
+    cluster: "trend_following",
     label: id.toUpperCase(),
     inputs: ["close"],
     intraday_only: false,

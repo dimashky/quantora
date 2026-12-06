@@ -27,6 +27,7 @@ class KernelInput:
     volume: NDArray[np.float64]
     volume_missing: NDArray[np.bool_]
     anchor: NDArray[np.int64]  # session key for vwap (see anchor_keys)
+    periods_per_year: float  # bars per year for this timeframe and asset class
 
 
 def _enc(v: Any) -> Any:

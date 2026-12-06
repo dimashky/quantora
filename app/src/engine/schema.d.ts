@@ -930,6 +930,11 @@ export interface components {
         /** IndicatorDef */
         IndicatorDef: {
             /**
+             * Cluster
+             * @enum {string}
+             */
+            cluster: "trend_following" | "oscillator" | "volatility_band" | "volume_flow";
+            /**
              * Family
              * @enum {string}
              */

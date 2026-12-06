@@ -12,6 +12,7 @@ from hypothesis import strategies as st
 
 from quantora_engine.analysis import chunks, service
 from quantora_engine.analysis import fingerprint as fp
+from quantora_engine.analysis.annualise import periods_per_year
 from quantora_engine.analysis.cache import AnalysisCache, ChunkKey
 from quantora_engine.analysis.chunks import chunk_span_ms
 from quantora_engine.analysis.kernels import KernelInput, State, anchor_keys, run_kernel
@@ -133,6 +134,7 @@ def one_shot(ctx: EngineContext, r: SeriesRequest, rs: ResolvedSpec) -> dict[str
         volume=page.column("volume").to_numpy(),
         volume_missing=(flags & MISSING_VOLUME_BIT) != 0,
         anchor=anchor_keys(ts, asset),
+        periods_per_year=periods_per_year(r.tf, asset),
     )
     out, _ = run_kernel(rs, x, None)
     return out
@@ -354,7 +356,7 @@ def test_engine_version_bump_misses(
     iid = add_instrument(ctx, "AAA")
     seed_bars(ctx, iid, "1h", "alpaca", 40)
     run_all(svc, req(iid))
-    monkeypatch.setattr(fp, "ENGINE_VERSION", "2")
+    monkeypatch.setattr(fp, "ENGINE_VERSION", "3")
     plan = svc.plan(req(iid))
     assert plan.stale_chunks == len(plan.chunks)
     assert all(all(sp.stale) for sp in plan.specs)
@@ -597,3 +599,21 @@ def test_missing_volume_everywhere_gives_null_volume_indicators(
     for rs in r.specs:
         values = stored(cache, plan, r, rs).column("value").to_numpy()
         assert np.isnan(values).all(), rs.key
+
+
+def test_kernel_input_carries_periods_per_year(
+    ctx: EngineContext, svc: AnalysisService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    iid = add_instrument(ctx, "AAA")
+    seed_bars(ctx, iid, "1h", "alpaca", 40)
+    seen: list[float] = []
+    real = service.run_kernel
+
+    def spy(rs: ResolvedSpec, x: KernelInput, state: State | None):  # type: ignore[no-untyped-def]
+        seen.append(x.periods_per_year)
+        return real(rs, x, state)
+
+    monkeypatch.setattr(service, "run_kernel", spy)
+    run_all(svc, req(iid))
+    asset = ctx.instruments.get(iid).asset_class
+    assert seen and set(seen) == {periods_per_year("1h", asset)}

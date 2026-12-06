@@ -27,10 +27,14 @@ class OutputDef(BaseModel):
     kind: Literal["float", "flag"]
 
 
+Cluster = Literal["trend_following", "oscillator", "volatility_band", "volume_flow"]
+
+
 class IndicatorDef(BaseModel):
     id: str
     label: str
     family: Literal["trend", "momentum", "volatility", "volume"]
+    cluster: Cluster
     inputs: tuple[str, ...]
     outputs: tuple[OutputDef, ...]
     params: tuple[ParamSpec, ...]
@@ -64,6 +68,7 @@ def _def(
     id_: str,
     label: str,
     family: Literal["trend", "momentum", "volatility", "volume"],
+    cluster: Cluster,
     inputs: tuple[str, ...],
     outputs: tuple[OutputDef, ...],
     params: tuple[ParamSpec, ...],
@@ -76,6 +81,7 @@ def _def(
         id=id_,
         label=label,
         family=family,
+        cluster=cluster,
         inputs=inputs,
         outputs=outputs,
         params=params,
@@ -92,6 +98,7 @@ REGISTRY: dict[str, IndicatorDef] = {
             "sma",
             "Simple moving average",
             "trend",
+            "trend_following",
             ("close",),
             _out("value"),
             (_period("n", 50),),
@@ -101,6 +108,7 @@ REGISTRY: dict[str, IndicatorDef] = {
             "ema",
             "Exponential moving average",
             "trend",
+            "trend_following",
             ("close",),
             _out("value"),
             (_period("n", 20),),
@@ -110,6 +118,7 @@ REGISTRY: dict[str, IndicatorDef] = {
             "bbands",
             "Bollinger bands",
             "volatility",
+            "volatility_band",
             ("close",),
             _out("mid", "upper", "lower"),
             (_period("n", 20), ParamSpec(name="k", kind="float", default=2.0, min=0.1, max=10.0)),
@@ -119,6 +128,7 @@ REGISTRY: dict[str, IndicatorDef] = {
             "rsi",
             "Relative strength index",
             "momentum",
+            "oscillator",
             ("close",),
             _out("value"),
             (_period("n", 14),),
@@ -128,6 +138,7 @@ REGISTRY: dict[str, IndicatorDef] = {
             "macd",
             "MACD",
             "momentum",
+            "trend_following",
             ("close",),
             _out("macd", "signal", "hist"),
             (_period("fast", 12), _period("slow", 26), _period("signal", 9)),
@@ -137,6 +148,7 @@ REGISTRY: dict[str, IndicatorDef] = {
             "atr",
             "Average true range",
             "volatility",
+            "volatility_band",
             ("high", "low", "close"),
             _out("value"),
             (_period("n", 14),),
@@ -146,6 +158,7 @@ REGISTRY: dict[str, IndicatorDef] = {
             "obv",
             "On-balance volume",
             "volume",
+            "volume_flow",
             ("close", "volume"),
             _out("value", "restart", flag=("restart",)),
             (),
@@ -156,6 +169,7 @@ REGISTRY: dict[str, IndicatorDef] = {
             "vwap",
             "Volume-weighted average price",
             "volume",
+            "volume_flow",
             ("high", "low", "close", "volume"),
             _out("value"),
             (),
@@ -167,6 +181,7 @@ REGISTRY: dict[str, IndicatorDef] = {
             "relvol",
             "Relative volume",
             "volume",
+            "volume_flow",
             ("volume",),
             _out("value"),
             (_period("n", 20),),

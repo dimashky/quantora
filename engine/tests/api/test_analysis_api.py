@@ -77,6 +77,12 @@ def test_indicators_lists_nine_with_bounds(client: TestClient, auth: dict[str, s
     }  # fmt: skip
 
 
+def test_indicators_endpoint_returns_cluster(client: TestClient, auth: dict[str, str]) -> None:
+    items = client.get("/analysis/indicators", headers=auth).json()
+    assert {i["id"]: i["cluster"] for i in items} == {i: d.cluster for i, d in REGISTRY.items()}
+    assert next(i for i in items if i["id"] == "rsi")["cluster"] == "oscillator"
+
+
 def test_series_returns_arrow_with_evidence_and_headers(
     client: TestClient, auth: dict[str, str], aapl: int
 ) -> None:

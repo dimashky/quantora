@@ -49,6 +49,8 @@ export interface ToolbarProps {
   reloading: boolean;
   /** The Indicators menu; absent until the registry has loaded. */
   indicatorPicker?: IndicatorPickerProps | undefined;
+  /** The Structure toggle (support and resistance lines); absent while there is no dataset. */
+  structure?: { on: boolean; onChange: (on: boolean) => void } | undefined;
 }
 
 export function Toolbar(props: ToolbarProps) {
@@ -193,6 +195,18 @@ export function Toolbar(props: ToolbarProps) {
       )}
 
       {props.indicatorPicker && <IndicatorPicker {...props.indicatorPicker} />}
+
+      {props.structure && (
+        <Tooltip content="Show support and resistance levels found in the bars on screen">
+          <Toggle
+            pressed={props.structure.on}
+            onPressedChange={props.structure.onChange}
+            className="q-hours-toggle q-structure-toggle"
+          >
+            Structure
+          </Toggle>
+        </Tooltip>
+      )}
 
       <span className="q-toolbar-fill" />
 

@@ -64,9 +64,12 @@ import { pricePrecision } from "./format";
 import { useAssetLayout } from "./layout";
 import { IndicatorStatusLine } from "./IndicatorStates";
 import { useIndicators } from "./useIndicators";
+import { useLevels } from "./useLevels";
 import { Toolbar } from "./Toolbar";
 import { holdsTs, requestKey } from "./window";
 
+/** The pivot distance in bars when no swing instance sets one (the engine's default). */
+const DEFAULT_PIVOT_K = 5;
 const CRYPTO_HOURS =
   "Crypto trades around the clock, so there are no extended hours.";
 const DAILY_HOURS = "Daily and longer bars hold one bar per session.";
@@ -253,6 +256,30 @@ export function AssetWorkspace() {
     defs,
   });
 
+  // Structure: support and resistance lines, per dataset, asked for only while it is on.
+  // The pivot distance is the swing instance's `k` when one is on the chart.
+  const structureKey = dataset ? `${dataset.tf}:${dataset.source}` : null;
+  const structureOn =
+    structureKey !== null && layout.structure.includes(structureKey);
+  const swingSpec = layout.indicators.find((spec) => spec.id === "swing");
+  const pivotK =
+    swingSpec?.params.k ??
+    defs?.find((d) => d.id === "swing")?.params.find((p) => p.name === "k")
+      ?.default ??
+    DEFAULT_PIVOT_K;
+  const levels = useLevels({
+    dataset,
+    sessions: current?.sessions ?? sessions,
+    win: shown,
+    enabled: structureOn && current !== undefined && shown?.key === key,
+    k: pivotK,
+  });
+  const setStructure = (on: boolean) => {
+    if (structureKey === null) return;
+    const rest = layout.structure.filter((k) => k !== structureKey);
+    layout.set({ structure: on ? [...rest, structureKey] : rest });
+  };
+
   useEffect(
     () => () => {
       window.clearTimeout(collapseTimer.current);
@@ -348,6 +375,11 @@ export function AssetWorkspace() {
           }
         : {})}
       onIndicatorsMisaligned={indicators.onMisaligned}
+      levels={
+        levels.state === "ready"
+          ? { key: w.key, items: levels.data.levels }
+          : null
+      }
     />
   );
 
@@ -430,6 +462,9 @@ export function AssetWorkspace() {
             : undefined
         }
         reloading={bars.isFetching}
+        structure={
+          dataset ? { on: structureOn, onChange: setStructure } : undefined
+        }
         indicatorPicker={
           defs !== undefined
             ? {
@@ -503,6 +538,13 @@ export function AssetWorkspace() {
               sessions: current?.sessions ?? sessions,
               ready: current !== undefined && shown?.key === key,
               zoneLabel: instrument?.asset_class === "crypto" ? "UTC" : "ET",
+            }}
+            structure={{
+              on: structureOn,
+              levels,
+              ...(instrument?.price_precision != null
+                ? { precision: pricePrecision(instrument, undefined) }
+                : {}),
             }}
             onFocusIssue={focusAsset}
           />

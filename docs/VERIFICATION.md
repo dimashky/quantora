@@ -179,6 +179,22 @@ The engine-side checks are automated: `make lint test` (the kernel, registry, se
 - Statistics tab: open Evidence then Statistics on a daily and an intraday range. The histogram and its table agree; n/a shows for missing numbers; volume by time appears only on intraday; the breakout line reads "n breakouts; x reversed within 20 bars (evidence of past behaviour, not a forecast)"; text is legible and the bars are visible in both themes; switching timeframe or scrolling back refreshes it without showing stale numbers.
 - VoiceOver on the tab: the Evidence and Statistics tabs are announced as tabs with their selected state and move with Left and Right; the histogram is announced as an image with its summary, and the table is read row by row.
 
+## Phase 2D.1 (market structure, engine)
+The engine-side checks are automated: `make lint test` (the `swing` kernel, levels and MTF unit tests under `engine/tests/analysis/`, the endpoint tests and `test_levels_and_mtf_on_seeded_dataset` in `engine/tests/api/test_analysis_api.py`, and the benchmark smoke test, which covers all 26 ids), and the benchmarks in [HARDWARE.md](HARDWARE.md).
+
+**Owner-run checks, on a real instrument with the app running (after the chart tasks land):**
+- `swing` on a daily chart: each marker sits on the pivot bar (k bars before the bar that confirmed it), the newest k bars have no marker yet, and a marker never appears on a bar that is not the highest or lowest of its neighbourhood.
+- `/analysis/levels` on a daily and an intraday range of a liquid instrument: the levels sit where price visibly turned more than once, the nearest are listed first, no more than 12, the `held` and `broke` counts are small whole numbers no larger than `tests`, and a range under 2k + 1 bars returns none rather than an error.
+- `/analysis/mtf` on an instrument with several timeframes synced: every timeframe shown has its own source; a timeframe with too few bars says so instead of stating a trend; a timeframe not synced is listed as omitted; the sentences describe the numbers and never forecast.
+- A range over 20,000 bars on levels is refused with a plain-language message, not a crash.
+
+**Owner-run checks, chart side (Phase 2D.1), in both themes and the colour-blind set:**
+- Pivot markers: add Swing pivots to a daily chart; highs are an arrow down above the bar and lows an arrow up below it, each on the pivot bar, readable without colour and not hiding the candles; the legend under the crosshair reads "pivot high ... (confirmed k bars later)" and shows a dash for a pivot not yet confirmed.
+- Level lines: turn on Structure; at most 12 lines appear, support solid and resistance dashed, each titled with its side and price, titles legible and not stacked on one another on a short chart; turning Structure off removes them, and switching timeframe or dataset never shows the old dataset's lines.
+- Structure tab: the table agrees with the lines on the chart; the history reads "tested n times; held h, broke b (history on this instrument, not a forecast)"; with Structure off the tab says so; a narrow drawer scrolls sideways by keyboard.
+- Timeframes tab: one row per timeframe with data, the agreement sentences above and omitted timeframes below, no score or direction column, "Provisional" shown in words, "n/a" for missing numbers.
+- VoiceOver: the four tabs are announced as tabs with their selected state and move with Left, Right, Home and End; each panel is reachable with Tab and named by its tab; the tables are read row by row with their column headers.
+
 ## Traceability (design §13)
 
 | Spec item | Covered by | Evidence |

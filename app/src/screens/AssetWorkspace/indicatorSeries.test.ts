@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { INDICATOR_IDS } from "./layout";
 import {
   IndicatorMisalignedError,
+  MARKER_TARGET,
   PLACEMENT,
   REFERENCE_LINES,
   belowPriceShare,
@@ -10,7 +12,9 @@ import {
   displacementFor,
   divergenceMarkers,
   paneStretch,
+  pivotLegend,
   seriesData,
+  swingMarkers,
   volumeRatioFromBelow,
 } from "./indicatorSeries";
 
@@ -111,6 +115,7 @@ const REFERENCE = [
   "relvol_tod",
   "pv_flow",
   "breakout",
+  "swing",
 ];
 const SUBS = [
   "rsi",
@@ -134,7 +139,7 @@ const SUBS = [
 
 describe("PLACEMENT", () => {
   it("placement_covers_all_registry_ids", () => {
-    expect(REFERENCE).toHaveLength(25);
+    expect(REFERENCE).toHaveLength(26);
     expect(Object.keys(PLACEMENT).sort()).toEqual([...REFERENCE].sort());
     for (const id of [
       "sma",
@@ -145,6 +150,7 @@ describe("PLACEMENT", () => {
       "ichimoku",
       "keltner",
       "breakout",
+      "swing",
     ])
       expect(PLACEMENT[id]?.kind).toBe("overlay");
     for (const id of SUBS) expect(PLACEMENT[id]?.kind).toBe("sub");
@@ -323,5 +329,85 @@ describe("displacementFor", () => {
     expect(displacementFor("ichimoku", "kijun", p)).toBe(0);
     expect(displacementFor("sma", "value", { n: 5 })).toBe(0);
     expect(displacementFor("ichimoku", "senkou_a", {}, 26)).toBe(26);
+  });
+});
+
+describe("swing pivots", () => {
+  const tokens = { rise: "#rise", fall: "#fall" };
+  const nan = Number.NaN;
+  const t = [100, 200, 300, 400, 500, 600, 700, 800];
+
+  it("PLACEMENT and INDICATOR_IDS cover all 26 ids", () => {
+    expect(INDICATOR_IDS).toHaveLength(26);
+    expect(Object.keys(PLACEMENT).sort()).toEqual([...INDICATOR_IDS].sort());
+    expect(PLACEMENT.swing).toEqual({ kind: "overlay", outputs: [] });
+    expect(MARKER_TARGET.swing).toBe("candles");
+  });
+
+  it("swingMarkers shifts back by lag", () => {
+    // The pivot high 123.4 is confirmed at bar 5; with lag 2 it sits on bar 3.
+    const high = [nan, nan, nan, nan, nan, 123.4, nan, nan];
+    const low = [nan, nan, nan, nan, nan, nan, nan, 99.5];
+    const m = swingMarkers(t, high, low, 2, tokens);
+    expect(m).toEqual([
+      {
+        time: 400,
+        position: "aboveBar",
+        shape: "arrowDown",
+        color: "#fall",
+        text: "123.4",
+      },
+      {
+        time: 600,
+        position: "belowBar",
+        shape: "arrowUp",
+        color: "#rise",
+        text: "99.5",
+      },
+    ]);
+  });
+
+  it("swingMarkers drops pivots shifted outside the bars", () => {
+    // Confirmed at bar 1 with lag 2 would sit at bar -1: dropped, never clamped.
+    const high = [nan, 50, nan, nan, nan, nan, nan, nan];
+    const low = [nan, nan, nan, nan, nan, nan, nan, nan];
+    expect(swingMarkers(t, high, low, 2, tokens)).toEqual([]);
+    // A lag past the series or a lag that lands exactly on bar 0 is handled the same way.
+    const edge = [nan, nan, 7, nan, nan, nan, nan, nan];
+    expect(swingMarkers(t, edge, low, 2, tokens).map((m) => m.time)).toEqual([
+      100,
+    ]);
+    expect(swingMarkers(t, edge, low, 99, tokens)).toEqual([]);
+    expect(swingMarkers([], [], [], 2, tokens)).toEqual([]);
+  });
+
+  it("swingMarkers shapes differ by side", () => {
+    const high = [nan, nan, 10, nan, nan, nan, nan, nan];
+    const low = [nan, nan, nan, 5, nan, nan, nan, nan];
+    const [h, l] = swingMarkers(t, high, low, 2, tokens);
+    expect([h?.shape, h?.position, h?.color]).toEqual([
+      "arrowDown",
+      "aboveBar",
+      "#fall",
+    ]);
+    expect([l?.shape, l?.position, l?.color]).toEqual([
+      "arrowUp",
+      "belowBar",
+      "#rise",
+    ]);
+  });
+
+  it("pivotLegend names the side, the price and the confirmation lag", () => {
+    const high = [nan, nan, nan, nan, nan, 123.4, nan, nan];
+    const low = [nan, nan, nan, nan, nan, nan, nan, 99.5];
+    expect(pivotLegend(high, low, 2, 3)).toBe(
+      "pivot high 123.4 (confirmed 2 bars later)",
+    );
+    expect(pivotLegend(high, low, 2, 4)).toBe("\u2014");
+    expect(pivotLegend(high, low, 2, 5)).toBe(
+      "pivot low 99.5 (confirmed 2 bars later)",
+    );
+    // Not confirmed inside the window yet: nothing to say.
+    expect(pivotLegend(high, low, 2, 6)).toBe("\u2014");
   });
 });

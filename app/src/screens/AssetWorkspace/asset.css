@@ -1203,6 +1203,36 @@
   font-family: var(--q-font-data);
 }
 
+.q-struct-scroll {
+  overflow-x: auto;
+}
+
+.q-struct-scroll:focus-visible,
+.q-drawer-body:focus-visible {
+  outline-offset: -2px;
+}
+
+.q-struct-table th[scope="row"] {
+  white-space: nowrap;
+}
+
+.q-struct-table td,
+.q-struct-table th {
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.q-struct-table .q-struct-history {
+  min-width: 18em;
+  white-space: normal;
+}
+
+.q-struct-table .q-ev-detail {
+  display: block;
+  white-space: normal;
+  min-width: 14em;
+}
+
 .q-stats-breakout-line {
   margin: 0;
   font-weight: 500;

@@ -992,3 +992,143 @@ def test_pv_flow_and_breakout_registry() -> None:
                 spec(id_, **{name: v})
         spec(id_, **{name: 2})
         spec(id_, **{name: 1000})
+
+
+# ---- Phase 2D.1: swing pivots ----
+
+
+def hl_in(hi: list[float], lo: list[float] | None = None) -> KernelInput:
+    """Kernel input with the given highs and lows (close = high)."""
+    base = kin(hi)
+    low = np.array(lo if lo is not None else hi, dtype=np.float64)
+    return KernelInput(
+        base.ts, base.high, low, base.close, base.volume, base.volume_missing,
+        base.anchor, base.slot, base.periods_per_year,
+    )  # fmt: skip
+
+
+def _swing_ref(
+    hi: list[float], lo: list[float], k: int
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+    """Independent loop reference for the pivot rules, emitted at the confirmation bar."""
+    m = len(hi)
+    oh = np.full(m, np.nan)
+    ol = np.full(m, np.nan)
+    lag = np.full(m, np.nan)
+    for i in range(2 * k, m):
+        j = i - k
+        lag[i] = k
+        left_h = max(hi[j - k : j])
+        right_h = max(hi[j + 1 : j + k + 1])
+        if hi[j] > left_h and hi[j] >= right_h:
+            oh[i] = hi[j]
+        left_l = min(lo[j - k : j])
+        right_l = min(lo[j + 1 : j + k + 1])
+        if lo[j] < left_l and lo[j] <= right_l:
+            ol[i] = lo[j]
+    return oh, ol, lag
+
+
+def test_swing_hand_case() -> None:
+    # k=2, highs by index: 0:1 1:2 2:5 3:2 4:1 5:2 6:3 7:2 8:1 9:0 10:0.
+    # Bar 2 (high 5) beats bars 0-1 and bars 3-4, so it is a pivot high, emitted at bar 4.
+    # Bar 6 (high 3) beats bars 4-5 and bars 7-8: pivot high, emitted at bar 8.
+    # Lows equal highs here: bar 4 (low 1) is below bars 2-3 but not below bars 5-6 ->
+    # bar 4 is a pivot low (1 < min(5,2) and 1 <= min(2,3)), confirmed at bar 6.
+    hi = [1.0, 2.0, 5.0, 2.0, 1.0, 2.0, 3.0, 2.0, 1.0, 0.0, 0.0]
+    out, _ = run_kernel(spec("swing", k=2), hl_in(hi), None)
+    assert np.flatnonzero(~np.isnan(out["high"])).tolist() == [4, 8]
+    assert out["high"][4] == 5.0 and out["high"][8] == 3.0
+    assert 6 in np.flatnonzero(~np.isnan(out["low"])).tolist()
+    assert out["low"][6] == 1.0
+
+
+def test_swing_emits_pivot_bar_price_at_confirmation_bar() -> None:
+    hi = [1.0, 2.0, 9.0, 3.0, 2.0, 1.5, 1.0]
+    lo = [0.5, 1.0, 8.0, 2.0, 1.0, 0.5, 0.2]
+    out, _ = run_kernel(spec("swing", k=2), hl_in(hi, lo), None)
+    assert out["high"][4] == 9.0  # the pivot bar's own high, not bar 4's high of 2.0
+    assert np.isnan(out["high"][:4]).all()
+
+
+def test_swing_equal_highs_give_one_pivot_the_first() -> None:
+    hi = [1.0, 2.0, 5.0, 5.0, 2.0, 1.0, 0.5]
+    out, _ = run_kernel(spec("swing", k=2), hl_in(hi), None)
+    assert np.flatnonzero(~np.isnan(out["high"])).tolist() == [4]  # bar 2 only, not bar 3
+    lo = [9.0, 8.0, 1.0, 1.0, 8.0, 9.0, 9.5]
+    out2, _ = run_kernel(spec("swing", k=2), hl_in(lo, lo), None)
+    assert np.flatnonzero(~np.isnan(out2["low"])).tolist() == [4]
+
+
+def test_swing_short_series_is_all_null() -> None:
+    # fewer than 2k+1 bars: no confirmation bar exists
+    out, _ = run_kernel(spec("swing", k=3), hl_in([1.0, 5.0, 1.0, 0.0, 0.0, 0.0]), None)
+    for name in ("high", "low", "lag"):
+        assert out[name].shape == (6,) and np.isnan(out[name]).all()
+
+
+def test_swing_flat_series_has_no_pivots() -> None:
+    out, _ = run_kernel(spec("swing", k=2), hl_in([4.0] * 12), None)
+    assert np.isnan(out["high"]).all() and np.isnan(out["low"]).all()
+    assert (out["lag"][4:] == 2.0).all()
+
+
+def test_swing_lag_column_is_k() -> None:
+    out, _ = run_kernel(spec("swing", k=3), hl_in([float(v) for v in range(12)]), None)
+    assert np.isnan(out["lag"][:6]).all()  # first valid bar index is 2k
+    assert (out["lag"][6:] == 3.0).all()
+
+
+def test_swing_matches_independent_reference() -> None:
+    rng = np.random.default_rng(11)
+    m = 150
+    close = 100 + np.cumsum(rng.integers(-3, 4, m)).astype(float)
+    hi = (close + rng.integers(0, 3, m)).tolist()
+    lo = (close - rng.integers(0, 3, m)).tolist()
+    for k in (2, 5):
+        out, _ = run_kernel(spec("swing", k=k), hl_in(hi, lo), None)
+        rh, rl, rg = _swing_ref(hi, lo, k)
+        assert np.array_equal(out["high"], rh, equal_nan=True)
+        assert np.array_equal(out["low"], rl, equal_nan=True)
+        assert np.array_equal(out["lag"], rg, equal_nan=True)
+
+
+@settings(max_examples=150, deadline=None)
+@given(
+    data=st.data(),
+    m=st.integers(1, 80),
+    k=st.integers(2, 6),
+)
+def test_swing_chunked_equals_one_shot(data: st.DataObject, m: int, k: int) -> None:
+    # integer-valued prices make ties common; cuts shorter than 2k put pivots across splits
+    hi = data.draw(st.lists(st.integers(1, 12), min_size=m, max_size=m))
+    drop = data.draw(st.lists(st.integers(0, 5), min_size=m, max_size=m))
+    highs = [float(h) for h in hi]
+    lows = [float(h - d) for h, d in zip(hi, drop, strict=True)]
+    rs = spec("swing", k=k)
+    x = hl_in(highs, lows)
+    cuts = data.draw(st.lists(st.integers(0, m), max_size=10))
+    whole, _ = run_kernel(rs, x, None)
+    chunk = _chunked(rs, x, cuts)
+    assert whole.keys() == chunk.keys()
+    for name in whole:
+        assert whole[name].tobytes() == chunk[name].tobytes()
+    rh, rl, _ = _swing_ref(highs, lows, k)
+    assert np.array_equal(whole["high"], rh, equal_nan=True)
+    assert np.array_equal(whole["low"], rl, equal_nan=True)
+
+
+def test_swing_registry_entry_and_bounds() -> None:
+    d = REGISTRY["swing"]
+    assert (d.label, d.family, d.cluster) == ("Swing pivots", "trend", "trend_following")
+    assert d.inputs == ("high", "low")
+    assert not d.recursive and not d.needs_volume and not d.intraday_only
+    assert tuple(o.name for o in d.outputs) == ("high", "low", "lag")
+    assert {o.kind for o in d.outputs} == {"float"}
+    assert spec("swing").prefix == "swing_5"
+    assert spec("swing", k=3).key == "swing(k=3)"
+    for v in (1, 51):
+        with pytest.raises(Exception):  # noqa: B017,PT011
+            spec("swing", k=v)
+    spec("swing", k=2)
+    spec("swing", k=50)

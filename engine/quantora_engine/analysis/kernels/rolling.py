@@ -355,3 +355,40 @@ def ichimoku(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dic
         "chikou": x.close.copy(),
     }
     return out, {"tail_high": _floats(keep_h), "tail_low": _floats(keep_l)}
+
+
+def swing(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """Swing pivots, emitted at the bar that confirms them (the pivot bar plus k).
+
+    At bar i the kernel decides bar j = i - k: a pivot high when its high is strictly above the
+    k highs before it and at or above the k highs after it (equal highs give one pivot, the
+    first); a pivot low symmetrically. `high` and `low` carry the pivot bar's own price, never
+    the confirmation bar's. `lag` is k on every bar from index 2k (the first bar that can
+    confirm anything), else null. The state is the last 2k highs and lows.
+    """
+    k = int(rs.params["k"])
+    th, tl = _tail(state, "tail_high"), _tail(state, "tail_low")
+    fh, fl = np.concatenate([th, x.high]), np.concatenate([tl, x.low])
+    m, t = len(x.high), len(th)
+    out_h = np.full(m, np.nan, dtype=np.float64)
+    out_l = np.full(m, np.nan, dtype=np.float64)
+    lag = np.full(m, np.nan, dtype=np.float64)
+    if len(fh) > 2 * k:
+        # p indexes the combined array; the tail holds all history until 2k bars exist, then
+        # exactly 2k, so p >= 2k is the same test as a global index >= 2k.
+        p = np.arange(max(t, 2 * k), len(fh))
+        a = p - t  # index into the new bars
+        win_h = sliding_window_view(fh, 2 * k + 1)[p - 2 * k]  # bars p-2k .. p
+        win_l = sliding_window_view(fl, 2 * k + 1)[p - 2 * k]
+        piv_h, piv_l = win_h[:, k], win_l[:, k]
+        is_h = (piv_h > win_h[:, :k].max(axis=-1)) & (piv_h >= win_h[:, k + 1 :].max(axis=-1))
+        is_l = (piv_l < win_l[:, :k].min(axis=-1)) & (piv_l <= win_l[:, k + 1 :].min(axis=-1))
+        out_h[a] = np.where(is_h, piv_h, np.nan)
+        out_l[a] = np.where(is_l, piv_l, np.nan)
+        lag[a] = float(k)
+    keep = 2 * k
+    new: State = {
+        "tail_high": _floats(fh[max(0, len(fh) - keep) :]),
+        "tail_low": _floats(fl[max(0, len(fl) - keep) :]),
+    }
+    return {"high": out_h, "low": out_l, "lag": lag}, new

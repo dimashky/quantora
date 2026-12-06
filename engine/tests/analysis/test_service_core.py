@@ -358,7 +358,7 @@ def test_engine_version_bump_misses(
     iid = add_instrument(ctx, "AAA")
     seed_bars(ctx, iid, "1h", "alpaca", 40)
     run_all(svc, req(iid))
-    monkeypatch.setattr(fp, "ENGINE_VERSION", "4")
+    monkeypatch.setattr(fp, "ENGINE_VERSION", "5")
     plan = svc.plan(req(iid))
     assert plan.stale_chunks == len(plan.chunks)
     assert all(all(sp.stale) for sp in plan.specs)
@@ -833,6 +833,25 @@ def test_phase2c_indicators_chunked_equals_one_shot_via_service(
     plan = svc.plan(r)
     assert len(plan.chunks) >= 3
     while svc.execute(plan, max_chunks=2):  # small batches: state carried in memory
+        pass
+    assert_matches_one_shot(ctx, cache, plan, r)
+    seed_walk(ctx, iid, 20, t0=ts[-1] + HOUR, seed=9)  # append, then continue from the cache
+    plan = svc.plan(r)
+    while svc.execute(plan, max_chunks=1):
+        pass
+    assert plan.stale_chunks == 0
+    assert_matches_one_shot(ctx, cache, plan, r)
+
+
+def test_swing_chunked_equals_one_shot_via_service(
+    ctx: EngineContext, svc: AnalysisService, cache: AnalysisCache
+) -> None:
+    iid = add_instrument(ctx, "AAA")
+    ts = seed_walk(ctx, iid, 5 * CHUNK + 7)
+    r = req(iid, specs(("swing", {"k": 4})))
+    plan = svc.plan(r)
+    assert len(plan.chunks) >= 3
+    while svc.execute(plan, max_chunks=2):
         pass
     assert_matches_one_shot(ctx, cache, plan, r)
     seed_walk(ctx, iid, 20, t0=ts[-1] + HOUR, seed=9)  # append, then continue from the cache

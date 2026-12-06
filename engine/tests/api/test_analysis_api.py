@@ -70,7 +70,7 @@ def test_indicators_lists_all_with_bounds(client: TestClient, auth: dict[str, st
     r = client.get("/analysis/indicators", headers=auth)
     assert r.status_code == 200
     items = r.json()
-    assert len(items) == len(REGISTRY) == 25
+    assert len(items) == len(REGISTRY) == 26
     assert {i["id"] for i in items} == set(REGISTRY)
     sma = next(i for i in items if i["id"] == "sma")
     assert sma["params"][0] == {
@@ -327,13 +327,13 @@ def test_cors_exposes_provisional(client: TestClient, auth: dict[str, str], aapl
     assert "X-Provisional" in r.headers["access-control-expose-headers"]
 
 
-def test_api_lists_all_25_indicators_with_clusters(
+def test_api_lists_all_26_indicators_with_clusters(
     client: TestClient, auth: dict[str, str]
 ) -> None:
     items = client.get("/analysis/indicators", headers=auth).json()
-    assert len(items) == 25
+    assert len(items) == 26
     want = {
-        "trend_following": {"sma", "ema", "macd", "adx", "supertrend", "ichimoku"},
+        "trend_following": {"sma", "ema", "macd", "adx", "supertrend", "ichimoku", "swing"},
         "oscillator": {"rsi", "stoch", "willr", "roc", "cci", "stochrsi"},
         "volatility_band": {"bbands", "atr", "hv", "keltner"},
         "volume_flow": {
@@ -514,3 +514,354 @@ def test_series_relvol_tod_rejected_on_crypto_1m_with_hint(
     assert r.status_code == 422
     assert r.json()["code"] == "analysis.bad_params"
     assert "5m or higher on 24/7 markets" in r.json()["hint"]
+
+
+# --- /analysis/levels -----------------------------------------------------------------------
+
+
+def seed_zigzag(
+    ctx: EngineContext, iid: int, n: int, *, flat: bool = False, tf: str = "1h", step: int = HOUR
+) -> None:
+    """Hourly bars whose closes swing between 100 and 110 every 4 bars (peaks and troughs
+    repeat at the same prices, so pivots cluster into levels)."""
+    import pyarrow as pa
+
+    from quantora_engine.data.bars import merge_bars
+
+    phase = [100.0, 102.5, 105.0, 107.5, 110.0, 107.5, 105.0, 102.5]
+    closes = [50.0 if flat else phase[i % 8] for i in range(n)]
+    page = pa.table(
+        {
+            "ts": pa.array([T0 + i * step for i in range(n)], pa.int64()).cast(
+                pa.timestamp("ms", tz="UTC")
+            ),
+            "open": closes,
+            "high": [c + 0.5 for c in closes],
+            "low": [c - 0.5 for c in closes],
+            "close": closes,
+            "volume": [1000.0] * n,
+            "session": ["regular"] * n,
+        }
+    )
+    merge_bars(ctx.market_db, iid, tf, "alpaca", page)
+    ctx.coverage.upsert_from_bars(iid, tf, "alpaca", volume_scope="consolidated",
+                                  turnover_kind="none")  # fmt: skip
+
+
+def levels_body(iid: int, **over: Any) -> dict[str, Any]:
+    return {"instrument_id": iid, "tf": "1h", "start": T0, "end": FAR, "k": 2, **over}
+
+
+def post_levels(client: TestClient, auth: dict[str, str], payload: dict[str, Any]) -> Any:
+    return client.post("/analysis/levels", json=payload, headers=auth)
+
+
+def test_post_levels_returns_levels_and_evidence(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext
+) -> None:
+    iid = add_instrument(ctx, "ZIG")
+    seed_zigzag(ctx, iid, 80)
+    r = post_levels(client, auth, levels_body(iid))
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["definitions_version"] == "2d.1"
+    assert {round(x["price"], 1) for x in d["levels"]} == {110.5, 99.5}
+    assert d["pivots"]["highs"] >= 5 and d["pivots"]["lows"] >= 5
+    assert set(d["levels"][0]) == {
+        "price", "band_low", "band_high", "touches", "first_ts", "last_ts",
+        "side", "tests", "held", "broke",
+    }  # fmt: skip
+    ev = d["evidence"]
+    assert ev["kind"] == "calculated" and ev["source"] == "alpaca"
+    assert any("not predictions" in n for n in ev["notes"])
+    assert any("confirmed" in n for n in ev["notes"])
+
+
+def test_post_levels_requires_token_and_host(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    assert client.post("/analysis/levels", json=levels_body(aapl)).status_code == 401
+    r = client.post(
+        "/analysis/levels", json=levels_body(aapl), headers={**auth, "Host": "evil.com"}
+    )
+    assert r.status_code == 403
+
+
+def test_post_levels_error_shape_unknown_instrument(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    r = post_levels(client, auth, levels_body(99_999))
+    assert r.status_code == 404
+    assert set(r.json()) >= {"code", "message", "hint"}
+    r = post_levels(client, auth, levels_body(aapl, source="binance"))
+    assert r.status_code == 404 and r.json()["code"] == "bars.no_data"
+
+
+def test_post_levels_over_window_cap_is_plain_error(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch, aapl: int
+) -> None:
+    monkeypatch.setattr("quantora_engine.analysis.service.MAX_WINDOW_BARS", 50)
+    r = post_levels(client, auth, levels_body(aapl))
+    assert r.status_code == 422
+    assert r.json()["code"] == "analysis.window_too_large"
+    assert set(r.json()) >= {"code", "message", "hint"}
+
+
+def test_post_levels_bad_parameters_are_422(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    for over in ({"k": 1}, {"k": 51}, {"tolerance_atr": 0}, {"min_touches": 1}):
+        assert post_levels(client, auth, levels_body(aapl, **over)).status_code == 422
+
+
+def test_post_levels_json_has_no_nan(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, aapl: int
+) -> None:
+    flat = add_instrument(ctx, "FLATL")
+    seed_zigzag(ctx, flat, 60, flat=True)  # ATR is positive (wicks) but there are no pivots
+    d = json.loads(post_levels(client, auth, levels_body(flat)).text, parse_constant=_no_constants)
+    assert d["levels"] == [] and d["pivots"] == {"highs": 0, "lows": 0}
+    # a rising series: pivots absent, still strict JSON with evidence
+    d = json.loads(post_levels(client, auth, levels_body(aapl)).text, parse_constant=_no_constants)
+    assert d["levels"] == [] and d["evidence"]["kind"] == "calculated"
+    # fewer bars than 2k+1
+    one = add_instrument(ctx, "ONEL")
+    seed_bars(ctx, one, "1h", "alpaca", 3, step=HOUR)
+    r = post_levels(client, auth, levels_body(one, k=5))
+    d = json.loads(r.text, parse_constant=_no_constants)
+    assert r.status_code == 200 and d["levels"] == []
+
+
+def test_levels_does_not_leak_lease(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, aapl: int
+) -> None:
+    assert post_levels(client, auth, levels_body(aapl)).status_code == 200
+    bad = levels_body(aapl, start=T0 + 10 * HOUR, end=T0)
+    assert post_levels(client, auth, bad).status_code != 200
+    snap = ctx.rm.snapshot()
+    assert snap["used_mb"] == 0 and snap["active"] == []
+
+
+# --- /analysis/mtf --------------------------------------------------------------------------
+
+
+@pytest.fixture
+def multi(ctx: EngineContext) -> int:
+    from tests.api.seed import DAY
+
+    iid = add_instrument(ctx, "MULTI")
+    seed_bars(ctx, iid, "1D", "alpaca", 120, step=DAY)
+    seed_bars(ctx, iid, "1h", "alpaca", 80, step=HOUR)
+    seed_bars(ctx, iid, "5m", "alpaca", 30, step=300_000)  # too few bars for a trend
+    return iid
+
+
+def mtf_body(iid: int, **over: Any) -> dict[str, Any]:
+    return {"instrument_id": iid, **over}
+
+
+def post_mtf(client: TestClient, auth: dict[str, str], payload: dict[str, Any]) -> Any:
+    return client.post("/analysis/mtf", json=payload, headers=auth)
+
+
+def test_post_mtf_returns_each_timeframe_and_agreement(
+    client: TestClient, auth: dict[str, str], multi: int
+) -> None:
+    r = post_mtf(client, auth, mtf_body(multi))
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert [t["tf"] for t in d["timeframes"]] == ["1D", "1h", "5m"]
+    by = {t["tf"]: t for t in d["timeframes"]}
+    assert by["1D"]["trend"] == "up" and by["1D"]["bars_used"] == 120
+    assert by["1h"]["trend"] == "up" and by["5m"]["trend"] is None
+    assert by["5m"]["bars_used"] == 30 and by["1D"]["source"] == "alpaca"
+    assert by["1D"]["rel_volume"] == 1.0
+    assert d["omitted"] == []
+    assert d["agreement"][0] == "1D and 1h trends agree: up"
+    assert any("5m" in s and "too few" in s for s in d["agreement"])
+    assert d["definitions_version"] == "2d.1"
+    ev = d["evidence"]
+    assert ev["kind"] == "calculated" and ev["adjust"] == "split"
+    assert any("not predictions" in n for n in ev["notes"])
+
+
+def test_mtf_omits_timeframes_without_dataset(
+    client: TestClient, auth: dict[str, str], multi: int
+) -> None:
+    d = post_mtf(client, auth, mtf_body(multi, timeframes=["1D", "1W", "1D"])).json()
+    assert [t["tf"] for t in d["timeframes"]] == ["1D"]
+    assert d["omitted"] == [{"tf": "1W", "reason": "no data"}]
+    assert d["agreement"] == ["Only 1D has enough data to state a trend: up"]
+
+
+def test_mtf_single_timeframe_instrument_via_api(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    d = post_mtf(client, auth, mtf_body(aapl)).json()
+    assert [t["tf"] for t in d["timeframes"]] == ["1h"]
+    assert d["agreement"] == ["Only 1h has enough data to state a trend: up"]
+
+
+def test_post_mtf_requires_token_and_host(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    assert client.post("/analysis/mtf", json=mtf_body(aapl)).status_code == 401
+    r = client.post("/analysis/mtf", json=mtf_body(aapl), headers={**auth, "Host": "evil.com"})
+    assert r.status_code == 403
+
+
+def test_post_mtf_error_shape_unknown_instrument(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    r = post_mtf(client, auth, mtf_body(99_999))
+    assert r.status_code == 404
+    assert set(r.json()) >= {"code", "message", "hint"}
+    r = post_mtf(client, auth, mtf_body(aapl, source="binance"))
+    assert r.status_code == 404 and r.json()["code"] == "bars.no_data"
+    assert post_mtf(client, auth, mtf_body(aapl, timeframes=["2h"])).status_code == 422
+
+
+def test_post_mtf_json_has_no_nan(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext
+) -> None:
+    iid = add_instrument(ctx, "FLATM")
+    seed_bars(ctx, iid, "1h", "alpaca", 120, step=HOUR, base=50.0)
+    ctx.market_db.write(
+        lambda con: con.execute(
+            "UPDATE bars SET open = 50, high = 50, low = 50, close = 50 WHERE instrument_id = ?",
+            [iid],
+        )
+    )
+    r = post_mtf(client, auth, mtf_body(iid))
+    assert r.status_code == 200, r.text
+    d = json.loads(r.text, parse_constant=_no_constants)
+    t = d["timeframes"][0]
+    assert t["trend"] == "flat" and t["range_position"] is None
+    short = add_instrument(ctx, "SHORTM")
+    seed_bars(ctx, short, "1h", "alpaca", 3, step=HOUR)
+    d = json.loads(post_mtf(client, auth, mtf_body(short)).text, parse_constant=_no_constants)
+    assert d["timeframes"][0]["trend"] is None and d["timeframes"][0]["rsi"] is None
+
+
+def test_mtf_never_returns_a_composite_direction(
+    client: TestClient, auth: dict[str, str], multi: int
+) -> None:
+    d = post_mtf(client, auth, mtf_body(multi)).json()
+
+    def keys(o: Any) -> set[str]:
+        if isinstance(o, dict):
+            return set(o) | {k for v in o.values() for k in keys(v)}
+        if isinstance(o, list):
+            return {k for v in o for k in keys(v)}
+        return set()
+
+    assert not {k for k in keys(d) if k in {"score", "direction", "bias", "signal"}}
+    assert set(d) == {"timeframes", "omitted", "agreement", "definitions_version", "evidence"}
+    assert not any("will" in s.lower().split() for s in d["agreement"])
+
+
+def test_mtf_does_not_leak_lease(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, multi: int
+) -> None:
+    assert post_mtf(client, auth, mtf_body(multi)).status_code == 200
+    assert post_mtf(client, auth, mtf_body(99_999)).status_code == 404
+    snap = ctx.rm.snapshot()
+    assert snap["used_mb"] == 0 and snap["active"] == []
+
+
+# --- levels and MTF together ----------------------------------------------------------------
+
+
+def test_levels_and_mtf_on_seeded_dataset(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext
+) -> None:
+    from tests.api.seed import DAY
+
+    iid = add_instrument(ctx, "BOTH")
+    seed_zigzag(ctx, iid, 120, tf="1h", step=HOUR)
+    seed_zigzag(ctx, iid, 120, tf="1D", step=DAY)
+
+    def strict(r: Any) -> Any:
+        assert r.status_code == 200, r.text
+        return json.loads(r.text, parse_constant=_no_constants)
+
+    lv = strict(post_levels(client, auth, levels_body(iid)))
+    assert {round(x["price"], 1) for x in lv["levels"]} == {110.5, 99.5}
+    assert lv["pivots"]["highs"] > 0 and lv["pivots"]["lows"] > 0
+    assert lv["definitions_version"] == "2d.1"
+    assert lv["evidence"]["kind"] == "calculated" and lv["evidence"]["notes"]
+    assert lv["evidence"]["timeframe"] == "1h" and lv["evidence"]["source"] == "alpaca"
+
+    mt = strict(post_mtf(client, auth, mtf_body(iid)))
+    assert [t["tf"] for t in mt["timeframes"]] == ["1D", "1h"]
+    assert mt["omitted"] == [] and mt["definitions_version"] == "2d.1"
+    assert all(t["bars_used"] == 120 and t["source"] == "alpaca" for t in mt["timeframes"])
+    assert mt["agreement"] and not any("will" in s.lower() for s in mt["agreement"])
+    ev = mt["evidence"]
+    assert ev["kind"] == "calculated" and ev["timeframe"] == "1D,1h"
+    assert any("not predictions" in n for n in ev["notes"])
+
+    snap = ctx.rm.snapshot()
+    assert snap["used_mb"] == 0 and snap["active"] == []
+
+
+def test_mtf_reports_timeframe_without_primary_dataset(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, multi: int
+) -> None:
+    ctx.market_db.write(
+        lambda con: con.execute(
+            "UPDATE coverage SET is_primary = false WHERE instrument_id = ? AND timeframe = '1D'",
+            [multi],
+        )
+    )
+    d = post_mtf(client, auth, mtf_body(multi)).json()
+    assert [t["tf"] for t in d["timeframes"]] == ["1h", "5m"]
+    assert d["omitted"] == [{"tf": "1D", "reason": "no primary dataset"}]
+    named = post_mtf(client, auth, mtf_body(multi, source="alpaca")).json()
+    assert [t["tf"] for t in named["timeframes"]] == ["1D", "1h", "5m"] and not named["omitted"]
+
+
+def test_mtf_every_dataset_empty_is_a_valid_empty_answer(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, multi: int
+) -> None:
+    # coverage still claims bars, but the bars are gone
+    ctx.market_db.write(
+        lambda con: con.execute("DELETE FROM bars WHERE instrument_id = ?", [multi])
+    )
+    r = post_mtf(client, auth, mtf_body(multi))
+    assert r.status_code == 200, r.text
+    d = json.loads(r.text, parse_constant=_no_constants)
+    assert d["timeframes"] == [] and len(d["omitted"]) == 3
+    assert d["evidence"]["timeframe"] == "" and d["evidence"]["range_start"] is None
+    assert d["agreement"] == ["No timeframe has enough data to state a trend"]
+
+
+def test_mtf_omitted_list_is_ordered_longest_first(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, multi: int
+) -> None:
+    ctx.market_db.write(
+        lambda con: con.execute(
+            "UPDATE coverage SET is_primary = false WHERE instrument_id = ?", [multi]
+        )
+    )
+    other = add_instrument(ctx, "ORDER")
+    seed_bars(ctx, other, "1h", "alpaca", 80, step=HOUR)
+    ctx.market_db.write(
+        lambda con: con.execute(
+            "UPDATE coverage SET is_primary = false WHERE instrument_id = ? AND timeframe != '1h'",
+            [other],
+        )
+    )
+    d = post_mtf(client, auth, mtf_body(other)).json()
+    assert [t["tf"] for t in d["timeframes"]] == ["1h"] and d["omitted"] == []
+    # three non-primary timeframes and no primary at all: every one is listed, longest first
+    seed_bars(ctx, other, "1D", "alpaca", 80, step=86_400_000)
+    seed_bars(ctx, other, "5m", "alpaca", 80, step=300_000)
+    ctx.market_db.write(
+        lambda con: con.execute(
+            "UPDATE coverage SET is_primary = false WHERE instrument_id = ? AND timeframe != '1h'",
+            [other],
+        )
+    )
+    d = post_mtf(client, auth, mtf_body(other)).json()
+    assert [o["tf"] for o in d["omitted"]] == ["1D", "5m"]

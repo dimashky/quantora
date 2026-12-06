@@ -603,6 +603,7 @@ describe("Chart indicators", () => {
       ],
     ),
     defOf("stoch", ["k", "d"], [{ name: "n", default: 14 }]),
+    defOf("swing", ["high", "low", "lag"], [{ name: "k", default: 5 }]),
     {
       ...defOf("mfi", ["value"], [{ name: "n", default: 14 }]),
       needs_volume: true,
@@ -1415,5 +1416,212 @@ describe("Chart indicators", () => {
     );
     expect(onMisaligned).toHaveBeenCalled();
     expect(lwc.seriesOf("line")[0]?.data).toEqual([]);
+  });
+
+  describe("Swing pivots and level lines", () => {
+    const SW = item("swing", { k: 2 }, "swing(k=2)", "SWING", 0);
+    const nan = Number.NaN;
+    /** Pivot high 123.4 confirmed at bar 8 (pivot bar 6), pivot low 95.5 at 12 (bar 10). */
+    const swingResult = (w: BarWindow) => {
+      const r = resultFor(w, ["swing_2.high", "swing_2.low", "swing_2.lag"]);
+      const [high, low, lag] = r.columns;
+      if (high)
+        high.values = Float64Array.from(w.ts, (_, i) =>
+          i === 8 ? 123.4 : nan,
+        );
+      if (low)
+        low.values = Float64Array.from(w.ts, (_, i) => (i === 12 ? 95.5 : nan));
+      if (lag)
+        lag.values = Float64Array.from(w.ts, (_, i) => (i < 4 ? nan : 2));
+      return r;
+    };
+    const swProps = (w: BarWindow, items = [SW]) => ({
+      win: w,
+      precision: 2,
+      onEdge: () => undefined,
+      indicators: { items, result: swingResult(w), defs },
+    });
+    const candlesPlugin = () =>
+      lwc.markerPlugins.find((p) =>
+        lwc.seriesOf("candles").includes(p.host as never),
+      );
+    const lv = (
+      price: number,
+      side: "support" | "resistance" | "at",
+      touches = 3,
+    ) => ({
+      price,
+      side,
+      touches,
+      band_low: price,
+      band_high: price,
+      first_ts: 0,
+      last_ts: 0,
+      tests: 0,
+      held: 0,
+      broke: 0,
+    });
+    const lines = () =>
+      (lwc.seriesOf("candles")[0]?.priceLines ?? []) as {
+        price: number;
+        title: string;
+        lineStyle: number;
+        color: string;
+      }[];
+    const levelProps = (
+      w: BarWindow,
+      items: ReturnType<typeof lv>[] | null,
+      key = w.key,
+    ) => ({
+      win: w,
+      precision: 2,
+      onEdge: () => undefined,
+      levels: items === null ? null : { key, items },
+    });
+
+    it("swing_has_no_pane_and_marks_the_pivot_bars_shifted_back", () => {
+      const w = fullWindow(20);
+      render(<Chart {...swProps(w)} />);
+      expect(lwc.panes).toHaveLength(2);
+      expect(lwc.seriesCount()).toBe(2);
+      const at = (i: number) => (w.tsDisplay[i] ?? 0) / 1000;
+      expect(candlesPlugin()?.markers).toEqual([
+        {
+          time: at(6),
+          position: "aboveBar",
+          shape: "arrowDown",
+          color: BASE_COLORS.fall,
+          text: "123.4",
+        },
+        {
+          time: at(10),
+          position: "belowBar",
+          shape: "arrowUp",
+          color: BASE_COLORS.rise,
+          text: "95.5",
+        },
+      ]);
+    });
+
+    it("swing_legend_says_when_the_pivot_was_confirmed", () => {
+      render(<Chart {...swProps(fullWindow(20))} />);
+      const group = screen.getByRole("group", { name: "Indicators" });
+      const text = () => group.querySelector("[data-ik]")?.textContent;
+      act(() => {
+        for (const l of lwc.state.moves) l({ logical: 6 });
+      });
+      expect(text()).toBe("pivot high 123.4 (confirmed 2 bars later)");
+      act(() => {
+        for (const l of lwc.state.moves) l({ logical: 10 });
+      });
+      expect(text()).toBe("pivot low 95.5 (confirmed 2 bars later)");
+      act(() => {
+        for (const l of lwc.state.moves) l({ logical: 7 });
+      });
+      expect(text()).toBe("\u2014");
+    });
+
+    it("swing_markers_cleared_on_removal_and_recoloured_with_the_theme", () => {
+      const w = fullWindow(20);
+      const view = render(<Chart {...swProps(w)} />);
+      lwc.state.colors = { ...BASE_COLORS, rise: "#0000ff", fall: "#ff8800" };
+      view.rerender(<Chart {...swProps(w)} />);
+      expect(candlesPlugin()?.markers.map((m) => m.color)).toEqual([
+        "#ff8800",
+        "#0000ff",
+      ]);
+      view.rerender(
+        <Chart
+          win={w}
+          precision={2}
+          onEdge={() => undefined}
+          indicators={{ items: [], result: null, defs }}
+        />,
+      );
+      expect(candlesPlugin()?.detached).toBe(true);
+      expect(candlesPlugin()?.markers).toEqual([]);
+    });
+
+    it("level lines created per level and removed on toggle off", () => {
+      const w = fullWindow(20);
+      const view = render(
+        <Chart
+          {...levelProps(w, [
+            lv(118.2, "support", 4),
+            lv(130, "resistance", 2),
+            lv(120, "at", 1),
+          ])}
+        />,
+      );
+      expect(lines().map((l) => [l.price, l.title])).toEqual([
+        [118.2, "support 118.20 \u00b7 4 touches"],
+        [130, "resistance 130.00 \u00b7 2 touches"],
+        [120, "at 120.00 \u00b7 1 touch"],
+      ]);
+      view.rerender(<Chart {...levelProps(w, null)} />);
+      expect(lines()).toEqual([]);
+    });
+
+    it("level lines dashed for resistance", () => {
+      render(
+        <Chart
+          {...levelProps(fullWindow(20), [
+            lv(118, "support"),
+            lv(130, "resistance"),
+            lv(120, "at"),
+          ])}
+        />,
+      );
+      expect(lines().map((l) => l.lineStyle)).toEqual([0, 2, 0]);
+      expect(lines().map((l) => l.color)).toEqual([
+        BASE_COLORS.rise,
+        BASE_COLORS.fall,
+        BASE_COLORS.mist,
+      ]);
+    });
+
+    it("level lines are capped at twelve", () => {
+      const many = Array.from({ length: 15 }, (_, i) => lv(100 + i, "support"));
+      render(<Chart {...levelProps(fullWindow(20), many)} />);
+      expect(lines()).toHaveLength(12);
+    });
+
+    it("level lines cleared on dataset switch", () => {
+      const w = fullWindow(20);
+      const items = [lv(118, "support"), lv(130, "resistance")];
+      const view = render(<Chart {...levelProps(w, items)} />);
+      expect(lines()).toHaveLength(2);
+      const other = windowFromPage(page(T0, 20, false), {
+        key: "3|1h|binance|all|UTC",
+        instrumentId: 3,
+        tf: "1h",
+        source: "binance",
+        zone: "UTC",
+      });
+      // The old dataset's levels are still passed in: they must not draw on the new one.
+      view.rerender(<Chart {...levelProps(other, items, w.key)} />);
+      expect(lines()).toEqual([]);
+      view.rerender(<Chart {...levelProps(other, items, other.key)} />);
+      expect(lines()).toHaveLength(2);
+    });
+
+    it("level lines are redrawn without leaking when the theme changes", () => {
+      const w = fullWindow(20);
+      const items = [lv(118, "support"), lv(130, "resistance")];
+      const view = render(<Chart {...levelProps(w, items)} />);
+      lwc.state.colors = { ...BASE_COLORS, rise: "#0000ff", fall: "#ff8800" };
+      view.rerender(<Chart {...levelProps(w, items)} />);
+      expect(lines().map((l) => l.color)).toEqual(["#0000ff", "#ff8800"]);
+    });
+
+    it("level lines are removed on unmount", () => {
+      const view = render(
+        <Chart {...levelProps(fullWindow(20), [lv(118, "support")])} />,
+      );
+      const candles = lwc.seriesOf("candles")[0];
+      expect(candles?.priceLines).toHaveLength(1);
+      view.unmount();
+      expect(candles?.priceLines).toEqual([]);
+    });
   });
 });

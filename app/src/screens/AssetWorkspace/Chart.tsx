@@ -80,6 +80,7 @@ import {
   plural,
 } from "./format";
 import { CloudPrimitive } from "./cloudPrimitive";
+import { type Level, MAX_LEVEL_LINES, levelLineOptions } from "./levelLines";
 import { ProvenanceMarks } from "./gapPrimitive";
 import { NO_VOLUME_TEXT, deriveStates } from "./deriveStates";
 import type { IndicatorStatus } from "./useIndicators";
@@ -97,8 +98,10 @@ import {
   belowPriceShare,
   divergenceMarkers,
   paneStretch,
+  pivotLegend,
   priceFloorBinds,
   seriesData,
+  swingMarkers,
   volumeRatioFromBelow,
 } from "./indicatorSeries";
 import { type BarWindow, lowerBound, viewShift } from "./window";
@@ -154,6 +157,13 @@ export interface ChartProps {
   };
   /** The result's rows do not match the window's bars: nothing was drawn for it. */
   onIndicatorsMisaligned?: () => void;
+  /**
+   * Support and resistance lines on the price pane, from the Structure toggle. `key` is
+   * the window key the levels were calculated for: lines only draw while it is the key of
+   * `win`, so another dataset never shows them. Null (toggle off, not yet answered) draws
+   * none.
+   */
+  levels?: { key: string; items: readonly Level[] } | null;
 }
 
 interface Handles {
@@ -356,8 +366,12 @@ interface IndEntry {
 /** Per-bar inputs of an indicator's markers, for the window they were drawn for. */
 interface MarkData {
   times: Float64Array;
+  /** Breakout's direction, pv_flow's divergence, swing's pivot highs. */
   dir: Float64Array;
+  /** Breakout's relative volume, swing's pivot lows (pv_flow: the same as `dir`). */
   value: Float64Array;
+  /** Swing's confirmation distance in bars; 0 for the others. */
+  lag: number;
 }
 
 /** (Re)draws an entry's markers from its stored data, in the current colours. */
@@ -369,10 +383,13 @@ function refreshMarks(entry: IndEntry, c: ColorTokens): void {
     return;
   }
   const tokens = { rise: c.rise, fall: c.fall };
+  const id = entry.item.spec.id;
   entry.marks.setMarkers(
-    entry.item.spec.id === "breakout"
+    id === "breakout"
       ? breakoutMarkers(d.times, d.dir, d.value, tokens)
-      : divergenceMarkers(d.times, d.dir, tokens),
+      : id === "swing"
+        ? swingMarkers(d.times, d.dir, d.value, d.lag, tokens)
+        : divergenceMarkers(d.times, d.dir, tokens),
   );
 }
 
@@ -538,6 +555,16 @@ function paintIndicators(
             }`;
       continue;
     }
+    if (id === "swing") {
+      const lag = entry.values.get("lag")?.find((v) => !Number.isNaN(v));
+      const high = found ? entry.values.get("high") : undefined;
+      const low = found ? entry.values.get("low") : undefined;
+      el.textContent =
+        lag === undefined || !high || !low
+          ? "\u2014"
+          : pivotLegend(high, low, lag, at);
+      continue;
+    }
     const text = entry.parts
       .filter((p) => p.out.side !== "down")
       .map((p) => {
@@ -594,6 +621,7 @@ export function Chart({
   onLatest,
   indicators,
   onIndicatorsMisaligned,
+  levels,
 }: ChartProps) {
   const colors = useChartColors();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -651,6 +679,13 @@ export function Chart({
   useLayoutEffect(() => {
     latestMisaligned.current = onIndicatorsMisaligned;
   });
+  // The level lines on the candles, kept to remove them.
+  const levelLines = useRef<IPriceLine[]>([]);
+  const clearLevelLines = () => {
+    const h = handles.current;
+    for (const line of levelLines.current) h?.candles.removePriceLine(line);
+    levelLines.current = [];
+  };
   // The window last drawn, to keep the view on the same bars across a merge.
   const drawn = useRef<BarWindow | null>(null);
   // True while the chart applies new data itself. Lightweight Charts reports range
@@ -742,6 +777,9 @@ export function Chart({
 
     return () => {
       alive = false;
+      // Lines go before the chart does (an unmount is one of the ways they are removed).
+      for (const line of levelLines.current) candles.removePriceLine(line);
+      levelLines.current = [];
       chart.unsubscribeCrosshairMove(onMove);
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
       candles.detachPrimitive(marks);
@@ -882,7 +920,8 @@ export function Chart({
           continue;
         }
         if (entry.marks) {
-          // Breakout's `dir` and `value`, or pv_flow's `div`, as markers.
+          // Breakout's `dir` and `value`, swing's `high` and `low` (and `lag`), or
+          // pv_flow's `div`, as markers.
           const col = (name: string) => {
             const c = indResult.columns.find(
               (x) => x.key === `${prefix}.${name}`,
@@ -893,14 +932,28 @@ export function Chart({
             );
           };
           const id = item.spec.id;
-          const dir = col(id === "breakout" ? "dir" : "div");
-          const value = id === "breakout" ? col("value") : dir;
-          entry.values.set(id === "breakout" ? "dir" : "div", dir);
-          if (id === "breakout") entry.values.set("value", value);
+          let dir: Float64Array;
+          let value: Float64Array;
+          let lag = 0;
+          if (id === "swing") {
+            dir = col("high");
+            value = col("low");
+            const lagCol = col("lag");
+            lag = lagCol.find((v) => !Number.isNaN(v)) ?? 0;
+            entry.values.set("high", dir);
+            entry.values.set("low", value);
+            entry.values.set("lag", lagCol);
+          } else {
+            dir = col(id === "breakout" ? "dir" : "div");
+            value = id === "breakout" ? col("value") : dir;
+            entry.values.set(id === "breakout" ? "dir" : "div", dir);
+            if (id === "breakout") entry.values.set("value", value);
+          }
           entry.markData = {
             times: Float64Array.from(win.tsDisplay, (t) => t / 1000),
             dir,
             value,
+            lag,
           };
           refreshMarks(entry, colors);
         }
@@ -985,6 +1038,36 @@ export function Chart({
     // `paint` reads refs only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [win, indicators?.items, indResult, indDefs, colors, noVolumeKey]);
+
+  // Support and resistance lines: drawn only for the window they were calculated for, and
+  // made again (never added to) when the levels, the dataset, the colours or the price
+  // format change, so none is left behind.
+  const levelKey = levels?.key;
+  const levelItems = levels?.items;
+  useEffect(() => {
+    const h = handles.current;
+    if (!h) return;
+    clearLevelLines();
+    if (levelKey !== win.key || !levelItems) return;
+    const tokens = {
+      rise: colors.rise,
+      fall: colors.fall,
+      mist: colors.mist,
+    };
+    levelLines.current = levelItems
+      .slice(0, MAX_LEVEL_LINES)
+      .map((level) =>
+        h.candles.createPriceLine(
+          levelLineOptions(
+            level,
+            tokens,
+            precision,
+            LineStyle.Dashed,
+            LineStyle.Solid,
+          ),
+        ),
+      );
+  }, [levelKey, levelItems, win.key, colors, precision]);
 
   // The panes' shares of the height: price, volume, then one per sub-pane instrument.
   useEffect(() => {

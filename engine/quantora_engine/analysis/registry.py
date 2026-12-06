@@ -378,6 +378,18 @@ REGISTRY: dict[str, IndicatorDef] = {
             (_period("tenkan", 9), _period("kijun", 26), _period("senkou_b", 52)),
             recursive=False,
         ),
+        _def(
+            "swing",
+            "Swing pivots",
+            "trend",
+            "trend_following",
+            ("high", "low"),
+            # high and low are the pivot bar's price, emitted at the confirmation bar; lag is k
+            # on every valid row so the chart can shift markers back without the parameters.
+            _out("high", "low", "lag"),
+            (ParamSpec(name="k", kind="int", default=5, min=2, max=50),),
+            recursive=False,
+        ),
     )
 }
 

@@ -67,6 +67,7 @@ describe("asset layout", () => {
       drawerWidth: 280,
       volumeRatio: 0.12,
       indicators: [],
+      structure: [],
     });
 
     // A reload reads it back.
@@ -155,7 +156,7 @@ describe("saved indicators", () => {
       "sma(n=50)",
       "macd(fast=12,signal=9,slow=26)",
     ]);
-    expect(INDICATOR_IDS).toHaveLength(25);
+    expect(INDICATOR_IDS).toHaveLength(26);
   });
 
   it("saved_layout_accepts_new_ids_and_rejects_unknown", async () => {
@@ -243,5 +244,30 @@ describe("saved indicators", () => {
       "vwap()",
     ]);
     expect(two.result.current.indicators).toEqual([]);
+  });
+});
+
+describe("structure toggle", () => {
+  it("structure_is_off_by_default_and_saved_per_dataset", () => {
+    const one = renderHook(() => useAssetLayout(1));
+    expect(one.result.current.structure).toEqual([]);
+    act(() => {
+      one.result.current.set({ structure: ["1h:binance"] });
+    });
+    expect(one.result.current.structure).toEqual(["1h:binance"]);
+    // Only dataset keys of this instrument's layout; another instrument is untouched.
+    const two = renderHook(() => useAssetLayout(2));
+    expect(two.result.current.structure).toEqual([]);
+  });
+
+  it("structure_sanitize_keeps_unique_strings_only", async () => {
+    await loadStored({
+      "1": { structure: ["1h:binance", "1h:binance", 5, null, "1D:alpaca"] },
+      "2": { structure: "1h:binance" },
+    });
+    const one = renderHook(() => useAssetLayout(1));
+    expect(one.result.current.structure).toEqual(["1h:binance", "1D:alpaca"]);
+    const two = renderHook(() => useAssetLayout(2));
+    expect(two.result.current.structure).toEqual([]);
   });
 });

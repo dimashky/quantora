@@ -56,3 +56,11 @@ Decisions made while building the swing indicator, the levels endpoint and the m
 - **Agreement wording.** All timeframes flat reads "1D, 1h: trend is flat on all"; several null-trend timeframes read "X and Y have too few bars to state a trend".
 - **MTF recursive indicators** (RSI, ATR, ADX) are seeded on the latest 400 bars, not the whole series, so they can differ from the chart's value at the same bar by about 1e-12 after 380 post-warm-up bars; identical when a dataset has under 400 bars. MTF runs kernels directly instead of through the cached service (design section 5 said reuse the service).
 
+## Final review fix wave
+
+- **RSI zone labels follow the design.** `rsi_zone` is `above_70`, `below_30` or `neutral` (a Literal); the Timeframes tab writes "above 70" and "below 30". "Overbought" and "oversold" imply mean reversion, which the rest of 2D avoids.
+- **MTF fields stay flat** (`adx`, `rsi`, `rsi_zone`, `atr_pct`, ... rather than the design's grouped `trend_strength`, `momentum`, `volatility`, `volume`): flat fields are simpler for the table and carry the same numbers. Plan names win here; ruled by the coordinator.
+- **Level history is measured against a band drawn with hindsight.** Disclosed in ANALYSIS.md, KNOWN_LIMITATIONS.md and, briefly, in the Structure tab's history sentence. Counts use only later bars; the band includes later pivots, so counts lean towards `held`. 2D.2 pattern history should face the same question.
+- **Omitted timeframes** (no `timeframes` given) are sorted longest first, deterministically.
+- **Latency numbers refreshed** after the rank-then-history change (0.03 to 0.04 s for levels); the earlier numbers were upper bounds.
+

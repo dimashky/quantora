@@ -5,8 +5,8 @@
 Seeds random-walk bars (20,000 per timeframe: 5m, 1h and 1D) into a temporary data folder
 (deleted afterwards) through the real stores, then calls both endpoints in process through the
 real app, several times each. For levels it also reports how many clusters were scored and
-how long the pure-Python `level_history` loop took of the total (it runs once per cluster
-with enough touches, not only for the 12 levels returned). Makes no network call and never
+how many times and how long the pure-Python `level_history` loop ran (levels are ranked and
+capped to 12 first, so it runs for at most the 12 kept levels). Makes no network call and never
 touches your real Quantora data.
 """
 

@@ -1,0 +1,73 @@
+{
+  "levels": {
+    "default (k=5, tolerance 0.5 ATR, min_touches 2)": {
+      "min_s": 0.195,
+      "median_s": 0.2,
+      "max_s": 0.273,
+      "runs": 5,
+      "last": {
+        "levels": 12,
+        "pivots": {
+          "highs": 1197,
+          "lows": 1178
+        }
+      },
+      "level_history_calls_per_request": 163,
+      "level_history_mean_s": 0.172
+    },
+    "k=2, tolerance 0.5 ATR": {
+      "min_s": 0.215,
+      "median_s": 0.223,
+      "max_s": 0.269,
+      "runs": 5,
+      "last": {
+        "levels": 12,
+        "pivots": {
+          "highs": 2659,
+          "lows": 2665
+        }
+      },
+      "level_history_calls_per_request": 175,
+      "level_history_mean_s": 0.188
+    },
+    "k=2, tolerance 0.1 ATR (many small clusters)": {
+      "min_s": 0.771,
+      "median_s": 0.788,
+      "max_s": 0.837,
+      "runs": 5,
+      "last": {
+        "levels": 12,
+        "pivots": {
+          "highs": 2659,
+          "lows": 2665
+        }
+      },
+      "level_history_calls_per_request": 694,
+      "level_history_mean_s": 0.754
+    }
+  },
+  "mtf": {
+    "min_s": 0.029,
+    "median_s": 0.03,
+    "max_s": 0.034,
+    "runs": 5,
+    "last": {
+      "timeframes": [
+        "1D",
+        "1h",
+        "5m"
+      ]
+    }
+  },
+  "bars_per_timeframe": 20000,
+  "timeframes_seeded": [
+    "5m",
+    "1h",
+    "1D"
+  ],
+  "machine": "Apple M3 Pro, 18 GB",
+  "macos": "27.2.1",
+  "commit": "4c9a458",
+  "dirty": true,
+  "finished_at": "2026-12-06T12:28:09+00:00"
+}

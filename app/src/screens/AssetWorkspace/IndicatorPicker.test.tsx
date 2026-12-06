@@ -91,10 +91,12 @@ afterEach(cleanup);
 function Harness({
   initial = [],
   tf = "1h",
+  assetClass,
   onChange,
 }: {
   initial?: IndicatorSpec[];
   tf?: Timeframe;
+  assetClass?: string;
   onChange?: (next: IndicatorSpec[]) => void;
 }) {
   const [selection, setSelection] = useState(initial);
@@ -104,6 +106,7 @@ function Harness({
         defs={DEFS}
         selection={selection}
         tf={tf}
+        assetClass={assetClass}
         onChange={(next) => {
           setSelection(next);
           onChange?.(next);
@@ -308,6 +311,33 @@ describe("IndicatorPicker", () => {
     expect(within(item).getByText(/intraday timeframes only/i)).toBeTruthy();
     await user.click(item);
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("disables_relvol_tod_on_crypto_1m_with_reason", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Harness tf="1m" assetClass="crypto" onChange={onChange} />);
+    await user.click(trigger());
+    const item = screen.getByRole("menuitem", { name: /^RELVOL_TOD/ });
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    expect(
+      within(item).getByText(
+        /needs a timeframe of 5m or higher on 24\/7 markets/i,
+      ),
+    ).toBeTruthy();
+    await user.click(item);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["5m", "crypto"],
+    ["1m", "equity"],
+  ] as const)("offers_relvol_tod_on_%s_%s", async (tf, assetClass) => {
+    const user = userEvent.setup();
+    render(<Harness tf={tf} assetClass={assetClass} />);
+    await user.click(trigger());
+    const item = screen.getByRole("menuitem", { name: /^RELVOL_TOD/ });
+    expect(item.getAttribute("aria-disabled")).toBeNull();
   });
 
   it("is_keyboard_operable", async () => {

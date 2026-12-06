@@ -164,6 +164,13 @@ test("indicators: add, read, remove and restore by keyboard", async ({
   );
   await page.keyboard.press("Enter");
   await expect(legend).toContainText("Breakout participation");
+  // The readout is words, not a colour or an arrow: "breakout up/down, relative volume
+  // 2.3×" at a breakout bar, a dash at any other.
+  await expect(
+    legend.locator(".q-ind-item", { hasText: "Breakout participation" }),
+  ).toHaveText(
+    /Breakout participation.*(breakout (up|down), relative volume (\d+\.\d×|\u2014)|\u2014)/s,
+  );
   await expectRing(trigger);
 
   // Statistics tab by keyboard: its wording says breakouts are past behaviour, not a signal.

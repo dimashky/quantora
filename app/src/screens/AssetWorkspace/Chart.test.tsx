@@ -1445,7 +1445,11 @@ describe("Chart indicators", () => {
       lwc.markerPlugins.find((p) =>
         lwc.seriesOf("candles").includes(p.host as never),
       );
-    const lv = (price: number, side: string, touches = 3) => ({
+    const lv = (
+      price: number,
+      side: "support" | "resistance" | "at",
+      touches = 3,
+    ) => ({
       price,
       side,
       touches,

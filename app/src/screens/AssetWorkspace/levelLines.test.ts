@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 
 import { MAX_LEVEL_LINES, levelLineOptions, levelTitle } from "./levelLines";
 
-const level = (price: number, touches: number, side: string) => ({
+const level = (
+  price: number,
+  touches: number,
+  side: "support" | "resistance" | "at",
+) => ({
   price,
   touches,
   side,
@@ -32,7 +36,7 @@ describe("level lines", () => {
   });
 
   it("level lines dashed for resistance", () => {
-    const opts = (side: string) =>
+    const opts = (side: "support" | "resistance" | "at") =>
       levelLineOptions(level(100, 2, side), tokens, 2, DASHED, SOLID);
     expect(opts("resistance")).toMatchObject({
       lineStyle: DASHED,

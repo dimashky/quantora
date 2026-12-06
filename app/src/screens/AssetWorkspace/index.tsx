@@ -539,6 +539,13 @@ export function AssetWorkspace() {
               ready: current !== undefined && shown?.key === key,
               zoneLabel: instrument?.asset_class === "crypto" ? "UTC" : "ET",
             }}
+            structure={{
+              on: structureOn,
+              levels,
+              ...(instrument?.price_precision != null
+                ? { precision: pricePrecision(instrument, undefined) }
+                : {}),
+            }}
             onFocusIssue={focusAsset}
           />
         </div>

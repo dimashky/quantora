@@ -49,6 +49,10 @@ import type {
   Sessions,
 } from "./data";
 import { StatsPanel } from "./StatsPanel";
+import { StructurePanel } from "./StructurePanel";
+import { TimeframesPanel } from "./TimeframesPanel";
+import type { UseLevels } from "./useLevels";
+import { useMtf } from "./useMtf";
 import { useStats } from "./useStats";
 import { instanceLabel } from "./indicatorSeries";
 import { specKey } from "./layout";
@@ -106,12 +110,21 @@ export interface EvidenceDrawerProps {
     /** What volume-by-time slots are in ("ET" or "UTC"). */
     zoneLabel: string;
   } | null;
+  /** The Structure tab: whether the toolbar toggle is on, and the levels it asked for. */
+  structure?: {
+    on: boolean;
+    levels: UseLevels;
+    /** Decimal places for prices. */
+    precision?: number;
+  } | null;
 }
 
-type TabId = "evidence" | "statistics";
+type TabId = "evidence" | "statistics" | "structure" | "timeframes";
 const TABS: readonly { id: TabId; label: string }[] = [
   { id: "evidence", label: "Evidence" },
   { id: "statistics", label: "Statistics" },
+  { id: "structure", label: "Structure" },
+  { id: "timeframes", label: "Timeframes" },
 ];
 
 const ROW_HEIGHT = 52;
@@ -164,6 +177,8 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
   const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({
     evidence: null,
     statistics: null,
+    structure: null,
+    timeframes: null,
   });
 
   /** Arrow keys, Home and End move between tabs (and select them). */
@@ -260,6 +275,7 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
         id={`${tabsId}-panel-evidence`}
         aria-labelledby={`${tabsId}-tab-evidence`}
         hidden={tab !== "evidence"}
+        tabIndex={0}
       >
         <SourceSection {...props} current={current} />
         <CoverageSection
@@ -286,11 +302,41 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
         id={`${tabsId}-panel-statistics`}
         aria-labelledby={`${tabsId}-tab-statistics`}
         hidden={tab !== "statistics"}
+        tabIndex={0}
       >
         <StatisticsTab
           active={tab === "statistics" && open}
           stats={props.stats ?? null}
           win={win}
+        />
+      </div>
+      <div
+        className="q-drawer-body"
+        role="tabpanel"
+        id={`${tabsId}-panel-structure`}
+        aria-labelledby={`${tabsId}-tab-structure`}
+        hidden={tab !== "structure"}
+        tabIndex={0}
+      >
+        <StructurePanel
+          on={props.structure?.on ?? false}
+          levels={props.structure?.levels ?? { state: "idle" }}
+          {...(props.structure?.precision !== undefined
+            ? { precision: props.structure.precision }
+            : {})}
+        />
+      </div>
+      <div
+        className="q-drawer-body"
+        role="tabpanel"
+        id={`${tabsId}-panel-timeframes`}
+        aria-labelledby={`${tabsId}-tab-timeframes`}
+        hidden={tab !== "timeframes"}
+        tabIndex={0}
+      >
+        <TimeframesTab
+          active={tab === "timeframes" && open}
+          stats={props.stats ?? null}
         />
       </div>
     </aside>
@@ -321,6 +367,21 @@ function StatisticsTab({
       />
     </Section>
   );
+}
+
+function TimeframesTab({
+  active,
+  stats,
+}: {
+  active: boolean;
+  stats: EvidenceDrawerProps["stats"] | null;
+}) {
+  const result = useMtf({
+    dataset: stats?.dataset ?? null,
+    sessions: stats?.sessions ?? "all",
+    enabled: active && stats?.ready === true,
+  });
+  return <TimeframesPanel mtf={result} />;
 }
 
 function Section({

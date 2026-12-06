@@ -4,8 +4,10 @@
  * are on the chart (each an id plus numeric params), and the datasets whose Structure
  * toggle is on.
  *
- * Persisted to `localStorage` under `quantora.layout.v1`, keyed by instrument id. Only these
- * layout numbers, booleans and indicator specs are stored: nothing else goes into localStorage. Whatever is
+ * Persisted to `localStorage` under `quantora.layout.v1`, keyed by instrument id. Only layout
+ * numbers, booleans, indicator specs and the Structure toggle keys (dataset keys such as
+ * `1h:binance`: a timeframe and a source name, no prices or credentials) are stored: nothing
+ * else goes into localStorage. Whatever is
  * read back is validated and clamped, so a hand-edited value cannot break the layout.
  */
 

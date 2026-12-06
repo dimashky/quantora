@@ -211,6 +211,12 @@ interface Answers {
   levels?: unknown;
 }
 
+const EMPTY_LEVELS = {
+  levels: [],
+  pivots: { highs: 0, lows: 0 },
+  evidence: { notes: [] },
+};
+
 const REGISTRY: IndicatorDef[] = [
   {
     id: "sma",
@@ -260,7 +266,7 @@ function engineAnswers(a: Answers) {
       case "/analysis/series":
         return Promise.resolve(undefined);
       case "/analysis/levels":
-        return Promise.resolve(a.levels ?? { levels: [] });
+        return Promise.resolve(a.levels ?? EMPTY_LEVELS);
       case "/settings/network-mode":
         return Promise.resolve({ network_mode: "sync" });
       case "/sync":
@@ -1962,7 +1968,7 @@ describe("AssetWorkspace opened from Data at a dataset and time", () => {
         engineAnswers({
           instruments: [BTC],
           coverage: { 2: [cov(2, "1h", "binance")] },
-          levels: { levels: [LEVEL] },
+          levels: { ...EMPTY_LEVELS, levels: [LEVEL] },
         });
         fetchBars.mockResolvedValue(page(100));
         // A swing instance on the chart: its k is the pivot distance asked for.

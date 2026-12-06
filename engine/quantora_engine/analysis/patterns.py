@@ -83,34 +83,39 @@ CHANNEL_R2, CHANNEL_STRIDE = 0.6, 10
 RULES: dict[str, str] = {
     "double_top": (
         "Two consecutive pivot highs within 0.5 ATR of each other, 10 to 120 bars apart, with a "
-        "pivot low between them at least 1.5 ATR below the lower top. Confirmed by the first "
-        "close below that low."
+        "pivot low between them (the lowest one counts) at least 1.5 ATR below the lower top. "
+        "Confirmed by the first close below that low, looked for during the 60 bars after the "
+        "second top is known."
     ),
     "double_bottom": (
         "Two consecutive pivot lows within 0.5 ATR of each other, 10 to 120 bars apart, with a "
-        "pivot high between them at least 1.5 ATR above the higher bottom. Confirmed by the "
-        "first close above that high."
+        "pivot high between them (the highest one counts) at least 1.5 ATR above the higher "
+        "bottom. Confirmed by the first close above that high, looked for during the 60 bars "
+        "after the second bottom is known."
     ),
     "head_shoulders": (
         "Five consecutive pivots (high, low, high, low, high): the shoulders within 0.5 ATR of "
         "each other and the head at least 1 ATR above both. The neckline runs through the two "
-        "lows. Confirmed by the first close below the neckline."
+        "lows. Confirmed by the first close below the neckline, looked for during the 60 bars "
+        "after the right shoulder is known."
     ),
     "inverse_head_shoulders": (
         "Five consecutive pivots (low, high, low, high, low): the shoulders within 0.5 ATR of "
         "each other and the head at least 1 ATR below both. The neckline runs through the two "
-        "highs. Confirmed by the first close above the neckline."
+        "highs. Confirmed by the first close above the neckline, looked for during the 60 bars "
+        "after the right shoulder is known."
     ),
     "range": (
         "The longest run of 20 to 200 bars ending at the last bar whose high-low span is at "
         "most 4 times its mean ATR, with at least two pivot highs within 0.5 ATR of the top "
         "and two pivot lows within 0.5 ATR of the bottom. Confirmed by the first close 1 ATR "
-        "beyond either edge."
+        "beyond either edge, looked for during the 60 bars after the run ends."
     ),
     "channel": (
         "A least-squares line through the closes of the last 30 to 200 bars (the longest that "
         "passes) with R-squared of at least 0.6, and parallel lines through the highest and "
-        "lowest residual. Confirmed by the first close 1 ATR beyond either parallel line."
+        "lowest residual. Confirmed by the first close 1 ATR beyond either parallel line, "
+        "looked for during the 60 bars after the run ends."
     ),
 }
 
@@ -222,7 +227,7 @@ def _double(
         if hi <= lo:
             continue
         t = min(troughs[lo:hi], key=lambda q: m * q.price)
-        if m * min(m * a.price, m * b.price) - m * t.price < DIP_ATR * scale:
+        if min(m * a.price, m * b.price) - m * t.price < DIP_ATR * scale:
             continue
         level = t.price
         roles = ("first_top", "dip", "second_top") if m > 0 else (
@@ -247,7 +252,7 @@ def _double(
                 neckline=(a.bar, level, b.bar, level),
                 detail={
                     "neckline_price": level,
-                    "height_atr": (m * min(m * a.price, m * b.price) - m * level) / scale,
+                    "height_atr": (min(m * a.price, m * b.price) - m * level) / scale,
                 },
                 cross=cross,
             )  # fmt: skip
@@ -340,6 +345,7 @@ class _Prep:
     atr_sum: F64  # prefix sums of the ATR (undefined counted as 0)
     atr_bad: NDArray[np.int64]  # prefix counts of undefined ATR values
     y: F64  # centred closes
+    level: float  # mean absolute close: the price scale of the window
     p_y: F64
     p_yy: F64
     p_xy: F64
@@ -364,7 +370,8 @@ def _prep(bars: StatBars, atr: F64, highs: list[Pivot], lows: list[Pivot], k: in
         lo_price=np.array([p.price for p in lows], dtype=np.float64),
         atr_sum=pref(np.where(ok, atr, 0.0)),
         atr_bad=np.concatenate([[0], np.cumsum(~ok)]).astype(np.int64),
-        y=y, p_y=pref(y), p_yy=pref(y * y), p_xy=pref(x * y), p_x=pref(x), p_xx=pref(x * x),
+        y=y, level=float(np.mean(np.abs(bars.close))), p_y=pref(y), p_yy=pref(y * y),
+        p_xy=pref(x * y), p_x=pref(x), p_xx=pref(x * x),
     )  # fmt: skip
 
 
@@ -405,7 +412,8 @@ def _fit(pp: _Prep, s: int, e: int) -> tuple[float, float] | None:
     sxy = pp.p_xy[e + 1] - pp.p_xy[s]
     vx = sxx - sx * sx / n_
     vy = syy - sy * sy / n_
-    if vx <= 0.0 or vy <= 1e-12 * max(1.0, syy):
+    # constant window: the variance is rounding noise next to the price scale (scale-free)
+    if vx <= 0.0 or vy <= 1e-12 * max(syy, n_ * pp.level * pp.level):
         return None
     cov = sxy - sx * sy / n_
     return (cov * cov) / (vx * vy), cov / vx
@@ -608,7 +616,7 @@ def _history(kind: Kind, dets: list[Detection]) -> HistoryRow:
         pending=count_of["pending"],
         median_favourable_atr=_median(fav),
         median_adverse_atr=_median(adv),
-        small_sample=is_small_sample(len(dets)),
+        small_sample=is_small_sample(len(classified)),
     )
 
 

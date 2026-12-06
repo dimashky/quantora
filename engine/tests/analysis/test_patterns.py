@@ -533,3 +533,89 @@ def test_range_history_counts_earlier_range_and_its_breakout() -> None:
     assert row.count == 2 and (row.followed, row.opposed, row.neither) == (1, 0, 0)
     assert row.classified == 1 and row.pending == 0
     assert row.small_sample is True
+
+
+# --- final review fixes ----------------------------------------------------------------------
+
+
+def test_double_bottom_rally_rule_and_height() -> None:
+    # The mirror of the double top near misses: a rally of 1.4 ATR (pivot 120 -> 117.2 mirrored)
+    # is not a double bottom, tops 0.6 ATR apart neither
+    apart = path(
+        [(0, 100.0), (15, 100.0), (35, 119.0), (41, 116.0), (50, 120.2), (55, 115.7)]
+        + [(66, 105.0), (90, 105.0)]
+    )
+    shallow = path(
+        [(0, 100.0), (15, 100.0), (35, 119.0), (41, 118.2), (50, 119.4), (55, 114.9)]
+        + [(66, 105.0), (90, 105.0)]
+    )
+    assert run(mirror(apart), ["double_bottom"]).detections == []
+    assert run(mirror(shallow), ["double_bottom"]).detections == []
+    # a rally of 1.6 ATR is found, as is the same dip on the top side: pivot 120 and dip close
+    # 118.0 (pivot low 117.0 -> 3.0 below the lower top = 1.5 ATR is the edge, so use 117.8:
+    # pivot 116.8, 3.2 = 1.6 ATR)
+    ok = path(
+        [(0, 100.0), (15, 100.0), (35, 119.0), (41, 117.8), (50, 119.4), (55, 114.9)]
+        + [(66, 105.0), (90, 105.0)]
+    )
+    for bars, kind in ((ok, "double_top"), (mirror(ok), "double_bottom")):
+        dets = run(bars, [kind]).detections
+        assert len(dets) == 1
+        assert dets[0].detail["height_atr"] == pytest.approx(1.6)
+    # height is the depth of the dip below the lower top in ATR: (120 - 115) / 2 = 2.5
+    for bars, kind in (
+        (double_top(FOLLOWED), "double_top"),
+        (mirror(double_top(FOLLOWED)), "double_bottom"),
+    ):
+        assert run(bars, [kind]).detections[0].detail["height_atr"] == pytest.approx(2.5)
+
+
+def test_channel_is_scale_free() -> None:
+    bars, _, _ = chan(amp_for(0.65))
+    base = run(bars, ["channel"]).detections
+    assert len(base) == 1
+    for factor in (1e-5, 1e-7, 1e-9):
+        small = StatBars(
+            bars.ts, bars.high * factor, bars.low * factor, bars.close * factor,
+            bars.volume, bars.volume_missing,
+        )  # fmt: skip
+        got = run(small, ["channel"]).detections
+        assert len(got) == 1
+        assert got[0].detail["n"] == base[0].detail["n"]
+        assert got[0].detail["r2"] == pytest.approx(base[0].detail["r2"], abs=1e-6)
+        assert got[0].detail["slope_atr_per_bar"] == pytest.approx(
+            base[0].detail["slope_atr_per_bar"], abs=1e-6
+        )
+    # a constant-close window is still no channel at any scale
+    for factor in (1.0, 1e-7):
+        flat = path([(0, 100.0), (60, 100.0)])
+        flat = StatBars(
+            flat.ts, flat.high * factor, flat.low * factor, flat.close * factor,
+            flat.volume, flat.volume_missing,
+        )  # fmt: skip
+        assert run(flat, ["channel"]).detections == []
+
+
+def test_small_sample_is_based_on_classified_not_count() -> None:
+    pts: list[tuple[int, float]] = []
+    for i in range(45):
+        p0 = 100.0 + 5.0 * i
+        pts += unit(90 * i, p0) + [(90 * i + 66, p0 + 5.0)]
+    pts.append((90 * 45, 100.0 + 5.0 * 45))
+    res = run(path(sorted(dict.fromkeys(pts))), ["double_top"])
+    full = pt._history("double_top", res.detections + [])  # 40 shown of 45
+    assert full.count == 40 and full.classified == 40 and full.small_sample is False
+    stripped = [
+        d.model_copy(update={"outcome": None, "favourable_atr": None, "adverse_atr": None})
+        if i >= 15
+        else d
+        for i, d in enumerate(res.detections)
+    ]
+    row = pt._history("double_top", stripped)
+    assert row.count == 40 and row.classified == 15 and row.small_sample is True
+
+
+def test_rule_texts_state_the_confirmation_window() -> None:
+    for kind in pt.KINDS:
+        assert "60 bars" in pt.RULES[kind], kind
+    assert "lowest" in pt.RULES["double_top"] and "highest" in pt.RULES["double_bottom"]

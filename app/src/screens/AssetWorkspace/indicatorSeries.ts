@@ -8,6 +8,7 @@ import type { UTCTimestamp } from "lightweight-charts";
 
 import type {
   IndicatorColumn,
+  IndicatorDef,
   IndicatorResult,
   IndicatorSpec,
 } from "../../engine/indicators";
@@ -57,6 +58,20 @@ export interface ChartIndicator {
   key: string;
   label: string;
   colorIndex: number;
+}
+
+/** `SMA (50)`, `MACD (12, 26, 9)`: the registry's label (else the id) and the parameters. */
+export function instanceLabel(
+  spec: IndicatorSpec,
+  def?: Pick<IndicatorDef, "label" | "params">,
+): string {
+  const name = def?.label ?? spec.id.toUpperCase();
+  const order = def?.params.map((p) => p.name) ?? Object.keys(spec.params);
+  const values = order.flatMap((k) => {
+    const v = spec.params[k];
+    return v === undefined ? [] : [String(v)];
+  });
+  return values.length === 0 ? name : `${name} (${values.join(", ")})`;
 }
 
 /** The result and the window do not describe the same bars. */

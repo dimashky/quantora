@@ -24,6 +24,11 @@ import { TooltipProvider } from "../../design/primitives";
 import type { BarsArgs, BarsPage } from "../../engine/bars";
 import { EngineApiError } from "../../engine/errors";
 import { applyEvent } from "../../engine/events";
+import type {
+  FetchIndicatorsArgs,
+  IndicatorDef,
+  SeriesOutcome,
+} from "../../engine/indicators";
 import type { ChartProps } from "./Chart";
 import { useDataTab } from "../../state/dataTab";
 import { useEngineStatus } from "../../state/engineStatus";
@@ -39,7 +44,15 @@ const fetchBars = vi.hoisted(() =>
   vi.fn<(args: BarsArgs) => Promise<BarsPage>>(),
 );
 
+const fetchIndicators = vi.hoisted(() =>
+  vi.fn<(args: FetchIndicatorsArgs) => Promise<SeriesOutcome>>(),
+);
+
 vi.mock("../../engine/client", () => ({ api: apiCall }));
+vi.mock("../../engine/indicators", async (importActual) => ({
+  ...(await importActual<typeof import("../../engine/indicators")>()),
+  fetchIndicators,
+}));
 vi.mock("../../engine/bars", async (importActual) => ({
   ...(await importActual<typeof import("../../engine/bars")>()),
   fetchBars,
@@ -192,7 +205,34 @@ interface Answers {
   /** Answers for `PUT .../coverage/primary` and `POST /sync` (a rejection, or a value). */
   setPrimary?: (body: { source: string; tf: string }) => unknown;
   sync?: (body: unknown) => Promise<unknown>;
+  /** The indicator registry; two entries by default. */
+  indicators?: IndicatorDef[];
 }
+
+const REGISTRY: IndicatorDef[] = [
+  {
+    id: "sma",
+    family: "trend",
+    label: "SMA",
+    inputs: ["close"],
+    intraday_only: false,
+    needs_volume: false,
+    outputs: [{ name: "value" } as IndicatorDef["outputs"][number]],
+    params: [{ name: "n", kind: "int", default: 20, min: 2, max: 500 }],
+    recursive: false,
+  },
+  {
+    id: "vwap",
+    family: "volume",
+    label: "VWAP",
+    inputs: ["close", "volume"],
+    intraday_only: true,
+    needs_volume: true,
+    outputs: [{ name: "value" } as IndicatorDef["outputs"][number]],
+    params: [],
+    recursive: false,
+  },
+];
 
 function engineAnswers(a: Answers) {
   apiCall.mockImplementation((_method, path, opts) => {
@@ -211,6 +251,10 @@ function engineAnswers(a: Answers) {
         const body = (opts as { body: { source: string; tf: string } }).body;
         return Promise.resolve(a.setPrimary?.(body) ?? []);
       }
+      case "/analysis/indicators":
+        return Promise.resolve(a.indicators ?? REGISTRY);
+      case "/analysis/series":
+        return Promise.resolve(undefined);
       case "/settings/network-mode":
         return Promise.resolve({ network_mode: "sync" });
       case "/sync":
@@ -283,6 +327,27 @@ beforeEach(() => {
   });
   apiCall.mockReset();
   fetchBars.mockReset();
+  // The series route's answer: a row for every hour of the range asked for.
+  fetchIndicators.mockReset();
+  fetchIndicators.mockImplementation(async (args) => {
+    await apiCall("post", "/analysis/series", { body: args });
+    const n = Math.round((args.end - args.start) / HOUR) + 1;
+    const ts = Float64Array.from(
+      { length: n },
+      (_, i) => args.start + i * HOUR,
+    );
+    return {
+      kind: "ready",
+      result: {
+        ts,
+        tsDisplay: ts,
+        flags: new Uint8Array(n),
+        columns: [],
+        evidence: {} as never,
+        provisional: false,
+      },
+    };
+  });
 });
 
 afterEach(() => {
@@ -1748,5 +1813,96 @@ describe("AssetWorkspace opened from Data at a dataset and time", () => {
     expect(useUi.getState().assetFocus).toBeNull();
     // Settled: no further reads around it.
     expect(calls).toHaveLength(2);
+  });
+  describe("indicators", () => {
+    function withSma() {
+      useLayoutStore.getState().update(2, {
+        indicators: [{ id: "sma", params: { n: 20 } }],
+      });
+    }
+
+    it("workspace_passes_selection_and_result_to_chart", async () => {
+      engineAnswers({
+        instruments: [BTC],
+        coverage: { 2: [cov(2, "1h", "binance")] },
+      });
+      fetchBars.mockResolvedValue(page(100));
+      withSma();
+      renderWorkspace();
+
+      await waitFor(() => {
+        expect(chartProps.current?.indicators?.result).toBeTruthy();
+      });
+      const ind = chartProps.current?.indicators;
+      expect(ind?.items.map((i) => i.key)).toEqual(["sma(n=20)"]);
+      expect(ind?.items[0]?.label).toBe("SMA (20)");
+      expect(ind?.defs.map((d) => d.id)).toEqual(["sma", "vwap"]);
+      expect(ind?.result?.ts.length).toBe(100);
+      // The window's own range, under the sessions the bars were read with.
+      expect(fetchIndicators.mock.calls[0]?.[0]).toMatchObject({
+        instrumentId: 2,
+        tf: "1h",
+        source: "binance",
+        sessions: "all",
+        start: T0,
+        end: T0 + 99 * HOUR,
+        specs: [{ id: "sma", params: { n: 20 } }],
+      });
+      expect(apiCall).toHaveBeenCalledWith(
+        "post",
+        "/analysis/series",
+        expect.anything(),
+      );
+      expect(chartProps.current?.onIndicatorsMisaligned).toBeTypeOf("function");
+    });
+
+    it("adds an indicator from the toolbar and saves it for the instrument", async () => {
+      engineAnswers({
+        instruments: [BTC],
+        coverage: { 2: [cov(2, "1h", "binance")] },
+      });
+      fetchBars.mockResolvedValue(page(100));
+      const user = userEvent.setup();
+      renderWorkspace();
+      await screen.findByTestId("chart");
+      expect(fetchIndicators).not.toHaveBeenCalled();
+
+      await user.click(
+        await screen.findByRole("button", { name: "Indicators" }),
+      );
+      await user.click(screen.getByRole("menuitem", { name: /^SMA/ }));
+
+      await waitFor(() => {
+        expect(chartProps.current?.indicators?.result).toBeTruthy();
+      });
+      expect(useLayoutStore.getState().byInstrument[2]?.indicators).toEqual([
+        { id: "sma", params: { n: 20 } },
+      ]);
+      expect(
+        screen.getByRole("button", { name: "Indicators: 1" }),
+      ).toBeTruthy();
+    });
+
+    it("says so when the engine refuses the indicators", async () => {
+      engineAnswers({
+        instruments: [BTC],
+        coverage: { 2: [cov(2, "1h", "binance")] },
+      });
+      fetchBars.mockResolvedValue(page(100));
+      fetchIndicators.mockRejectedValue(
+        new EngineApiError(
+          422,
+          "analysis.window_too_large",
+          "That is too many bars to calculate at once.",
+          "Zoom in, or pick a longer timeframe.",
+        ),
+      );
+      withSma();
+      renderWorkspace();
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain("too many bars");
+      expect(alert.textContent).toContain("Zoom in");
+      expect(chartProps.current?.indicators?.result).toBeNull();
+    });
   });
 });

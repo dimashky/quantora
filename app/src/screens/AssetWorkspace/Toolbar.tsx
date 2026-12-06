@@ -25,6 +25,7 @@ import { RadioMenu } from "../../shared/RadioMenu";
 import { type Instrument, type Sessions, TIMEFRAMES } from "./data";
 import { instrumentName, plural } from "./format";
 import { EvidenceGlyph, ReloadGlyph } from "./icons";
+import { IndicatorPicker, type IndicatorPickerProps } from "./IndicatorPicker";
 
 export interface ToolbarProps {
   instruments: readonly Instrument[];
@@ -46,6 +47,8 @@ export interface ToolbarProps {
   /** Read the chart again from local data; undefined while there is no chart. */
   onReload: (() => void) | undefined;
   reloading: boolean;
+  /** The Indicators menu; absent until the registry has loaded. */
+  indicatorPicker?: IndicatorPickerProps | undefined;
 }
 
 export function Toolbar(props: ToolbarProps) {
@@ -188,6 +191,8 @@ export function Toolbar(props: ToolbarProps) {
           {sessionsLockedReason}
         </span>
       )}
+
+      {props.indicatorPicker && <IndicatorPicker {...props.indicatorPicker} />}
 
       <span className="q-toolbar-fill" />
 

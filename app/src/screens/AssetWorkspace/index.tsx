@@ -26,6 +26,7 @@ import { Button } from "../../design/primitives";
 import { MOTION } from "../../design/tokens";
 import { EngineApiError } from "../../engine/errors";
 import { onDataUpdated } from "../../engine/events";
+import { useIndicatorRegistry } from "../../engine/indicators";
 import type { Timeframe } from "../../engine/bars";
 import { Chart, type ChartFocus } from "./Chart";
 import {
@@ -60,6 +61,7 @@ import { useUi } from "../../state/ui";
 import { EvidenceDrawer } from "./EvidenceDrawer";
 import { pricePrecision } from "./format";
 import { useAssetLayout } from "./layout";
+import { type IndicatorStatus, useIndicators } from "./useIndicators";
 import { Toolbar } from "./Toolbar";
 import { holdsTs, requestKey } from "./window";
 
@@ -228,6 +230,24 @@ export function AssetWorkspace() {
 
   const setPrimary = useSetPrimary(setSourceChoice);
 
+  // Indicators: the saved selection (minus any that need an intraday timeframe, on a
+  // daily one), calculated for the window on screen once it belongs to this request.
+  const registry = useIndicatorRegistry();
+  const defs = registry.data;
+  const selected = layout.indicators.filter((spec) => {
+    const def = defs?.find((d) => d.id === spec.id);
+    return !(def?.intraday_only === true && !isIntraday(tf));
+  });
+  const indicators = useIndicators({
+    dataset,
+    sessions: current?.sessions ?? sessions,
+    display,
+    win: shown,
+    selection: selected,
+    ready: defs !== undefined && current !== undefined && shown?.key === key,
+    defs,
+  });
+
   useEffect(
     () => () => {
       window.clearTimeout(collapseTimer.current);
@@ -312,6 +332,16 @@ export function AssetWorkspace() {
       onVolumeRatio={(ratio) => {
         layout.set({ volumeRatio: ratio });
       }}
+      {...(defs !== undefined && indicators.items.length > 0
+        ? {
+            indicators: {
+              items: indicators.items,
+              result: indicators.result,
+              defs,
+            },
+          }
+        : {})}
+      onIndicatorsMisaligned={indicators.onMisaligned}
     />
   );
 
@@ -394,6 +424,23 @@ export function AssetWorkspace() {
             : undefined
         }
         reloading={bars.isFetching}
+        indicatorPicker={
+          defs !== undefined
+            ? {
+                defs,
+                selection: layout.indicators,
+                tf,
+                onChange: (next) => {
+                  layout.set({ indicators: next });
+                },
+              }
+            : undefined
+        }
+      />
+      <IndicatorStatusLine
+        status={indicators.status}
+        error={indicators.error}
+        onRetry={indicators.refetch}
       />
       <div
         className="q-asset-body"
@@ -511,6 +558,41 @@ function StageLoading() {
         ))}
       </svg>
       <div className="q-skeleton-gutter" aria-hidden="true" />
+    </div>
+  );
+}
+
+/** What the indicators are doing, when it is not "drawn": loading, calculating, or failed. */
+function IndicatorStatusLine({
+  status,
+  error,
+  onRetry,
+}: {
+  status: IndicatorStatus;
+  error: Error | null;
+  onRetry: () => void;
+}) {
+  if (status === "idle") return null;
+  if (status === "error" || status === "out_of_step") {
+    const hint =
+      error && "hint" in error && typeof error.hint === "string"
+        ? error.hint
+        : null;
+    return (
+      <div className="q-ind-status" data-tone="error" role="alert">
+        <span>{error?.message}</span>
+        {hint && <span className="q-ind-status-hint">{hint}</span>}
+        <Button variant="quiet" onClick={onRetry}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className="q-ind-status" role="status">
+      {status === "calculating"
+        ? "Calculating indicators…"
+        : "Loading indicators…"}
     </div>
   );
 }

@@ -1,0 +1,29 @@
+# Phase 2D.2 rulings
+
+Decisions made while building the patterns endpoint and the chart (plan `docs/superpowers/plans/2026-12-07-phase2d2-patterns.md`, tasks P1 and P2). Machine for the benchmarks: Apple M3 Pro, 18 GB RAM, macOS 27.2.1, Python 3.12. Offline, tmp data folder. Chart-side rulings are appended by the chart task.
+
+## Rulings made while writing the plan
+
+- **(a)** A detection never uses bars after its `confirmed_ts` (or `end_ts` when unconfirmed) when it is classified; its history counts only detections whose outcome window lies fully inside the data.
+- **(b)** Pivots for patterns use k (default 5) from the request; head and shoulders spanning more than 2,000 bars are not searched.
+- **(c)** A bar is in at most one detection of the same kind (greedy, non-overlapping on pivot bars).
+- **(d)** Range and channel are reported for the most recent N bars of the window (one each); their history slides the same rule over the window in non-overlapping blocks.
+- **(e)** `followed`, `opposed` and `neither` by the first 1 ATR move within the horizon after confirmation, ATR at the confirming bar.
+
+## Rulings made in P1
+
+- **Kinds default.** The brief says "all four kinds" and lists six ids; the default is all six.
+- **Pairing.** A double top pairs consecutive pivot highs only (no other pivot high between them); the intervening pivot is the lowest pivot low between the two, and its price is the neckline.
+- **Head and shoulders sequence.** Five consecutive pivots in bar order that strictly alternate (high, low, high, low, high). Same-side neighbours are not collapsed, so a later pivot can never rewrite an earlier detection.
+- **When a pattern is known.** At the confirmation bar (pivot bar + k) of its last pivot; ATR for its tolerances is read there. Confirmation is searched from the next bar for 60 bars.
+- **Status words.** `confirmed`; `unconfirmed` when the 60 bars lie inside the data without a confirmation; `pending` when they run past the data (also for a range or channel at the last bar). Outcome is null unless confirmed; a confirmed detection whose horizon runs past the data is `pending` with null excursions, even if a 1 ATR move already happened.
+- **Close through the neckline** is strict: a wick, or a close exactly on the level, is no break.
+- **Outcome baseline.** The close of the confirming bar; `favourable_atr` and `adverse_atr` are the largest close excursions over the whole horizon, never below 0, in ATR at that bar (the ATR at the pattern's known bar if that is undefined).
+- **Range and channel confirmation** is a breakout: the first close at least 1 ATR (at that bar) beyond either edge within 60 bars after the last bar of the span, and their outcome is whether the close then moved 1 ATR further in the breakout direction (`followed`) or 1 ATR back (`opposed`). `direction` is `either`; the side is in `detail.breakout` (1 up, -1 down, null).
+- **Range window.** N from 20 to 200 (the plan gives no maximum); every bar of the run needs a defined ATR; pivots count only if confirmed at the last bar and inside the run; the edge band is 0.5 times the mean ATR of the run.
+- **Channel.** Residuals are of the closes; the parallel lines go through the highest and lowest residual; `slope_atr_per_bar` uses the ATR at the last bar. A constant-price window has no defined R-squared and is skipped.
+- **History scan for range and channel.** End bars lie on an absolute grid (every 5 bars for ranges, every 10 for channels) so appended bars never move earlier spans; the longest passing run at a grid bar opens a span, which is extended on the grid while the same rule keeps holding (at most 200 bars); the next span must start after it. A span that reaches the current detection's start is the current detection and is left out of the history rows' past part; the current one counts once.
+- **Empty results.** A window under 2k + 1 bars, empty, or without a positive ATR returns empty `detections` and empty `history`. A window with a positive ATR and no matches returns no detections and one all-zero history row per requested kind.
+- **`detail`** is an object of numbers per detection (`dict[str, float | int | None]`): neckline price and height in ATR for double patterns, height in ATR for head and shoulders, `n`, `height_atr`, `mean_atr` for a range, `n`, `r2`, `slope_atr_per_bar` for a channel, plus `breakout` for those two.
+- **Request limits.** `k` 2 to 50, `horizon` 1 to 100, `kinds` repeats are ignored.
+- **Latency.** 0.18 to 0.23 s median on 20,000 bars (see HARDWARE.md); no limitation recorded for the time.

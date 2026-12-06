@@ -1,9 +1,9 @@
 {
   "levels": {
     "default (k=5, tolerance 0.5 ATR, min_touches 2)": {
-      "min_s": 0.027,
-      "median_s": 0.039,
-      "max_s": 0.088,
+      "min_s": 0.043,
+      "median_s": 0.106,
+      "max_s": 0.238,
       "runs": 5,
       "last": {
         "levels": 12,
@@ -13,12 +13,12 @@
         }
       },
       "level_history_calls_per_request": 12,
-      "level_history_mean_s": 0.002
+      "level_history_mean_s": 0.003
     },
     "k=2, tolerance 0.5 ATR": {
-      "min_s": 0.03,
-      "median_s": 0.031,
-      "max_s": 0.031,
+      "min_s": 0.045,
+      "median_s": 0.117,
+      "max_s": 0.167,
       "runs": 5,
       "last": {
         "levels": 12,
@@ -28,12 +28,12 @@
         }
       },
       "level_history_calls_per_request": 12,
-      "level_history_mean_s": 0.002
+      "level_history_mean_s": 0.003
     },
     "k=2, tolerance 0.1 ATR (many small clusters)": {
-      "min_s": 0.029,
-      "median_s": 0.029,
-      "max_s": 0.045,
+      "min_s": 0.034,
+      "median_s": 0.04,
+      "max_s": 0.052,
       "runs": 5,
       "last": {
         "levels": 12,
@@ -47,9 +47,9 @@
     }
   },
   "mtf": {
-    "min_s": 0.031,
-    "median_s": 0.032,
-    "max_s": 0.033,
+    "min_s": 0.046,
+    "median_s": 0.05,
+    "max_s": 0.236,
     "runs": 5,
     "last": {
       "timeframes": [
@@ -57,6 +57,42 @@
         "1h",
         "5m"
       ]
+    }
+  },
+  "patterns": {
+    "default (k=5, all kinds, horizon 20)": {
+      "min_s": 0.181,
+      "median_s": 0.226,
+      "max_s": 0.335,
+      "runs": 5,
+      "last": {
+        "detections_returned": 40,
+        "history_counts": {
+          "double_top": 132,
+          "double_bottom": 122,
+          "head_shoulders": 11,
+          "inverse_head_shoulders": 21,
+          "range": 66,
+          "channel": 206
+        }
+      }
+    },
+    "k=2, all kinds, horizon 20": {
+      "min_s": 0.143,
+      "median_s": 0.18,
+      "max_s": 0.213,
+      "runs": 5,
+      "last": {
+        "detections_returned": 40,
+        "history_counts": {
+          "double_top": 85,
+          "double_bottom": 80,
+          "head_shoulders": 20,
+          "inverse_head_shoulders": 14,
+          "range": 212,
+          "channel": 206
+        }
+      }
     }
   },
   "bars_per_timeframe": 20000,
@@ -67,7 +103,7 @@
   ],
   "machine": "Apple M3 Pro, 18 GB",
   "macos": "27.2.1",
-  "commit": "90d2cb2",
+  "commit": "73bd953",
   "dirty": false,
-  "finished_at": "2026-12-06T12:56:55+00:00"
+  "finished_at": "2026-12-06T18:41:27+00:00"
 }

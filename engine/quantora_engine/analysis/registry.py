@@ -60,6 +60,11 @@ def _period(name: str, default: int) -> ParamSpec:
     return ParamSpec(name=name, kind="int", default=default, min=2, max=1000)
 
 
+def _count(name: str, default: int) -> ParamSpec:
+    """A smoothing length: a whole number from 1 (no smoothing) to 1000."""
+    return ParamSpec(name=name, kind="int", default=default, min=1, max=1000)
+
+
 def _out(*names: str, flag: tuple[str, ...] = ()) -> tuple[OutputDef, ...]:
     return tuple(OutputDef(name=n, kind="flag" if n in flag else "float") for n in names)
 
@@ -187,6 +192,46 @@ REGISTRY: dict[str, IndicatorDef] = {
             (_period("n", 20),),
             recursive=False,
             needs_volume=True,
+        ),
+        _def(
+            "stoch",
+            "Stochastic oscillator",
+            "momentum",
+            "oscillator",
+            ("high", "low", "close"),
+            _out("k", "d"),
+            (_period("n", 14), _count("k", 3), _count("d", 3)),
+            recursive=False,
+        ),
+        _def(
+            "willr",
+            "Williams %R",
+            "momentum",
+            "oscillator",
+            ("high", "low", "close"),
+            _out("value"),
+            (_period("n", 14),),
+            recursive=False,
+        ),
+        _def(
+            "roc",
+            "Rate of change",
+            "momentum",
+            "oscillator",
+            ("close",),
+            _out("value"),
+            (_period("n", 12),),
+            recursive=False,
+        ),
+        _def(
+            "cci",
+            "Commodity channel index",
+            "momentum",
+            "oscillator",
+            ("high", "low", "close"),
+            _out("value"),
+            (_period("n", 20),),
+            recursive=False,
         ),
     )
 }

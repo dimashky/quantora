@@ -5,6 +5,8 @@
 Provenance: written independently of quantora_engine from the textbook definitions in the Phase 2A
 design (section 6), using pandas ewm/rolling idioms. It imports only pandas and numpy.
 Generated 2026-12-06 with python 3.12.4, pandas 3.1.2, numpy 2.5.5.
+Phase 2B group A (stoch, willr, roc, cci) added the same day from design section 4, with the same
+environment; the earlier columns regenerated bit-identical.
 """
 
 from datetime import UTC, datetime
@@ -152,6 +154,21 @@ def expected(d: pd.DataFrame) -> pd.DataFrame:
     base = valid.rolling(20).mean().shift(1)
     rv = (valid / base).reindex(d.index)
     out["relvol.value"] = rv.where(~miss)
+
+    # Phase 2B group A, defaults from the Phase 2B design (section 4): pandas rolling idioms.
+    hh14, ll14 = high.rolling(14).max(), low.rolling(14).min()
+    raw = 100.0 * (close - ll14) / (hh14 - ll14)
+    pct_k = raw.rolling(3).mean()
+    out["stoch.k"] = pct_k
+    out["stoch.d"] = pct_k.rolling(3).mean()
+    out["willr.value"] = -100.0 * (hh14 - close) / (hh14 - ll14)
+    out["roc.value"] = 100.0 * (close / close.shift(12) - 1.0)
+    tp = (high + low + close) / 3.0
+    # Per-window means (not pandas' running-sum rolling mean, whose drift is amplified by the
+    # cancellation in TP - mean).
+    dev = tp.rolling(20).apply(lambda w: float(w[-1] - w.mean()), raw=True)
+    mad = tp.rolling(20).apply(lambda w: float(np.abs(w - w.mean()).mean()), raw=True)
+    out["cci.value"] = dev / (0.015 * mad)
 
     return pd.DataFrame(out)
 

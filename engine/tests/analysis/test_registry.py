@@ -18,7 +18,21 @@ def test_defaults_fill_and_canonical_key() -> None:
 
 
 def test_registry_content() -> None:
-    assert set(REGISTRY) == {"sma", "ema", "bbands", "rsi", "macd", "atr", "obv", "vwap", "relvol"}
+    assert set(REGISTRY) == {
+        "sma",
+        "ema",
+        "bbands",
+        "rsi",
+        "macd",
+        "atr",
+        "obv",
+        "vwap",
+        "relvol",
+        "stoch",
+        "willr",
+        "roc",
+        "cci",
+    }
     assert one("macd").key == "macd(fast=12,signal=9,slow=26)"
     assert column_names(one("macd")) == [
         "macd_12_26_9.macd",
@@ -123,6 +137,10 @@ def test_every_indicator_has_a_cluster() -> None:
         "obv": "volume_flow",
         "vwap": "volume_flow",
         "relvol": "volume_flow",
+        "stoch": "oscillator",
+        "willr": "oscillator",
+        "roc": "oscillator",
+        "cci": "oscillator",
     }
     assert {i: d.cluster for i, d in REGISTRY.items()} == expected
 

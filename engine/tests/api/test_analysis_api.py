@@ -65,11 +65,11 @@ def wait_task(client: TestClient, auth: dict[str, str], task_id: str) -> dict[st
     raise AssertionError("task did not finish")
 
 
-def test_indicators_lists_nine_with_bounds(client: TestClient, auth: dict[str, str]) -> None:
+def test_indicators_lists_all_with_bounds(client: TestClient, auth: dict[str, str]) -> None:
     r = client.get("/analysis/indicators", headers=auth)
     assert r.status_code == 200
     items = r.json()
-    assert len(items) == 9
+    assert len(items) == len(REGISTRY) == 13
     assert {i["id"] for i in items} == set(REGISTRY)
     sma = next(i for i in items if i["id"] == "sma")
     assert sma["params"][0] == {

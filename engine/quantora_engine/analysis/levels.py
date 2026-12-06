@@ -30,9 +30,9 @@ import numpy as np
 from numpy.typing import NDArray
 from pydantic import BaseModel
 
-from quantora_engine.analysis.kernels import KernelInput, run_kernel
+from quantora_engine.analysis.kernels import run_kernel
 from quantora_engine.analysis.registry import Spec, validate_specs
-from quantora_engine.analysis.stats import StatBars
+from quantora_engine.analysis.stats import StatBars, kernel_input
 
 F64 = NDArray[np.float64]
 DEFINITIONS_VERSION = "2d.1"
@@ -178,11 +178,7 @@ def compute_levels(
     count = len(bars.close)
     if count < 2 * k + 1:
         return LevelsCore([], PivotCounts(highs=0, lows=0))
-    x = KernelInput(
-        ts=bars.ts, high=bars.high, low=bars.low, close=bars.close, volume=bars.volume,
-        volume_missing=bars.volume_missing, anchor=np.zeros(count, dtype=np.int64),
-        slot=np.zeros(count, dtype=np.int64), periods_per_year=1.0,
-    )  # fmt: skip
+    x = kernel_input(bars)
     rs = validate_specs(
         [Spec(id="swing", params={"k": k}), Spec(id="atr", params={"n": ATR_PERIOD})], tf=tf
     )

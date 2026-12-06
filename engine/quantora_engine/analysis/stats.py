@@ -95,6 +95,16 @@ class StatsCore:
     breakouts: BreakoutStats
 
 
+def kernel_input(bars: StatBars) -> KernelInput:
+    """The bars as stateless kernel input (no session anchors; periods per year unused)."""
+    count = len(bars.close)
+    return KernelInput(
+        ts=bars.ts, high=bars.high, low=bars.low, close=bars.close, volume=bars.volume,
+        volume_missing=bars.volume_missing, anchor=np.zeros(count, dtype=np.int64),
+        slot=np.zeros(count, dtype=np.int64), periods_per_year=1.0,
+    )  # fmt: skip
+
+
 def _f(x: float) -> float | None:
     v = float(x)
     return v if math.isfinite(v) else None
@@ -169,12 +179,7 @@ def volume_by_time(bars: StatBars, asset_class: str) -> list[SlotVolume]:
 def breakout_stats(bars: StatBars, asset_class: str, tf: str, n: int) -> BreakoutStats:
     count = len(bars.close)
     rs = validate_specs([Spec(id="breakout", params={"n": n})], tf=tf)[0]
-    x = KernelInput(
-        ts=bars.ts, high=bars.high, low=bars.low, close=bars.close, volume=bars.volume,
-        volume_missing=bars.volume_missing, anchor=np.zeros(count, dtype=np.int64),
-        slot=np.zeros(count, dtype=np.int64), periods_per_year=1.0,
-    )  # fmt: skip
-    out, _ = run_kernel(rs, x, None)
+    out, _ = run_kernel(rs, kernel_input(bars), None)
     direction, rel = out["dir"], out["value"]
     prior_hi = np.full(count, np.nan)
     prior_lo = np.full(count, np.nan)

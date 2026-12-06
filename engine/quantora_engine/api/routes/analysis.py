@@ -29,6 +29,16 @@ from quantora_engine.analysis.levels import (
     compute_levels,
 )
 from quantora_engine.analysis.levels import NOTES as LEVEL_NOTES
+from quantora_engine.analysis.mtf import DEFINITIONS_VERSION as MTF_VERSION
+from quantora_engine.analysis.mtf import NOTES as MTF_NOTES
+from quantora_engine.analysis.mtf import (
+    WINDOW_BARS,
+    MtfResponse,
+    MtfSeries,
+    Omitted,
+    agreement,
+    summarize,
+)
 from quantora_engine.analysis.registry import REGISTRY, IndicatorDef, Spec, validate_specs
 from quantora_engine.analysis.service import CacheEvicted, Plan, PlanOutdated, SeriesRequest
 from quantora_engine.analysis.stats import (
@@ -116,6 +126,16 @@ class LevelsResponse(BaseModel):
     evidence: EvidenceMeta
 
 
+class MtfBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    instrument_id: int
+    source: str | None = None  # default: each timeframe's primary dataset
+    adjust: Literal["raw", "split"] = "split"
+    sessions: Literal["regular", "all"] = "all"
+    timeframes: list[Timeframe] | None = Field(default=None, max_length=9)  # default: all
+
+
 class TaskStarted(BaseModel):
     task_id: str
 
@@ -151,10 +171,14 @@ def _resolve(
 def _provisional(
     ctx: EngineContext, body: SeriesBody | StatsBody | LevelsBody, floor_set: bool
 ) -> bool:
+    return _tf_provisional(ctx, body.instrument_id, body.tf, floor_set)
+
+
+def _tf_provisional(ctx: EngineContext, instrument_id: int, tf: str, floor_set: bool) -> bool:
     if floor_set:
         return True
     return any(
-        r.params.get("instrument_id") == body.instrument_id and r.params.get("tf") == body.tf
+        r.params.get("instrument_id") == instrument_id and r.params.get("tf") == tf
         for r in ctx.queue.active(SYNC_TASK)
     )
 
@@ -372,6 +396,95 @@ async def post_levels(body: LevelsBody, ctx: Ctx) -> Response:
     est = estimate(req, ctx.rm.profile.batch_rows, "interactive")
     async with ctx.rm.lease(est):
         result = await asyncio.to_thread(_levels_work, ctx, req, body, scope, provisional)
+    text = json.dumps(result.model_dump(mode="json"), allow_nan=False)
+    return Response(text, media_type="application/json")
+
+
+def _mtf_work(ctx: EngineContext, body: MtfBody) -> MtfResponse:
+    instrument = ctx.instruments.get(body.instrument_id)  # 404 for an unknown id
+    available = ctx.analysis.datasets(body.instrument_id, body.source)
+    if not available:
+        raise _NoData(
+            f"There are no bars for {instrument.symbol} yet"
+            + (f" from {body.source}." if body.source else "."),
+            hint="Sync a timeframe or import a file.",
+        )
+    wanted = list(dict.fromkeys(body.timeframes)) if body.timeframes is not None else None
+    chosen = [tf for tf in available if wanted is None or tf in wanted]
+    omitted = [Omitted(tf=tf, reason="no data") for tf in (wanted or []) if tf not in available]
+    series: list[MtfSeries] = []
+    ts_all: list[NDArray[np.int64]] = []
+    flag_all: list[NDArray[np.uint8]] = []
+    for tf in chosen:
+        cov = available[tf]
+        page, flags = ctx.analysis.read_latest(
+            body.instrument_id, tf, cov.source,
+            adjust=body.adjust, sessions=body.sessions, n=WINDOW_BARS,
+        )  # fmt: skip
+        if page.num_rows == 0:
+            omitted.append(Omitted(tf=tf, reason="no data"))
+            continue
+        floor_set = ctx.coverage.history_floor(body.instrument_id, tf, cov.source) is not None
+        mask = GAP_BIT
+        for b in KIND_BITS.values():
+            mask |= b
+        series.append(
+            MtfSeries(
+                tf=tf,
+                source=cov.source,
+                bars=_stat_bars(page, flags),
+                flagged_bars=int(((flags & mask) != 0).sum()),
+                provisional=_tf_provisional(ctx, body.instrument_id, tf, floor_set),
+            )
+        )
+        ts_all.append(series[-1].bars.ts)
+        flag_all.append(flags)
+    rows = [summarize(s) for s in series]
+    scopes = {available[s.tf].volume_scope for s in series}
+    flagged: dict[str, int] = {}
+    for fl in flag_all:
+        for name, bit in {"gap": GAP_BIT, **KIND_BITS}.items():
+            flagged[name] = flagged.get(name, 0) + int(((fl & bit) != 0).sum())
+    sources = {s.source for s in series}
+    any_prov = any(s.provisional for s in series)
+    evidence = EvidenceMeta(
+        engine_version=fp.ENGINE_VERSION,
+        schema_version=CACHE_SCHEMA_VERSION,
+        instrument_id=body.instrument_id,
+        timeframe=",".join(s.tf for s in series),
+        source=next(iter(sources)) if len(sources) == 1 else "primary per timeframe",
+        adjust=body.adjust,
+        sessions=body.sessions,
+        volume_scope=next(iter(scopes)) if len(scopes) == 1 else "unknown",  # type: ignore[arg-type]
+        range_start=min((int(t[0]) for t in ts_all), default=None),
+        range_end=max((int(t[-1]) for t in ts_all), default=None),
+        flagged_counts={k: v for k, v in flagged.items() if v},
+        notes=list(MTF_NOTES),
+        provisional=Provisional(active=any_prov, message=PROVISIONAL_MESSAGE)
+        if any_prov
+        else Provisional(),
+    )
+    return MtfResponse(
+        timeframes=rows,
+        omitted=omitted,
+        agreement=agreement(rows),
+        definitions_version=MTF_VERSION,
+        evidence=evidence,
+    )
+
+
+@router.post("/mtf", response_model=MtfResponse)
+async def post_mtf(body: MtfBody, ctx: Ctx) -> Response:
+    """Per-timeframe trend, momentum and volatility of one instrument. Inline only, never
+    cached; at most 400 bars per timeframe."""
+    specs = validate_specs([Spec(id="sma", params={"n": 50})], tf="1D")
+    est_req = SeriesRequest(
+        instrument_id=body.instrument_id, tf="1D", source="", adjust=body.adjust,
+        sessions=body.sessions, start=0, end=0, specs=tuple(specs),
+    )  # fmt: skip
+    est = estimate(est_req, ctx.rm.profile.batch_rows, "interactive")
+    async with ctx.rm.lease(est):
+        result = await asyncio.to_thread(_mtf_work, ctx, body)
     text = json.dumps(result.model_dump(mode="json"), allow_nan=False)
     return Response(text, media_type="application/json")
 

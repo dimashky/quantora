@@ -58,6 +58,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/analysis/mtf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Mtf
+         * @description Per-timeframe trend, momentum and volatility of one instrument. Inline only, never
+         *     cached; at most 400 bars per timeframe.
+         */
+        post: operations["post_mtf_analysis_mtf_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analysis/series": {
         parameters: {
             query?: never;
@@ -1277,6 +1298,39 @@ export interface components {
             /** Wired Bytes */
             wired_bytes: number;
         };
+        /** MtfBody */
+        MtfBody: {
+            /**
+             * Adjust
+             * @default split
+             * @enum {string}
+             */
+            adjust: "raw" | "split";
+            /** Instrument Id */
+            instrument_id: number;
+            /**
+             * Sessions
+             * @default all
+             * @enum {string}
+             */
+            sessions: "regular" | "all";
+            /** Source */
+            source?: string | null;
+            /** Timeframes */
+            timeframes?: ("1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1D" | "1W" | "1M")[] | null;
+        };
+        /** MtfResponse */
+        MtfResponse: {
+            /** Agreement */
+            agreement: string[];
+            /** Definitions Version */
+            definitions_version: string;
+            evidence: components["schemas"]["EvidenceMeta"];
+            /** Omitted */
+            omitted: components["schemas"]["Omitted"][];
+            /** Timeframes */
+            timeframes: components["schemas"]["TimeframeSummary"][];
+        };
         /** NetworkModeChoice */
         NetworkModeChoice: {
             /**
@@ -1284,6 +1338,13 @@ export interface components {
              * @enum {string}
              */
             mode: "offline" | "sync" | "hybrid";
+        };
+        /** Omitted */
+        Omitted: {
+            /** Reason */
+            reason: string;
+            /** Tf */
+            tf: string;
         };
         /** OutputDef */
         OutputDef: {
@@ -1779,6 +1840,41 @@ export interface components {
              */
             ok: true;
         };
+        /** TimeframeSummary */
+        TimeframeSummary: {
+            /** Adx */
+            adx: number | null;
+            /** Atr Pct */
+            atr_pct: number | null;
+            /** Atr Percentile */
+            atr_percentile: number | null;
+            /** Bars Used */
+            bars_used: number;
+            /** Close Vs Sma50 Pct */
+            close_vs_sma50_pct: number | null;
+            /** Flagged Bars */
+            flagged_bars: number;
+            /** Last Ts */
+            last_ts: number | null;
+            /** Provisional */
+            provisional: boolean;
+            /** Range Position */
+            range_position: number | null;
+            /** Rel Volume */
+            rel_volume: number | null;
+            /** Rsi */
+            rsi: number | null;
+            /** Rsi Zone */
+            rsi_zone: string | null;
+            /** Sma50 Slope Pct 10 */
+            sma50_slope_pct_10: number | null;
+            /** Source */
+            source: string;
+            /** Tf */
+            tf: string;
+            /** Trend */
+            trend: string | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -1914,6 +2010,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LevelsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_mtf_analysis_mtf_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MtfBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MtfResponse"];
                 };
             };
             /** @description Validation Error */

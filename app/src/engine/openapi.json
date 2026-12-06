@@ -1658,6 +1658,116 @@
         "title": "Metrics",
         "type": "object"
       },
+      "MtfBody": {
+        "additionalProperties": false,
+        "properties": {
+          "adjust": {
+            "default": "split",
+            "enum": [
+              "raw",
+              "split"
+            ],
+            "title": "Adjust",
+            "type": "string"
+          },
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "integer"
+          },
+          "sessions": {
+            "default": "all",
+            "enum": [
+              "regular",
+              "all"
+            ],
+            "title": "Sessions",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "timeframes": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "1m",
+                    "5m",
+                    "15m",
+                    "30m",
+                    "1h",
+                    "4h",
+                    "1D",
+                    "1W",
+                    "1M"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 9,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeframes"
+          }
+        },
+        "required": [
+          "instrument_id"
+        ],
+        "title": "MtfBody",
+        "type": "object"
+      },
+      "MtfResponse": {
+        "properties": {
+          "agreement": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Agreement",
+            "type": "array"
+          },
+          "definitions_version": {
+            "title": "Definitions Version",
+            "type": "string"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/EvidenceMeta"
+          },
+          "omitted": {
+            "items": {
+              "$ref": "#/components/schemas/Omitted"
+            },
+            "title": "Omitted",
+            "type": "array"
+          },
+          "timeframes": {
+            "items": {
+              "$ref": "#/components/schemas/TimeframeSummary"
+            },
+            "title": "Timeframes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "timeframes",
+          "omitted",
+          "agreement",
+          "definitions_version",
+          "evidence"
+        ],
+        "title": "MtfResponse",
+        "type": "object"
+      },
       "NetworkModeChoice": {
         "additionalProperties": false,
         "properties": {
@@ -1675,6 +1785,24 @@
           "mode"
         ],
         "title": "NetworkModeChoice",
+        "type": "object"
+      },
+      "Omitted": {
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "tf": {
+            "title": "Tf",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tf",
+          "reason"
+        ],
+        "title": "Omitted",
         "type": "object"
       },
       "OutputDef": {
@@ -3157,6 +3285,171 @@
         "title": "TestResult",
         "type": "object"
       },
+      "TimeframeSummary": {
+        "properties": {
+          "adx": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adx"
+          },
+          "atr_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Atr Pct"
+          },
+          "atr_percentile": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Atr Percentile"
+          },
+          "bars_used": {
+            "title": "Bars Used",
+            "type": "integer"
+          },
+          "close_vs_sma50_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Vs Sma50 Pct"
+          },
+          "flagged_bars": {
+            "title": "Flagged Bars",
+            "type": "integer"
+          },
+          "last_ts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Ts"
+          },
+          "provisional": {
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "range_position": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Range Position"
+          },
+          "rel_volume": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rel Volume"
+          },
+          "rsi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rsi"
+          },
+          "rsi_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rsi Zone"
+          },
+          "sma50_slope_pct_10": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sma50 Slope Pct 10"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "tf": {
+            "title": "Tf",
+            "type": "string"
+          },
+          "trend": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trend"
+          }
+        },
+        "required": [
+          "tf",
+          "source",
+          "last_ts",
+          "bars_used",
+          "trend",
+          "close_vs_sma50_pct",
+          "sma50_slope_pct_10",
+          "adx",
+          "rsi",
+          "rsi_zone",
+          "atr_pct",
+          "atr_percentile",
+          "range_position",
+          "rel_volume",
+          "flagged_bars",
+          "provisional"
+        ],
+        "title": "TimeframeSummary",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -3484,6 +3777,48 @@
           }
         },
         "summary": "Post Levels",
+        "tags": [
+          "analysis"
+        ]
+      }
+    },
+    "/analysis/mtf": {
+      "post": {
+        "description": "Per-timeframe trend, momentum and volatility of one instrument. Inline only, never\ncached; at most 400 bars per timeframe.",
+        "operationId": "post_mtf_analysis_mtf_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MtfBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MtfResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Mtf",
         "tags": [
           "analysis"
         ]

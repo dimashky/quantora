@@ -61,7 +61,7 @@ GROUPS: list[list[str]] = [
     ["sma", "ema", "bbands", "rsi", "macd", "atr", "obv", "vwap"],
     ["relvol", "stoch", "willr", "roc", "cci", "cmf", "mfi", "hv"],
     ["adx", "supertrend", "keltner", "ad", "stochrsi", "ichimoku"],
-    ["relvol_tod", "pv_flow", "breakout"],
+    ["relvol_tod", "pv_flow", "breakout", "swing"],
 ]
 
 

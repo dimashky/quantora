@@ -57,7 +57,7 @@ def test_bench_all_mode_runs_every_indicator_on_20k_bars(tmp_path: Path) -> None
     result = json.loads(out.read_text())
     # crypto 1m refuses relvol_tod (more than 500 bars a day), so the bench skips it
     want = set(REGISTRY) - {"relvol_tod"}
-    assert set(result["indicators"]) == want and len(result["indicators"]) == 24
+    assert set(result["indicators"]) == want and len(result["indicators"]) == 25
     assert result["outputs"] == sum(len(REGISTRY[i].outputs) for i in want)
     assert result["ok"] is True and result["cold"]["stale_chunks_after"] == 0
 

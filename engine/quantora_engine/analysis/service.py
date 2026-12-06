@@ -37,9 +37,10 @@ from quantora_engine.analysis.evidence import (
 from quantora_engine.analysis.kernels import KernelInput, State, anchor_keys, run_kernel, slot_keys
 from quantora_engine.analysis.registry import REGISTRY, ResolvedSpec, column_names, volume_window
 from quantora_engine.data.bars import read_bars
-from quantora_engine.data.coverage import CoverageRepo
+from quantora_engine.data.coverage import Coverage, CoverageRepo
 from quantora_engine.data.flags import GAP_BIT, KIND_BITS, MISSING_VOLUME_BIT, flag_page
 from quantora_engine.data.instruments import InstrumentRepo
+from quantora_engine.data.providers.base import TF_MS
 from quantora_engine.store.duckdb import CACHE_SCHEMA_VERSION, MarketDB
 
 MAX_WINDOW_BARS = 20_000
@@ -412,6 +413,30 @@ class AnalysisService:
             start=req.start, end=req.end, sessions=sessions, adjust=adjust,
         )  # fmt: skip
         page = flag_page(self._db, page, req.instrument_id, req.tf, req.source, sessions=sessions)
+        flags: np.ndarray = page.column("flags").to_numpy()
+        return page, flags
+
+    def datasets(self, instrument_id: int, source: str | None) -> dict[str, Coverage]:
+        """The timeframes an instrument has bars for, longest first, each with the dataset the
+        analysis reads: the primary one when `source` is None, else the named source's. A
+        dataset without bars is left out. Blocking."""
+        rows = [
+            c
+            for c in self._coverage.get(instrument_id)
+            if c.bar_count > 0 and (c.is_primary if source is None else c.source == source)
+        ]
+        rows.sort(key=lambda c: TF_MS[c.timeframe], reverse=True)
+        return {c.timeframe: c for c in rows}
+
+    def read_latest(
+        self, instrument_id: int, tf: str, source: str, *, adjust: str, sessions: str, n: int
+    ) -> tuple[pa.Table, np.ndarray]:
+        """The latest `n` bars of a dataset as stored (adjusted as asked) and their quality
+        flags, for the multi-timeframe summary. Blocking."""
+        req = SeriesRequest(instrument_id, tf, source, adjust, sessions, 0, 0, ())
+        adj, ses = _check(req)
+        page = read_bars(self._db, instrument_id, tf, source, limit=n, sessions=ses, adjust=adj)
+        page = flag_page(self._db, page, instrument_id, tf, source, sessions=ses)
         flags: np.ndarray = page.column("flags").to_numpy()
         return page, flags
 

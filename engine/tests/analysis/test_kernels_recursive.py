@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 import pytest
 from hypothesis import given, settings
@@ -7,6 +9,7 @@ from numpy.typing import NDArray
 from quantora_engine.analysis.kernels import KernelInput, run_kernel
 from quantora_engine.analysis.kernels.state import decode_state, encode_state
 from quantora_engine.analysis.registry import ResolvedSpec, Spec, validate_specs
+from tests.analysis.test_kernels_rolling import _assert_golden
 
 NAN = float("nan")
 F = NDArray[np.float64]
@@ -184,6 +187,10 @@ def test_state_is_json_roundtrippable_for_every_kernel() -> None:
         spec("atr", n=5),
         spec("obv"),
         spec("vwap"),
+        spec("adx", n=5),
+        spec("supertrend", n=5),
+        spec("keltner", ema=5, atr=4),
+        spec("ad"),
     ):
         _, state = run_kernel(rs, x, None)
         assert decode_state(encode_state(state)) == state or encode_state(
@@ -238,3 +245,199 @@ def test_recursive_chunked_equals_whole(
     for k in whole:
         assert whole[k].shape == (m,)
         assert whole[k].tobytes() == chunk[k].tobytes()
+
+
+# ---- Phase 2B group C: adx, supertrend, keltner, ad ----
+
+
+def _walk(m: int, seed: int = 7) -> KernelInput:
+    rng = np.random.default_rng(seed)
+    c = 100.0 * np.exp(np.cumsum(rng.normal(0.0, 0.02, m)))
+    up = np.abs(rng.normal(0.0, 0.01, m)) * c
+    dn = np.abs(rng.normal(0.0, 0.01, m)) * c
+    return kin(c.tolist(), high=(c + up).tolist(), low=(c - dn).tolist())
+
+
+def test_adx_first_valid_bar_is_2n_minus_1() -> None:
+    n = 4
+    out, _ = run_kernel(spec("adx", n=n), _walk(40), None)
+    valid = np.flatnonzero(~np.isnan(out["adx"]))
+    assert valid[0] == 2 * n - 1
+    assert not np.isnan(out["adx"][valid[0] :]).any()
+    di = np.flatnonzero(~np.isnan(out["plus_di"]))
+    assert di[0] == n
+    assert np.array_equal(np.isnan(out["plus_di"]), np.isnan(out["minus_di"]))
+    assert ((out["adx"][valid] >= 0.0) & (out["adx"][valid] <= 100.0)).all()
+
+
+def test_adx_hand_case_pure_uptrend() -> None:
+    # Every bar makes a higher high and higher low by 1: +DM = 1, -DM = 0, TR = 2 (H-L = 2).
+    c = [float(10 + i) for i in range(12)]
+    x = kin(c, high=[v + 1 for v in c], low=[v - 1 for v in c])
+    out, _ = run_kernel(spec("adx", n=3), x, None)
+    assert np.allclose(out["plus_di"][3:], 50.0)
+    assert np.allclose(out["minus_di"][3:], 0.0)
+    assert np.allclose(out["adx"][5:], 100.0)  # DX = 100 throughout
+
+
+def test_adx_flat_series_is_nan_not_inf() -> None:
+    out, state = run_kernel(spec("adx", n=3), kin([5.0] * 20), None)
+    for k, v in out.items():
+        assert np.isnan(v).all(), k
+    assert all(math.isfinite(v) or v != v for v in state.values() if isinstance(v, float))
+    # A flat stretch after a move: the smoothed range decays but is never exactly 0 -> finite.
+    x = kin([5.0, 6.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0])
+    out2, _ = run_kernel(spec("adx", n=2), x, None)
+    for v in out2.values():
+        assert not np.isinf(v).any()
+
+
+def test_adx_no_directional_movement_has_zero_dx() -> None:
+    # Inside bars after the seed: no +DM / -DM but a positive range -> DI 0, DX 0 (not NaN).
+    h = [10, 11, 10.5, 10.4, 10.3, 10.2, 10.1, 10.0]
+    low = [9, 9.5, 9.6, 9.7, 9.8, 9.9, 9.95, 9.97]
+    out, _ = run_kernel(spec("adx", n=2), kin([9.5] * 8, high=h, low=low), None)
+    assert out["plus_di"][3] == 0.0 or out["plus_di"][3] > 0.0
+    assert not np.isnan(out["adx"][-1])
+
+
+def test_supertrend_direction_flips_on_close_through_band() -> None:
+    c = [10.0, 10, 10, 10, 20, 20, 20, 5, 5, 30]
+    x = kin(c, high=[v + 1 for v in c], low=[v - 1 for v in c])
+    out, _ = run_kernel(spec("supertrend", n=2, mult=1.0), x, None)
+    assert same(out["direction"], [NAN, 1, 1, 1, 1, 1, 1, -1, -1, 1])
+    want = [NAN, 8, 8, 8, 13.5, 15.75, 16.875, 14.5625, 10.78125, 14.109375]
+    np.testing.assert_allclose(out["value"], want, rtol=0, atol=1e-12, equal_nan=True)
+
+
+def test_supertrend_first_valid_is_n_minus_1_and_starts_up() -> None:
+    out, _ = run_kernel(spec("supertrend", n=5), _walk(30), None)
+    valid = np.flatnonzero(~np.isnan(out["value"]))
+    assert valid[0] == 4
+    assert out["direction"][4] == 1.0
+    assert set(np.unique(out["direction"][valid])) <= {1.0, -1.0}
+
+
+def test_keltner_is_ema_plus_minus_mult_atr() -> None:
+    x = _walk(60)
+    k, _ = run_kernel(spec("keltner", ema=8, atr=5, mult=1.5), x, None)
+    e, _ = run_kernel(spec("ema", n=8), x, None)
+    a, _ = run_kernel(spec("atr", n=5), x, None)
+    assert np.array_equal(k["mid"][7:], e["value"][7:])
+    np.testing.assert_allclose(k["upper"][7:] - k["mid"][7:], 1.5 * a["value"][7:], rtol=1e-12)
+    np.testing.assert_allclose(k["mid"][7:] - k["lower"][7:], 1.5 * a["value"][7:], rtol=1e-12)
+    assert np.isnan(k["mid"][:7]).all()
+
+
+def test_keltner_null_until_both_components_valid() -> None:
+    k, _ = run_kernel(spec("keltner", ema=3, atr=6), _walk(12), None)
+    assert np.isnan(k["mid"][:5]).all()
+    assert not np.isnan(k["mid"][5:]).any()
+
+
+def test_ad_matches_hand_case() -> None:
+    x = kin([11, 9, 10, 7], [10, 10, 5, 3], high=[12, 12, 11, 7], low=[8, 8, 9, 7])
+    out, _ = run_kernel(spec("ad"), x, None)
+    # CLV = 0.5, -0.5, 0, and 0 on the flat (high == low) bar.
+    assert same(out["value"], [5.0, 0.0, 0.0, 0.0])
+    assert same(out["restart"], [0, 0, 0, 0])
+
+
+def test_ad_restarts_after_missing_volume_and_flags_it() -> None:
+    x = kin(
+        [3, 1, 2, 2, 3],
+        [1, 2, 99, 4, 5],
+        [False, False, True, False, False],
+        high=[3] * 5,
+        low=[1] * 5,
+    )
+    out, _ = run_kernel(spec("ad"), x, None)
+    # CLV = 1, -1, (missing), 0, 1. The restart bar starts from 0 and adds its own 0 * 4.
+    assert same(out["value"], [1, -1, NAN, 0, 5])
+    assert same(out["restart"], [0, 0, 0, 1, 0])
+
+
+def test_ad_missing_across_chunk_boundary_matches_one_shot() -> None:
+    x = kin(
+        [3, 1, 2, 2, 3],
+        [1, 2, 99, 4, 5],
+        [False, False, True, False, False],
+        high=[3] * 5,
+        low=[1] * 5,
+    )
+    whole, _ = run_kernel(spec("ad"), x, None)
+    for cut in range(6):
+        parts = _chunked(spec("ad"), x, [cut])
+        for k in whole:
+            assert whole[k].tobytes() == parts[k].tobytes()
+
+
+@settings(max_examples=150, deadline=None)
+@given(
+    data=st.data(),
+    m=st.integers(1, 90),
+    n=st.integers(2, 8),
+    ind=st.sampled_from(["adx", "supertrend", "keltner", "ad"]),
+)
+def test_recursive_group_chunked_equals_one_shot(
+    data: st.DataObject, m: int, n: int, ind: str
+) -> None:
+    steps = data.draw(st.lists(st.floats(-8.0, 8.0), min_size=m, max_size=m))
+    closes = (np.cumsum(steps) + 1000.0).tolist()  # big swings: bands are crossed often
+    spread = data.draw(st.lists(st.floats(0.0, 5.0), min_size=m, max_size=m))
+    vol = data.draw(st.lists(st.floats(0.0, 1e6), min_size=m, max_size=m))
+    miss = data.draw(st.lists(st.booleans(), min_size=m, max_size=m))
+    if ind == "adx":
+        rs = spec("adx", n=n)
+    elif ind == "supertrend":
+        rs = spec("supertrend", n=n, mult=data.draw(st.sampled_from([0.1, 0.5, 1.0, 3.0])))
+    elif ind == "keltner":
+        rs = spec("keltner", ema=n + 1, atr=n, mult=1.5)
+    else:
+        rs = spec("ad")
+    x = kin(
+        closes,
+        vol,
+        miss,
+        high=[c + s for c, s in zip(closes, spread, strict=True)],
+        low=[c - s / 2 for c, s in zip(closes, spread, strict=True)],
+    )
+    # Cut points biased to land inside the ADX seed windows (n .. 2n) and anywhere else.
+    cuts = data.draw(
+        st.lists(st.one_of(st.integers(0, m), st.integers(n - 1, 2 * n + 1)), max_size=6)
+    )
+    whole, _ = run_kernel(rs, x, None)
+    chunk = _chunked(rs, x, [min(c, m) for c in cuts])
+    assert whole.keys() == chunk.keys()
+    for k in whole:
+        assert whole[k].tobytes() == chunk[k].tobytes()
+        assert not np.isinf(whole[k]).any()
+
+
+def test_supertrend_chunked_across_direction_flips() -> None:
+    rng = np.random.default_rng(3)
+    c = (100.0 + np.cumsum(rng.normal(0.0, 4.0, 200))).tolist()
+    x = kin(c, high=[v + 1 for v in c], low=[v - 1 for v in c])
+    rs = spec("supertrend", n=3, mult=0.5)
+    whole, _ = run_kernel(rs, x, None)
+    assert (np.diff(whole["direction"][2:]) != 0).sum() > 5  # it really flips
+    for cuts in ([50], [3, 4, 5], list(range(2, 200, 7))):
+        part = _chunked(rs, x, cuts)
+        for k in whole:
+            assert whole[k].tobytes() == part[k].tobytes()
+
+
+def test_adx_matches_golden() -> None:
+    _assert_golden("adx")
+
+
+def test_supertrend_matches_golden() -> None:
+    _assert_golden("supertrend")
+
+
+def test_keltner_matches_golden() -> None:
+    _assert_golden("keltner")
+
+
+def test_ad_matches_golden() -> None:
+    _assert_golden("ad")

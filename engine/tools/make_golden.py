@@ -7,6 +7,8 @@ design (section 6), using pandas ewm/rolling idioms. It imports only pandas and 
 Generated 2026-12-06 with python 3.12.4, pandas 3.1.2, numpy 2.5.5.
 Phase 2B group A (stoch, willr, roc, cci) added the same day from design section 4, with the same
 environment; the earlier columns regenerated bit-identical. Group B (cmf, mfi, hv) likewise.
+Group C (adx, supertrend, keltner, ad) likewise: ADX uses Wilder's sum form (S - S/n + x) rather
+than the kernel's mean form; supertrend is a hand-written band-carry loop over the pandas ATR.
 """
 
 from datetime import UTC, datetime
@@ -201,6 +203,78 @@ def expected(d: pd.DataFrame) -> pd.DataFrame:
     out["hv.value"] = ret.rolling(20).apply(lambda w: float(np.std(w, ddof=1)), raw=True) * (
         np.sqrt(252.0) * 100.0
     )
+
+    # Phase 2B group C. ADX: Wilder sums (S <- S - S/n + x), DI = 100 * DM / TR, DX, then ADX
+    # seeded by the mean of the first n DX values.
+    n_adx = 14
+    up, dn = high.diff(), -low.diff()
+    pdm = up.where((up > dn) & (up > 0.0), 0.0)
+    mdm = dn.where((dn > up) & (dn > 0.0), 0.0)
+    tr_c = pd.concat([high - low, (high - prev).abs(), (low - prev).abs()], axis=1).max(axis=1)
+    sums = {}
+    for name, ser in (("tr", tr_c), ("p", pdm), ("m", mdm)):
+        acc = [np.nan] * len(d)
+        acc[n_adx] = float(ser.iloc[1 : n_adx + 1].sum())
+        for i in range(n_adx + 1, len(d)):
+            acc[i] = acc[i - 1] - acc[i - 1] / n_adx + float(ser.iloc[i])
+        sums[name] = pd.Series(acc, index=d.index)
+    pdi = 100.0 * sums["p"] / sums["tr"]
+    mdi = 100.0 * sums["m"] / sums["tr"]
+    dx = 100.0 * (pdi - mdi).abs() / (pdi + mdi)
+    adx = pd.Series(np.nan, index=d.index)
+    adx.iloc[2 * n_adx - 1] = float(dx.iloc[n_adx : 2 * n_adx].mean())
+    for i in range(2 * n_adx, len(d)):
+        adx.iloc[i] = (adx.iloc[i - 1] * (n_adx - 1) + dx.iloc[i]) / n_adx
+    out["adx.adx"], out["adx.plus_di"], out["adx.minus_di"] = adx, pdi, mdi
+
+    # Supertrend(10, 3.0): ATR as above (Wilder, SMA-seeded), standard final-band carry.
+    atr10 = wilder(tr, 10)
+    st_val = [np.nan] * len(d)
+    st_dir = [np.nan] * len(d)
+    fu = fl = np.nan
+    cur = 0
+    for i in range(len(d)):
+        if np.isnan(atr10.iloc[i]):
+            continue
+        hl2 = (high.iloc[i] + low.iloc[i]) / 2.0
+        bu, bl = hl2 + 3.0 * atr10.iloc[i], hl2 - 3.0 * atr10.iloc[i]
+        if cur == 0:
+            fu, fl, cur = bu, bl, 1
+        else:
+            pcl = close.iloc[i - 1]
+            fu = bu if (bu < fu or pcl > fu) else fu
+            fl = bl if (bl > fl or pcl < fl) else fl
+            if cur == 1 and close.iloc[i] < fl:
+                cur = -1
+            elif cur == -1 and close.iloc[i] > fu:
+                cur = 1
+        st_val[i] = fl if cur == 1 else fu
+        st_dir[i] = float(cur)
+    out["supertrend.value"] = pd.Series(st_val, index=d.index)
+    out["supertrend.direction"] = pd.Series(st_dir, index=d.index)
+
+    # Keltner(20, 10, 2.0): EMA(close) +/- 2 * ATR(10); null until both exist.
+    k_mid, k_atr = ema(close, 20), wilder(tr, 10)
+    k_ok = k_mid.notna() & k_atr.notna()
+    out["keltner.mid"] = k_mid.where(k_ok)
+    out["keltner.upper"] = (k_mid + 2.0 * k_atr).where(k_ok)
+    out["keltner.lower"] = (k_mid - 2.0 * k_atr).where(k_ok)
+
+    # Accumulation/distribution: cumulative CLV * volume; restarts at 0 after a missing bar
+    # (the restart bar adds its own contribution), flagged in ad.restart.
+    ad = [np.nan] * len(d)
+    ad_restart = [0.0] * len(d)
+    run, after = 0.0, False
+    for i in range(len(d)):
+        if miss.iloc[i]:
+            after = True
+            continue
+        if after:
+            run, ad_restart[i], after = 0.0, 1.0, False
+        run += float(clv.iloc[i]) * float(vol.iloc[i])
+        ad[i] = run
+    out["ad.value"] = pd.Series(ad, index=d.index)
+    out["ad.restart"] = pd.Series(ad_restart, index=d.index)
 
     return pd.DataFrame(out)
 

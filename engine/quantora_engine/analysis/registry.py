@@ -265,6 +265,56 @@ REGISTRY: dict[str, IndicatorDef] = {
             (_period("n", 20),),
             recursive=False,
         ),
+        _def(
+            "adx",
+            "Average directional index",
+            "trend",
+            "trend_following",
+            ("high", "low", "close"),
+            _out("adx", "plus_di", "minus_di"),
+            (_period("n", 14),),
+            recursive=True,
+        ),
+        _def(
+            "supertrend",
+            "Supertrend",
+            "trend",
+            "trend_following",
+            ("high", "low", "close"),
+            # direction is +1 / -1, so it is a float column: flag columns are cast to uint8
+            # when read, which would lose the sign.
+            _out("value", "direction"),
+            (
+                _period("n", 10),
+                ParamSpec(name="mult", kind="float", default=3.0, min=0.1, max=10.0),
+            ),
+            recursive=True,
+        ),
+        _def(
+            "keltner",
+            "Keltner channel",
+            "volatility",
+            "volatility_band",
+            ("high", "low", "close"),
+            _out("mid", "upper", "lower"),
+            (
+                _period("ema", 20),
+                _period("atr", 10),
+                ParamSpec(name="mult", kind="float", default=2.0, min=0.1, max=10.0),
+            ),
+            recursive=True,
+        ),
+        _def(
+            "ad",
+            "Accumulation/distribution",
+            "volume",
+            "volume_flow",
+            ("high", "low", "close", "volume"),
+            _out("value", "restart", flag=("restart",)),
+            (),
+            recursive=True,
+            needs_volume=True,
+        ),
     )
 }
 

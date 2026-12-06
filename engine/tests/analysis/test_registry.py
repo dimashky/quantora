@@ -35,6 +35,10 @@ def test_registry_content() -> None:
         "cmf",
         "mfi",
         "hv",
+        "adx",
+        "supertrend",
+        "keltner",
+        "ad",
     }
     assert one("macd").key == "macd(fast=12,signal=9,slow=26)"
     assert column_names(one("macd")) == [
@@ -147,6 +151,10 @@ def test_every_indicator_has_a_cluster() -> None:
         "cmf": "volume_flow",
         "mfi": "volume_flow",
         "hv": "volatility_band",
+        "adx": "trend_following",
+        "supertrend": "trend_following",
+        "keltner": "volatility_band",
+        "ad": "volume_flow",
     }
     assert {i: d.cluster for i, d in REGISTRY.items()} == expected
 
@@ -165,3 +173,28 @@ def test_periods_per_year_table() -> None:
         periods_per_year("2h", "crypto")
     with pytest.raises(ValueError):
         periods_per_year("1D", "fx")
+
+
+def test_recursive_group_c_prefixes_and_outputs() -> None:
+    assert one("supertrend").prefix == "supertrend_10_3p0"
+    assert one("keltner").prefix == "keltner_20_10_2p0"
+    assert one("adx").prefix == "adx_14"
+    assert one("ad").prefix == "ad"
+    assert column_names(one("supertrend")) == [
+        "supertrend_10_3p0.value",
+        "supertrend_10_3p0.direction",
+    ]
+    assert column_names(one("keltner")) == [
+        "keltner_20_10_2p0.mid",
+        "keltner_20_10_2p0.upper",
+        "keltner_20_10_2p0.lower",
+    ]
+    assert column_names(one("adx")) == ["adx_14.adx", "adx_14.plus_di", "adx_14.minus_di"]
+    kinds = {o.name: o.kind for o in REGISTRY["supertrend"].outputs}
+    assert kinds == {"value": "float", "direction": "float"}  # -1 must survive the read path
+    assert {o.name: o.kind for o in REGISTRY["ad"].outputs}["restart"] == "flag"
+    assert REGISTRY["ad"].needs_volume and not REGISTRY["keltner"].needs_volume
+    assert all(REGISTRY[i].recursive for i in ("adx", "supertrend", "keltner", "ad"))
+    assert one("supertrend", {"mult": 2}).key == "supertrend(mult=2.0,n=10)"
+    with pytest.raises(BadParams):
+        one("supertrend", {"mult": 0.05})

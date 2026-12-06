@@ -9,6 +9,8 @@ Phase 2B group A (stoch, willr, roc, cci) added the same day from design section
 environment; the earlier columns regenerated bit-identical. Group B (cmf, mfi, hv) likewise.
 Group C (adx, supertrend, keltner, ad) likewise: ADX uses Wilder's sum form (S - S/n + x) rather
 than the kernel's mean form; supertrend is a hand-written band-carry loop over the pandas ATR.
+Group E (stochrsi, ichimoku) likewise: stochrsi is pandas rolling min/max/mean over the pandas
+RSI above; ichimoku is pandas rolling max/min midpoints (unshifted, chikou = close).
 """
 
 from datetime import UTC, datetime
@@ -275,6 +277,25 @@ def expected(d: pd.DataFrame) -> pd.DataFrame:
         ad[i] = run
     out["ad.value"] = pd.Series(ad, index=d.index)
     out["ad.restart"] = pd.Series(ad_restart, index=d.index)
+
+    # Phase 2B group E. Stochastic RSI(14, 14, 3, 3) over the RSI computed above; 0 / 0 (a flat
+    # RSI window) is NaN, and rolling windows holding a NaN stay NaN.
+    r_lo, r_hi = rsi.rolling(14).min(), rsi.rolling(14).max()
+    srsi_raw = 100.0 * (rsi - r_lo) / (r_hi - r_lo)
+    srsi_k = srsi_raw.rolling(3).mean()
+    out["stochrsi.k"] = srsi_k
+    out["stochrsi.d"] = srsi_k.rolling(3).mean()
+
+    # Ichimoku(9, 26, 52): midpoints of rolling high/low, all unshifted; chikou is the close.
+    def mid(n: int) -> pd.Series:
+        return (high.rolling(n).max() + low.rolling(n).min()) / 2.0
+
+    tenkan, kijun = mid(9), mid(26)
+    out["ichimoku.tenkan"] = tenkan
+    out["ichimoku.kijun"] = kijun
+    out["ichimoku.senkou_a"] = (tenkan + kijun) / 2.0
+    out["ichimoku.senkou_b"] = mid(52)
+    out["ichimoku.chikou"] = close
 
     return pd.DataFrame(out)
 

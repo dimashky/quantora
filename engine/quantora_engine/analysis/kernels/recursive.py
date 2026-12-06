@@ -10,6 +10,7 @@ import math
 import numpy as np
 from numpy.typing import NDArray
 
+from quantora_engine.analysis.kernels.rolling import _floats, _roll, _tail
 from quantora_engine.analysis.kernels.state import KernelInput, State
 from quantora_engine.analysis.registry import ResolvedSpec
 
@@ -53,9 +54,8 @@ def ema(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str
     return {"value": _arr(out)}, {"count": count, "sum": total, "value": value}
 
 
-def rsi(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+def _rsi_run(xs: list[float], n: int, state: State | None) -> tuple[list[float], State]:
     """Wilder RSI: the first n changes seed the averages; 100 when no losses and some gain."""
-    n = int(rs.params["n"])
     s = state or {}
     prev = float(s.get("prev_close", _NAN))
     count = int(s.get("count", 0))
@@ -63,7 +63,6 @@ def rsi(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str
     al = float(s.get("avg_loss", 0.0))
     sg = float(s.get("seed_gain", 0.0))
     sl_ = float(s.get("seed_loss", 0.0))
-    xs = x.close.tolist()
     out = [_NAN] * len(xs)
     nm1 = n - 1
     for i, c in enumerate(xs):
@@ -97,7 +96,44 @@ def rsi(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str
         "seed_gain": sg,
         "seed_loss": sl_,
     }
+    return out, new
+
+
+def rsi(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """Wilder RSI: the first n changes seed the averages; 100 when no losses and some gain."""
+    out, new = _rsi_run(x.close.tolist(), int(rs.params["n"]), state)
     return {"value": _arr(out)}, new
+
+
+def stochrsi(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """Stochastic RSI: (RSI - min) / (max - min) * 100 over `stoch` RSI values, then %K = SMA(k)
+    and %D = SMA(d) of %K. A flat RSI window (max == min), or any null RSI in it, gives null,
+    and so does every smoothing window containing that null.
+    """
+    n_rsi = int(rs.params["rsi"])
+    n_st = int(rs.params["stoch"])
+    k = int(rs.params["k"])
+    d = int(rs.params["d"])
+    s = state or {}
+    r_out, r_state = _rsi_run(x.close.tolist(), n_rsi, s.get("rsi"))
+    r = _arr(r_out)
+    rows, keep_r = _roll(r, _tail(s, "tail_rsi"), n_st)
+    hi = rows.max(axis=-1)
+    lo = rows.min(axis=-1)
+    span = hi - lo
+    with np.errstate(invalid="ignore", divide="ignore"):
+        raw = np.where(span > 0.0, 100.0 * (r - lo) / span, np.nan)
+    rows_r, keep_raw = _roll(raw, _tail(s, "tail_raw"), k)
+    pct_k = rows_r.mean(axis=-1)
+    rows_k, keep_k = _roll(pct_k, _tail(s, "tail_k"), d)
+    pct_d = rows_k.mean(axis=-1)
+    new: State = {
+        "rsi": r_state,
+        "tail_rsi": _floats(keep_r),
+        "tail_raw": _floats(keep_raw),
+        "tail_k": _floats(keep_k),
+    }
+    return {"k": pct_k, "d": pct_d}, new
 
 
 def macd(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:

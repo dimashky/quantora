@@ -441,3 +441,88 @@ def test_keltner_matches_golden() -> None:
 
 def test_ad_matches_golden() -> None:
     _assert_golden("ad")
+
+
+# ---- Phase 2B group E: stochrsi (composed on the RSI recurrence) ----
+
+
+def test_stochrsi_matches_golden() -> None:
+    _assert_golden("stochrsi")
+
+
+def test_stochrsi_hand_case_and_warmup() -> None:
+    # rsi=2, stoch=2, k=1, d=1: RSI from bar 2, raw from bar 3. Rising bars give RSI 100.
+    out, _ = run_kernel(
+        spec("stochrsi", rsi=2, stoch=2, k=1, d=1), kin([1, 2, 3, 2, 3, 5, 4]), None
+    )
+    rsi_out, _ = run_kernel(spec("rsi", n=2), kin([1, 2, 3, 2, 3, 5, 4]), None)
+    r = rsi_out["value"]
+    assert np.isnan(out["k"][:3]).all()
+    for i in range(3, 7):
+        lo, hi = min(r[i - 1], r[i]), max(r[i - 1], r[i])
+        want = 100.0 * (r[i] - lo) / (hi - lo) if hi > lo else NAN
+        assert out["k"][i] == pytest.approx(want, nan_ok=True, abs=1e-12)
+    assert same(out["k"], out["d"].tolist())  # k=1 and d=1: no smoothing
+
+
+def test_stochrsi_flat_rsi_window_is_nan() -> None:
+    # A constant-up run pins RSI at 100: max == min over the window, so raw is null (not 0, inf).
+    out, _ = run_kernel(spec("stochrsi", rsi=3, stoch=3, k=2, d=2), kin(list(range(1, 15))), None)
+    assert np.isnan(out["k"]).all() and np.isnan(out["d"]).all()
+    # A flat price series has undefined RSI, so everything is null as well.
+    flat, _ = run_kernel(spec("stochrsi", rsi=3, stoch=3, k=2, d=2), kin([5.0] * 12), None)
+    assert np.isnan(flat["k"]).all()
+
+
+def test_stochrsi_prefix_outputs_and_bounds() -> None:
+    from quantora_engine.analysis.registry import REGISTRY, column_names
+
+    rs = spec("stochrsi")
+    assert rs.prefix == "stochrsi_14_14_3_3"
+    assert column_names(rs) == ["stochrsi_14_14_3_3.k", "stochrsi_14_14_3_3.d"]
+    d = REGISTRY["stochrsi"]
+    assert (d.family, d.cluster, d.recursive, d.inputs) == (
+        "momentum",
+        "oscillator",
+        True,
+        ("close",),
+    )
+    assert [(p.name, p.min, p.max) for p in d.params] == [
+        ("rsi", 2, 1000),
+        ("stoch", 2, 1000),
+        ("k", 1, 1000),
+        ("d", 1, 1000),
+    ]
+    for bad in ({"rsi": 1}, {"stoch": 1}, {"k": 0}, {"d": 1001}):
+        with pytest.raises(Exception):  # noqa: B017,PT011
+            spec("stochrsi", **bad)
+
+
+def test_stochrsi_state_roundtrips() -> None:
+    x = kin([float(i) + (i % 4) for i in range(1, 60)])
+    _, state = run_kernel(spec("stochrsi", rsi=5, stoch=4, k=3, d=2), x, None)
+    assert encode_state(decode_state(encode_state(state))) == encode_state(state)
+
+
+@settings(max_examples=150, deadline=None)
+@given(
+    data=st.data(),
+    m=st.integers(1, 90),
+    rsi_n=st.integers(2, 6),
+    stoch_n=st.integers(2, 6),
+    k=st.integers(1, 4),
+    d=st.integers(1, 4),
+)
+def test_stochrsi_chunked_equals_one_shot(
+    data: st.DataObject, m: int, rsi_n: int, stoch_n: int, k: int, d: int
+) -> None:
+    steps = data.draw(st.lists(st.floats(-5.0, 5.0), min_size=m, max_size=m))
+    closes = (np.cumsum(steps) + 1000.0).tolist()
+    rs = spec("stochrsi", rsi=rsi_n, stoch=stoch_n, k=k, d=d)
+    x = kin(closes)
+    cuts = data.draw(st.lists(st.integers(0, m), max_size=6))
+    whole, _ = run_kernel(rs, x, None)
+    chunk = _chunked(rs, x, cuts)
+    assert whole.keys() == chunk.keys()
+    for name in whole:
+        assert whole[name].tobytes() == chunk[name].tobytes()

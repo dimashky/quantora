@@ -31,6 +31,7 @@ KERNELS: dict[str, Kernel] = {
     "supertrend": recursive.supertrend,
     "keltner": recursive.keltner,
     "ad": recursive.ad,
+    "stochrsi": recursive.stochrsi,
     "vwap": recursive.vwap,
     "sma": rolling.sma,
     "bbands": rolling.bbands,
@@ -42,6 +43,7 @@ KERNELS: dict[str, Kernel] = {
     "cmf": rolling.cmf,
     "mfi": rolling.mfi,
     "hv": rolling.hv,
+    "ichimoku": rolling.ichimoku,
 }
 
 

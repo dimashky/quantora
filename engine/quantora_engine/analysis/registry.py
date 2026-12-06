@@ -315,6 +315,27 @@ REGISTRY: dict[str, IndicatorDef] = {
             recursive=True,
             needs_volume=True,
         ),
+        _def(
+            "stochrsi",
+            "Stochastic RSI",
+            "momentum",
+            "oscillator",
+            ("close",),
+            _out("k", "d"),
+            (_period("rsi", 14), _period("stoch", 14), _count("k", 3), _count("d", 3)),
+            recursive=True,
+        ),
+        _def(
+            "ichimoku",
+            "Ichimoku cloud",
+            "trend",
+            "trend_following",
+            ("high", "low", "close"),
+            # All five are unshifted: the chart applies the displacement by bar index.
+            _out("tenkan", "kijun", "senkou_a", "senkou_b", "chikou"),
+            (_period("tenkan", 9), _period("kijun", 26), _period("senkou_b", 52)),
+            recursive=False,
+        ),
     )
 }
 

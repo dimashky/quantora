@@ -226,3 +226,33 @@ def hv(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str,
         else (float(state["last_close"]) if state is not None and "last_close" in state else np.nan)
     )
     return {"value": out}, {"tail_ret": _floats(keep), "last_close": last_close}
+
+
+def ichimoku(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """Midpoints of the highest high and lowest low over three windows, all unshifted.
+
+    tenkan and kijun are (HH + LL) / 2 over their windows, senkou A is their mean, senkou B the
+    midpoint over its own window, and chikou is the close itself. The chart applies the
+    displacement by bar index, so each value belongs to the bar it is computed on.
+    """
+    tail_h = _tail(state, "tail_high")
+    tail_l = _tail(state, "tail_low")
+
+    def mid(n: int) -> F64:
+        rows_h, _ = _roll(x.high, tail_h, n)
+        rows_l, _ = _roll(x.low, tail_l, n)
+        return np.asarray((rows_h.max(axis=-1) + rows_l.min(axis=-1)) / 2.0, dtype=np.float64)
+
+    nt, nk, nb = int(rs.params["tenkan"]), int(rs.params["kijun"]), int(rs.params["senkou_b"])
+    tenkan, kijun = mid(nt), mid(nk)
+    w = max(nt, nk, nb)
+    _, keep_h = _roll(x.high, tail_h, w)
+    _, keep_l = _roll(x.low, tail_l, w)
+    out = {
+        "tenkan": tenkan,
+        "kijun": kijun,
+        "senkou_a": (tenkan + kijun) / 2.0,
+        "senkou_b": mid(nb),
+        "chikou": x.close.copy(),
+    }
+    return out, {"tail_high": _floats(keep_h), "tail_low": _floats(keep_l)}

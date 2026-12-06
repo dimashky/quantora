@@ -559,3 +559,108 @@ def test_group_b_registry() -> None:
         for n in (1, 1001):
             with pytest.raises(Exception):  # noqa: B017,PT011
                 spec(id_, n=n)
+
+
+# ---- Phase 2B group E: ichimoku ----
+
+
+def _hlc(m: int, seed: int = 11) -> KernelInput:
+    rng = np.random.default_rng(seed)
+    c = 100.0 + np.cumsum(rng.normal(0.0, 1.0, m))
+    h = c + rng.uniform(0.0, 2.0, m)
+    lo = c - rng.uniform(0.0, 2.0, m)
+    return khlc(h.tolist(), lo.tolist(), c.tolist())
+
+
+def test_ichimoku_matches_golden() -> None:
+    _assert_golden("ichimoku")
+
+
+def test_ichimoku_short_series_first_valid_bars() -> None:
+    x = _hlc(60)
+    out, _ = run_kernel(spec("ichimoku"), x, None)
+    first = {k: int(np.argmax(~np.isnan(v))) for k, v in out.items()}
+    assert first == {"tenkan": 8, "kijun": 25, "senkou_a": 25, "senkou_b": 51, "chikou": 0}
+    for k, v in out.items():
+        assert np.isnan(v[: first[k]]).all() and not np.isnan(v[first[k] :]).any(), k
+    # fewer bars than any window: no error, only chikou is valid
+    short, _ = run_kernel(spec("ichimoku"), _hlc(5), None)
+    assert not np.isnan(short["chikou"]).any()
+    assert all(np.isnan(short[k]).all() for k in ("tenkan", "kijun", "senkou_a", "senkou_b"))
+    empty, st_ = run_kernel(spec("ichimoku"), _hlc(0), None)
+    assert all(len(v) == 0 for v in empty.values())
+    assert st_ is not None
+
+
+def test_ichimoku_senkou_values_are_unshifted() -> None:
+    x = _hlc(70)
+    out, _ = run_kernel(spec("ichimoku", tenkan=3, kijun=5, senkou_b=8), x, None)
+    i = 30
+    hh = lambda n: x.high[i - n + 1 : i + 1].max()  # noqa: E731
+    ll = lambda n: x.low[i - n + 1 : i + 1].min()  # noqa: E731
+    tenkan, kijun = (hh(3) + ll(3)) / 2, (hh(5) + ll(5)) / 2
+    assert out["tenkan"][i] == tenkan and out["kijun"][i] == kijun
+    assert out["senkou_a"][i] == (tenkan + kijun) / 2  # same bar, not 26 bars ahead
+    assert out["senkou_b"][i] == (hh(8) + ll(8)) / 2
+    assert np.array_equal(out["chikou"], x.close)  # same bar, not 26 bars back
+
+
+def test_ichimoku_prefix_registry_and_bounds() -> None:
+    from quantora_engine.analysis.registry import column_names
+
+    rs = spec("ichimoku")
+    assert rs.prefix == "ichimoku_9_26_52"
+    assert column_names(rs) == [
+        f"ichimoku_9_26_52.{n}" for n in ("tenkan", "kijun", "senkou_a", "senkou_b", "chikou")
+    ]
+    d = REGISTRY["ichimoku"]
+    assert (d.family, d.cluster, d.recursive, d.needs_volume) == (
+        "trend",
+        "trend_following",
+        False,
+        False,
+    )
+    assert d.inputs == ("high", "low", "close")
+    assert [p.name for p in d.params] == ["tenkan", "kijun", "senkou_b"]  # no displacement param
+    for bad in ({"tenkan": 1}, {"kijun": 1001}, {"senkou_b": 1.5}):
+        with pytest.raises(Exception):  # noqa: B017,PT011
+            spec("ichimoku", **bad)
+
+
+def test_composed_group_chunked_equals_one_shot_ichimoku_windows() -> None:
+    x = _hlc(130)
+    rs = spec("ichimoku", tenkan=4, kijun=9, senkou_b=17)
+    whole, _ = run_kernel(rs, x, None)
+    for cuts in ([3], [8, 9, 10], [16, 17, 18, 60], list(range(1, 130))):
+        part = _chunked(rs, x, cuts)
+        for k in whole:
+            assert whole[k].tobytes() == part[k].tobytes(), (k, cuts)
+
+
+@settings(max_examples=150, deadline=None)
+@given(
+    data=st.data(),
+    m=st.integers(0, 100),
+    t=st.integers(2, 5),
+    kj=st.integers(2, 9),
+    sb=st.integers(2, 14),
+)
+def test_composed_group_chunked_equals_one_shot(
+    data: st.DataObject, m: int, t: int, kj: int, sb: int
+) -> None:
+    steps = data.draw(st.lists(st.floats(-5.0, 5.0), min_size=m, max_size=m))
+    spread = data.draw(st.lists(st.floats(0.0, 5.0), min_size=m, max_size=m))
+    c = (np.cumsum(steps) + 1000.0).tolist()
+    x = khlc(
+        [v + s for v, s in zip(c, spread, strict=True)],
+        [v - s for v, s in zip(c, spread, strict=True)],
+        c,
+    )
+    rs = spec("ichimoku", tenkan=t, kijun=kj, senkou_b=sb)
+    cuts = data.draw(st.lists(st.integers(0, m), max_size=6))
+    whole, _ = run_kernel(rs, x, None)
+    chunk = _chunked(rs, x, cuts)
+    assert whole.keys() == chunk.keys()
+    for name in whole:
+        assert whole[name].shape == (m,)
+        assert whole[name].tobytes() == chunk[name].tobytes()

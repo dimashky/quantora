@@ -39,6 +39,8 @@ def test_registry_content() -> None:
         "supertrend",
         "keltner",
         "ad",
+        "stochrsi",
+        "ichimoku",
     }
     assert one("macd").key == "macd(fast=12,signal=9,slow=26)"
     assert column_names(one("macd")) == [
@@ -155,6 +157,8 @@ def test_every_indicator_has_a_cluster() -> None:
         "supertrend": "trend_following",
         "keltner": "volatility_band",
         "ad": "volume_flow",
+        "stochrsi": "oscillator",
+        "ichimoku": "trend_following",
     }
     assert {i: d.cluster for i, d in REGISTRY.items()} == expected
 

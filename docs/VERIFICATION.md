@@ -204,6 +204,18 @@ The automated parts: `make lint test` (engine), `pnpm -C app test` and `pnpm -C 
 - Structure tab: the Patterns section lists what is drawn; a kind seen fewer than 20 times shows "Small sample: n seen, fewer than 20"; the history reads "followed / opposed / neither within 20 bars on this instrument (measured history, not a forecast)" and nothing says what price will do; each kind's rule text is shown; the tables scroll sideways by keyboard in a narrow drawer.
 - VoiceOver: the Patterns toggle is announced with its pressed state; the Patterns tables are read row by row with their column headers, and the text carries what the drawing shows (kind, status, direction named by the rule, dates, outcome).
 
+## Phase 2E (relationships and regimes, chart side)
+The automated parts: `pnpm -C app test` and `pnpm -C app lint` (`useRelationships`, `useRegimes`, `RelationshipsPanel`, `RegimesPanel`, `RollingCorrChart`, the drawer tabs, the layout, the workspace wiring) and `make e2e` (`app/e2e/indicators.spec.ts` opens Relationships by keyboard and reads its empty state; **not yet run**: it needs port 1420 free).
+
+**Owner-run checks, on a real instrument with at least one other synced at the same timeframe, in both themes and the colour-blind set:**
+- Relationships: with nothing chosen the tab says what to pick and shows no table; choosing an instrument adds it to the list and the tab fills in; the sentence agrees with the matrix cell; a sixth choice is impossible (the picker closes and says why); Remove works by keyboard and focus lands on the picker; reopening the instrument later shows the same choices.
+- Equity against crypto on a daily chart: the sentence says "daily returns", the bars-used table shows bars not shared by all, and no number reads NaN.
+- Pair block: beta, R², recent and before with their intervals and returns; "not causation" and the independence note are present; a window with too few returns reads n/a.
+- Rolling chart: the line is legible in both themes and in colour-blind mode (one series; the axis and the latest value are text), breaks at a missing value, and its values table agrees with the line. Zoom the window or add a bar: the line and table follow.
+- Regimes: one sentence per dimension that reads correctly against the chart (trend against the 50-bar average, volatility and momentum percentile, drawdown from the 250-bar high); the four tables and the latest runs agree; a short chart (under 60 bars) says labels start once 60 bars exist; nothing reads as a score, a forecast or a combined state.
+- Narrow drawer: matrices, summary tables and the rolling values table scroll sideways or down by keyboard (their regions take focus).
+- VoiceOver: six tabs announced with their state (Left, Right, Home and End move); the picker is announced as a combo box with its label, chosen instruments as a list with Remove buttons named "Remove SYMBOL"; the tables are read row by row with their headers; the rolling chart reads its summary and points to the table.
+
 ## Traceability (design §13)
 
 | Spec item | Covered by | Evidence |

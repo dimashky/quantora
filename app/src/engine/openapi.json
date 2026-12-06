@@ -3400,8 +3400,8 @@
             "anyOf": [
               {
                 "enum": [
-                  "overbought",
-                  "oversold",
+                  "above_70",
+                  "below_30",
                   "neutral"
                 ],
                 "type": "string"

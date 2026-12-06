@@ -1871,7 +1871,7 @@ export interface components {
             /** Rsi */
             rsi: number | null;
             /** Rsi Zone */
-            rsi_zone: ("overbought" | "oversold" | "neutral") | null;
+            rsi_zone: ("above_70" | "below_30" | "neutral") | null;
             /** Sma50 Slope Pct 10 */
             sma50_slope_pct_10: number | null;
             /** Source */

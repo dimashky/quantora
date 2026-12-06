@@ -120,6 +120,31 @@ describe("useStats", () => {
     ).toBe(2);
   });
 
+  it("does not keep a stale answer for a key it comes back to", async () => {
+    const calls = deferred();
+    const { result, rerender } = setup();
+    rerender({
+      dataset: DATASET,
+      sessions: "all",
+      win: win(20, T0, "k2"),
+      enabled: true,
+    });
+    // The first window's answer arrives while another window is shown: dropped, not held.
+    await act(async () => {
+      calls[0]?.resolve(stats(1));
+      await Promise.resolve();
+    });
+    rerender({
+      dataset: DATASET,
+      sessions: "all",
+      win: win(10),
+      enabled: true,
+    });
+    expect(calls).toHaveLength(3);
+    // Back on the first window: waiting for its own new answer, not the stale one.
+    expect(result.current.state).toBe("loading");
+  });
+
   it("refetches on range change", async () => {
     const calls = deferred();
     const { result, rerender } = setup();

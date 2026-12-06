@@ -1,0 +1,141 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  IndicatorMisalignedError,
+  PLACEMENT,
+  belowPriceShare,
+  paneStretch,
+  seriesData,
+  volumeRatioFromBelow,
+} from "./indicatorSeries";
+
+const HOUR = 3_600_000;
+const T0 = Date.UTC(2026, 0, 1);
+
+const times = (from: number, n: number) =>
+  Float64Array.from({ length: n }, (_, i) => T0 + (from + i) * HOUR);
+
+function win(from: number, n: number) {
+  const ts = times(from, n);
+  // A display zone shift: plotted times differ from UTC, rows still match by UTC.
+  return { ts, tsDisplay: ts.map((t) => t - 5 * HOUR) };
+}
+
+const column = (values: number[]) => ({ values: Float64Array.from(values) });
+
+describe("seriesData", () => {
+  it("seriesData_aligns_by_ts_after_prepend", () => {
+    // The result was computed for bars 3..12; the window now has 3 more bars in front.
+    const old = { ts: times(3, 10) };
+    const col = column(Array.from({ length: 10 }, (_, i) => i));
+    expect(() => seriesData(win(0, 13), old, col)).toThrow(
+      IndicatorMisalignedError,
+    );
+    // The same result against the window it was computed for lines up bar for bar.
+    const data = seriesData(win(3, 10), old, col);
+    expect(data).toHaveLength(10);
+    expect(data[0]).toEqual({
+      time: (T0 + 3 * HOUR - 5 * HOUR) / 1000,
+      value: 0,
+    });
+    // A result with more rows on both sides aligns by ts to the window's slice.
+    const wide = { ts: times(0, 20) };
+    const wideCol = column(Array.from({ length: 20 }, (_, i) => i * 10));
+    const inner = seriesData(win(5, 4), wide, wideCol);
+    expect(inner.map((p) => p.value)).toEqual([50, 60, 70, 80]);
+  });
+
+  it("seriesData_nan_becomes_whitespace_never_zero", () => {
+    const w = win(0, 4);
+    const data = seriesData(w, { ts: w.ts }, column([NaN, NaN, 1.5, NaN]));
+    expect(data[0]).toEqual({ time: (T0 - 5 * HOUR) / 1000 });
+    expect("value" in (data[0] ?? {})).toBe(false);
+    expect(data[1] && "value" in data[1]).toBe(false);
+    expect(data[2]?.value).toBe(1.5);
+    expect(data.some((p) => p.value === 0)).toBe(false);
+  });
+
+  it("seriesData_throws_on_length_or_ts_mismatch", () => {
+    const w = win(0, 5);
+    // Fewer rows than bars.
+    expect(() =>
+      seriesData(w, { ts: times(0, 4) }, column([1, 2, 3, 4])),
+    ).toThrow(IndicatorMisalignedError);
+    // The same count, a shifted bar in the middle.
+    const shifted = times(0, 5);
+    shifted[2] = (shifted[2] ?? 0) + 1;
+    expect(() =>
+      seriesData(w, { ts: shifted }, column([1, 2, 3, 4, 5])),
+    ).toThrow(IndicatorMisalignedError);
+    // A column whose length is not the result's.
+    expect(() => seriesData(w, { ts: w.ts }, column([1, 2]))).toThrow(
+      IndicatorMisalignedError,
+    );
+  });
+
+  it("an empty window has no points", () => {
+    expect(
+      seriesData(win(0, 0), { ts: times(0, 3) }, column([1, 2, 3])),
+    ).toEqual([]);
+  });
+});
+
+describe("PLACEMENT", () => {
+  it("placement_covers_all_nine_ids", () => {
+    expect(Object.keys(PLACEMENT).sort()).toEqual([
+      "atr",
+      "bbands",
+      "ema",
+      "macd",
+      "obv",
+      "relvol",
+      "rsi",
+      "sma",
+      "vwap",
+    ]);
+    for (const id of ["sma", "ema", "bbands", "vwap"])
+      expect(PLACEMENT[id]?.kind).toBe("overlay");
+    for (const id of ["rsi", "macd", "atr", "obv", "relvol"])
+      expect(PLACEMENT[id]?.kind).toBe("sub");
+    expect(PLACEMENT.bbands?.outputs.map((o) => o.name)).toEqual([
+      "mid",
+      "upper",
+      "lower",
+    ]);
+    expect(PLACEMENT.macd?.outputs.map((o) => o.style)).toEqual([
+      "line",
+      "line",
+      "histogram",
+    ]);
+    // OBV's restart flag is not drawn.
+    expect(PLACEMENT.obv?.outputs.map((o) => o.name)).toEqual(["value"]);
+  });
+});
+
+describe("pane shares", () => {
+  it("without sub-panes the price and volume split is the volume ratio", () => {
+    expect(paneStretch(0.3, 0)).toEqual([0.7, 0.3]);
+    expect(belowPriceShare(0.3, 0)).toBeCloseTo(0.3, 12);
+    expect(volumeRatioFromBelow(0.3, 0)).toBe(0.3);
+  });
+
+  it("each sub-pane takes 0.18 and the price pane the rest", () => {
+    const s = paneStretch(0.22, 2);
+    expect(s).toHaveLength(4);
+    expect(s[1]).toBe(0.22);
+    expect(s[2]).toBeCloseTo(0.18, 12);
+    expect(s[3]).toBeCloseTo(0.18, 12);
+    expect(s[0]).toBeCloseTo(1 - 0.22 - 0.36, 12);
+    expect(volumeRatioFromBelow(belowPriceShare(0.22, 2), 2)).toBeCloseTo(
+      0.22,
+      12,
+    );
+  });
+
+  it("the price pane keeps at least 0.3 and the rest shrink together", () => {
+    const s = paneStretch(0.4, 4);
+    expect(s[0]).toBeCloseTo(0.3, 12);
+    expect(s.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12);
+    expect(s[1]).toBeGreaterThan(s[2] ?? 1);
+  });
+});

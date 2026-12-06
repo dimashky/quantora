@@ -1,0 +1,146 @@
+/**
+ * Pure mapping from an indicator result to chart series: where each indicator draws
+ * (over the candles, or in a pane of its own), how each output is drawn, the points of
+ * one output aligned to the window's bars, and the pane shares.
+ */
+
+import type { UTCTimestamp } from "lightweight-charts";
+
+import type {
+  IndicatorColumn,
+  IndicatorResult,
+  IndicatorSpec,
+} from "../../engine/indicators";
+import { type BarWindow, lowerBound } from "./window";
+
+export type PaneKind = "overlay" | "sub";
+
+export interface OutputPlacement {
+  name: string;
+  style: "line" | "histogram";
+  role?: "band";
+}
+
+/** Where each indicator draws. Outputs not listed (OBV's `restart` flag) are not drawn. */
+export const PLACEMENT: Record<
+  string,
+  { kind: PaneKind; outputs: OutputPlacement[] }
+> = {
+  sma: { kind: "overlay", outputs: [{ name: "value", style: "line" }] },
+  ema: { kind: "overlay", outputs: [{ name: "value", style: "line" }] },
+  bbands: {
+    kind: "overlay",
+    outputs: [
+      { name: "mid", style: "line" },
+      { name: "upper", style: "line", role: "band" },
+      { name: "lower", style: "line", role: "band" },
+    ],
+  },
+  vwap: { kind: "overlay", outputs: [{ name: "value", style: "line" }] },
+  rsi: { kind: "sub", outputs: [{ name: "value", style: "line" }] },
+  macd: {
+    kind: "sub",
+    outputs: [
+      { name: "macd", style: "line" },
+      { name: "signal", style: "line" },
+      { name: "hist", style: "histogram" },
+    ],
+  },
+  atr: { kind: "sub", outputs: [{ name: "value", style: "line" }] },
+  obv: { kind: "sub", outputs: [{ name: "value", style: "line" }] },
+  relvol: { kind: "sub", outputs: [{ name: "value", style: "line" }] },
+};
+
+/** One instrument on the chart: `colorIndex` picks series1..8 by selection order. */
+export interface ChartIndicator {
+  spec: IndicatorSpec;
+  key: string;
+  label: string;
+  colorIndex: number;
+}
+
+/** The result and the window do not describe the same bars. */
+export class IndicatorMisalignedError extends Error {
+  constructor(detail: string) {
+    super(`The indicators do not line up with the chart's bars: ${detail}.`);
+    this.name = "IndicatorMisalignedError";
+  }
+}
+
+export interface SeriesPoint {
+  time: UTCTimestamp;
+  value?: number;
+}
+
+/**
+ * The points of `column` for the window's bars. Rows are matched by UTC `ts`: the result
+ * must hold exactly the window's bars between its first and last bar (same count, same
+ * `ts`), else this throws `IndicatorMisalignedError`. A null (NaN) becomes a whitespace
+ * point, never a zero. Times are the display times, as for the candles.
+ */
+export function seriesData(
+  win: Pick<BarWindow, "ts" | "tsDisplay">,
+  result: Pick<IndicatorResult, "ts">,
+  column: Pick<IndicatorColumn, "values">,
+): SeriesPoint[] {
+  const n = win.ts.length;
+  if (n === 0) return [];
+  const rows = result.ts.length;
+  if (column.values.length !== rows)
+    throw new IndicatorMisalignedError(
+      "a column's length differs from its rows",
+    );
+  const first = lowerBound(result.ts, win.ts[0] ?? 0);
+  if (first + n > rows)
+    throw new IndicatorMisalignedError(
+      `${String(n)} bars in the window, ${String(rows - first)} rows from its first bar`,
+    );
+  const out = new Array<SeriesPoint>(n);
+  for (let i = 0; i < n; i++) {
+    if (result.ts[first + i] !== win.ts[i])
+      throw new IndicatorMisalignedError(
+        `bar ${String(i)} has a different time`,
+      );
+    const time = ((win.tsDisplay[i] ?? 0) / 1000) as UTCTimestamp;
+    const v = column.values[first + i];
+    out[i] = v === undefined || Number.isNaN(v) ? { time } : { time, value: v };
+  }
+  return out;
+}
+
+/** Each sub-pane's share of the chart's height. */
+export const SUB_PANE_RATIO = 0.18;
+/** The price pane never gets less than this share. */
+export const PRICE_PANE_MIN = 0.3;
+
+/**
+ * Stretch factors for price, volume, then one pane per sub instrument. The volume pane
+ * keeps its `volumeRatio`; each sub-pane takes `SUB_PANE_RATIO`; the price pane gets the
+ * rest, at least `PRICE_PANE_MIN` (the others shrink together to make room).
+ */
+export function paneStretch(volumeRatio: number, subs: number): number[] {
+  const below = volumeRatio + SUB_PANE_RATIO * subs;
+  let price = 1 - below;
+  let scale = 1;
+  if (price < PRICE_PANE_MIN) {
+    price = PRICE_PANE_MIN;
+    scale = (1 - PRICE_PANE_MIN) / below;
+  }
+  return [
+    price,
+    volumeRatio * scale,
+    ...Array.from({ length: subs }, () => SUB_PANE_RATIO * scale),
+  ];
+}
+
+/** The share of the pane area under the price pane (the splitter's position). */
+export function belowPriceShare(volumeRatio: number, subs: number): number {
+  const sizes = paneStretch(volumeRatio, subs);
+  const total = sizes.reduce((a, b) => a + b, 0);
+  return 1 - (sizes[0] ?? 0) / total;
+}
+
+/** The volume share that puts the price pane's border at `below` (the splitter drag). */
+export function volumeRatioFromBelow(below: number, subs: number): number {
+  return below - SUB_PANE_RATIO * subs;
+}

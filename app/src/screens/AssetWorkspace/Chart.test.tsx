@@ -16,10 +16,40 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { CANVAS_FONT } from "../../design/tokens";
 import type { BarsPage } from "../../engine/bars";
+import type { IndicatorDef, IndicatorResult } from "../../engine/indicators";
 import { Chart } from "./Chart";
+import type { ChartIndicator } from "./indicatorSeries";
 import { type BarWindow, mergeNewer, windowFromPage } from "./window";
 
 type Range = { from: number; to: number } | null;
+
+const BASE_COLORS = {
+  night: "#101011",
+  deepSlate: "#151516",
+  raised: "#1d1d1f",
+  hover: "#242427",
+  hairline: "#2a2a2d",
+  mist: "#a3a3a3",
+  snow: "#fafafa",
+  rise: "#4ade80",
+  fall: "#ff6b6b",
+  riseText: "#4ade80",
+  fallText: "#ff6b6b",
+  amber: "#ff9f0a",
+  amberText: "#ff9f0a",
+  primary: "#0ddd8d",
+  onPrimary: "#06281b",
+  accent: "#31d495",
+  accentSoft: "#0f2a22",
+  series1: "#7AA2FF",
+  series2: "#C084FC",
+  series3: "#F472B6",
+  series4: "#22D3EE",
+  series5: "#E5E24A",
+  series6: "#2DD4BF",
+  series7: "#A3E635",
+  series8: "#9A8CFF",
+};
 
 const lwc = vi.hoisted(() => {
   const state = {
@@ -27,6 +57,8 @@ const lwc = vi.hoisted(() => {
     range: null as { from: number; to: number } | null,
     listeners: new Set<(r: { from: number; to: number } | null) => void>(),
     stretch: {} as { price?: number; volume?: number },
+    moves: new Set<(p: { logical?: number }) => void>(),
+    colors: null as Record<string, string> | null,
     options: null as unknown,
     // Real Lightweight Charts works the visible range out lazily, so a range set from
     // code is not always reported to subscribers at once. Quiet models that.
@@ -40,40 +72,101 @@ const lwc = vi.hoisted(() => {
     state.range = r;
     if (!state.quiet && (prev?.from !== r.from || prev.to !== r.to)) fire();
   };
-  const series = (main: boolean) => ({
-    applyOptions: () => undefined,
-    attachPrimitive: () => undefined,
-    detachPrimitive: () => undefined,
-    setData: (data: unknown[]) => {
-      if (!main) return;
-      const added = data.length - state.n;
-      const lastVisible = state.range !== null && state.range.to >= state.n - 1;
-      state.n = data.length;
-      if (state.range && added > 0 && lastVisible)
-        setRange({
-          from: state.range.from + added,
-          to: state.range.to + added,
-        });
-    },
-  });
+  interface Pane {
+    series: Set<MockSeries>;
+    stretch: number | null;
+  }
+  interface MockSeries {
+    kind: string;
+    pane: Pane;
+    options: Record<string, unknown>;
+    data: unknown[];
+    priceLines: unknown[];
+    [k: string]: unknown;
+  }
+  const panes: Pane[] = [];
+  const all = new Set<MockSeries>();
   let made = 0;
+  const series = (kind: string, pane: Pane): MockSeries => {
+    const main = made++ === 0;
+    const s: MockSeries = {
+      kind,
+      pane,
+      options: {},
+      data: [],
+      priceLines: [],
+      applyOptions: (o: Record<string, unknown>) => {
+        Object.assign(s.options, o);
+      },
+      attachPrimitive: () => undefined,
+      detachPrimitive: () => undefined,
+      priceScale: () => ({ applyOptions: () => undefined }),
+      createPriceLine: (o: object) => {
+        const line = { ...o, applyOptions: () => undefined };
+        s.priceLines.push(line);
+        return line;
+      },
+      removePriceLine: (l: unknown) => {
+        s.priceLines = s.priceLines.filter((x) => x !== l);
+      },
+      setData: (data: unknown[]) => {
+        s.data = data;
+        if (!main) return;
+        const added = data.length - state.n;
+        const lastVisible =
+          state.range !== null && state.range.to >= state.n - 1;
+        state.n = data.length;
+        if (state.range && added > 0 && lastVisible)
+          setRange({
+            from: state.range.from + added,
+            to: state.range.to + added,
+          });
+      },
+    };
+    return s;
+  };
   const chart = {
     applyOptions: () => undefined,
-    addSeries: () => series(made++ === 0),
-    panes: () => [
-      {
+    // Like the library: an index past the last pane makes a new one.
+    addSeries: (def: { kind: string }, options: object, index = 0) => {
+      let pane = panes[index];
+      if (!pane) {
+        pane = { series: new Set(), stretch: null };
+        panes.push(pane);
+      }
+      const s = series(def.kind, pane);
+      Object.assign(s.options, options);
+      pane.series.add(s);
+      all.add(s);
+      return s;
+    },
+    // Like the library: a pane left without series goes away.
+    removeSeries: (s: MockSeries) => {
+      s.pane.series.delete(s);
+      all.delete(s);
+      if (s.pane.series.size === 0) panes.splice(panes.indexOf(s.pane), 1);
+    },
+    removePane: (i: number) => {
+      const pane = panes[i];
+      if (!pane) return;
+      for (const s of pane.series) all.delete(s);
+      panes.splice(i, 1);
+    },
+    priceScale: () => ({ applyOptions: () => undefined }),
+    panes: () =>
+      panes.map((pane, i) => ({
         setStretchFactor: (f: number) => {
-          state.stretch.price = f;
+          pane.stretch = f;
+          if (i === 0) state.stretch.price = f;
+          if (i === 1) state.stretch.volume = f;
         },
-      },
-      {
-        setStretchFactor: (f: number) => {
-          state.stretch.volume = f;
-        },
-      },
-    ],
-    subscribeCrosshairMove: () => undefined,
-    unsubscribeCrosshairMove: () => undefined,
+      })),
+    subscribeCrosshairMove: (l: (p: { logical?: number }) => void) => {
+      state.moves.add(l);
+    },
+    unsubscribeCrosshairMove: (l: (p: { logical?: number }) => void) => {
+      state.moves.delete(l);
+    },
     setCrosshairPosition: () => undefined,
     remove: () => undefined,
     timeScale: () => ({
@@ -90,13 +183,20 @@ const lwc = vi.hoisted(() => {
   };
   return {
     state,
+    panes,
+    seriesCount: () => all.size,
+    seriesOf: (kind: string) => [...all].filter((s) => s.kind === kind),
     reset: () => {
       state.n = 0;
       state.range = null;
       state.listeners.clear();
+      state.moves.clear();
       state.stretch = {};
       state.options = null;
       state.quiet = false;
+      state.colors = null;
+      panes.length = 0;
+      all.clear();
       made = 0;
     },
     module: {
@@ -104,8 +204,9 @@ const lwc = vi.hoisted(() => {
         state.options = options;
         return chart;
       },
-      CandlestickSeries: {},
-      HistogramSeries: {},
+      CandlestickSeries: { kind: "candles" },
+      HistogramSeries: { kind: "histogram" },
+      LineSeries: { kind: "line" },
       ColorType: { Solid: "solid" },
       CrosshairMode: { Normal: 0 },
       LineStyle: { Solid: 0, Dashed: 2 },
@@ -115,33 +216,7 @@ const lwc = vi.hoisted(() => {
 
 vi.mock("lightweight-charts", () => lwc.module);
 vi.mock("../../shared/chartColors", () => ({
-  useChartColors: () => ({
-    night: "#101011",
-    deepSlate: "#151516",
-    raised: "#1d1d1f",
-    hover: "#242427",
-    hairline: "#2a2a2d",
-    mist: "#a3a3a3",
-    snow: "#fafafa",
-    rise: "#4ade80",
-    fall: "#ff6b6b",
-    riseText: "#4ade80",
-    fallText: "#ff6b6b",
-    amber: "#ff9f0a",
-    amberText: "#ff9f0a",
-    primary: "#0ddd8d",
-    onPrimary: "#06281b",
-    accent: "#31d495",
-    accentSoft: "#0f2a22",
-    series1: "#7AA2FF",
-    series2: "#C084FC",
-    series3: "#F472B6",
-    series4: "#22D3EE",
-    series5: "#E5E24A",
-    series6: "#2DD4BF",
-    series7: "#A3E635",
-    series8: "#9A8CFF",
-  }),
+  useChartColors: () => lwc.state.colors ?? BASE_COLORS,
   withAlpha: (c: string) => c,
 }));
 
@@ -432,5 +507,254 @@ describe("Chart jump to now", () => {
       );
     });
     expect(lwc.state.range).toEqual({ from: 306 - 120, to: 306 });
+  });
+});
+
+describe("Chart indicators", () => {
+  const defOf = (
+    id: string,
+    outputs: string[],
+    params: { name: string; default: number; kind?: "int" | "float" }[],
+  ): IndicatorDef => ({
+    family: "trend",
+    id,
+    inputs: ["close"],
+    intraday_only: false,
+    label: id.toUpperCase(),
+    needs_volume: false,
+    outputs: outputs.map((name) => ({ kind: "float", name })),
+    params: params.map((p) => ({
+      name: p.name,
+      default: p.default,
+      kind: p.kind ?? "int",
+      min: 2,
+      max: 1000,
+    })),
+    recursive: false,
+  });
+  const defs: IndicatorDef[] = [
+    defOf("sma", ["value"], [{ name: "n", default: 50 }]),
+    defOf(
+      "bbands",
+      ["mid", "upper", "lower"],
+      [
+        { name: "n", default: 20 },
+        { name: "k", default: 2, kind: "float" },
+      ],
+    ),
+    defOf("rsi", ["value"], [{ name: "n", default: 14 }]),
+    defOf(
+      "macd",
+      ["macd", "signal", "hist"],
+      [
+        { name: "fast", default: 12 },
+        { name: "slow", default: 26 },
+        { name: "signal", default: 9 },
+      ],
+    ),
+    defOf("relvol", ["value"], [{ name: "n", default: 20 }]),
+  ];
+  const item = (
+    id: string,
+    params: Record<string, number>,
+    key: string,
+    label: string,
+    colorIndex: number,
+  ): ChartIndicator => ({ spec: { id, params }, key, label, colorIndex });
+  const SMA = item("sma", { n: 50 }, "sma(n=50)", "SMA 50", 0);
+  const BB = item("bbands", { n: 20, k: 2 }, "bbands(n=20,k=2.0)", "BB 20", 1);
+  const RSI = item("rsi", { n: 14 }, "rsi(n=14)", "RSI 14", 2);
+  const MACD = item(
+    "macd",
+    { fast: 12, slow: 26, signal: 9 },
+    "macd(fast=12,slow=26,signal=9)",
+    "MACD",
+    3,
+  );
+
+  /** Columns for the given window: value at bar i is `base + i`, NaN for the first 2. */
+  function resultFor(w: BarWindow, keys: string[]): IndicatorResult {
+    const n = w.ts.length;
+    const values = () =>
+      Float64Array.from({ length: n }, (_, i) => (i < 2 ? NaN : 10 + i));
+    return {
+      ts: w.ts,
+      tsDisplay: w.tsDisplay,
+      flags: new Uint8Array(n),
+      columns: keys.map((key) => {
+        const dot = key.lastIndexOf(".");
+        return {
+          key,
+          id: key.slice(0, key.indexOf("_")),
+          output: key.slice(dot + 1),
+          kind: "float" as const,
+          values: values(),
+        };
+      }),
+      evidence: {} as IndicatorResult["evidence"],
+      provisional: false,
+    };
+  }
+  const COLS = [
+    "sma_50.value",
+    "bbands_20_2p0.mid",
+    "bbands_20_2p0.upper",
+    "bbands_20_2p0.lower",
+    "rsi_14.value",
+    "macd_12_26_9.macd",
+    "macd_12_26_9.signal",
+    "macd_12_26_9.hist",
+  ];
+  const props = (w: BarWindow, items: ChartIndicator[], withResult = true) => ({
+    win: w,
+    precision: 2,
+    onEdge: () => undefined,
+    indicators: {
+      items,
+      result: withResult ? resultFor(w, COLS) : null,
+      defs,
+    },
+  });
+  const baseline = 2; // candles and volume
+
+  it("adds_one_line_series_per_overlay_output_on_pane_0", () => {
+    const w = fullWindow(50);
+    render(<Chart {...props(w, [SMA, BB])} />);
+    const lines = lwc.seriesOf("line");
+    expect(lines).toHaveLength(4); // sma + bbands' three
+    expect(lines.every((s) => lwc.panes[0]?.series.has(s))).toBe(true);
+    expect(lwc.panes).toHaveLength(2);
+    // Whitespace for the warm-up, a value after, on the display times.
+    const first = lines[0]?.data as { time: number; value?: number }[];
+    expect(first).toHaveLength(50);
+    expect("value" in (first[0] ?? {})).toBe(false);
+    expect(first[2]?.value).toBe(12);
+    expect(first[0]?.time).toBe((w.tsDisplay[0] ?? 0) / 1000);
+    // The middle band is thinner than the outer ones.
+    const widths = lines.slice(1).map((s) => s.options.lineWidth);
+    expect(widths[0]).toBeLessThan(widths[1] as number);
+  });
+
+  it("adds_a_sub_pane_per_sub_indicator_and_removes_it_when_unselected", () => {
+    const w = fullWindow(50);
+    const view = render(<Chart {...props(w, [SMA, RSI, MACD])} />);
+    // price, volume, rsi, macd
+    expect(lwc.panes).toHaveLength(4);
+    expect(lwc.panes[2]?.series.size).toBe(1);
+    expect(lwc.panes[3]?.series.size).toBe(3);
+    expect(lwc.seriesOf("histogram")).toHaveLength(2); // volume + macd hist
+    // RSI gets its 30 and 70 lines.
+    const rsi = [...(lwc.panes[2]?.series ?? [])][0];
+    expect(rsi?.priceLines).toHaveLength(2);
+    // Price and volume as today, then an equal share each.
+    const stretch = lwc.panes.map((p) => p.stretch);
+    expect(stretch[2]).toBeCloseTo(0.18, 12);
+    expect(stretch[3]).toBeCloseTo(0.18, 12);
+    // Unselect RSI: its pane goes, MACD's remains.
+    act(() => {
+      view.rerender(<Chart {...props(w, [SMA, MACD])} />);
+    });
+    expect(lwc.panes).toHaveLength(3);
+    expect(lwc.panes[2]?.series.size).toBe(3);
+    expect(lwc.panes.map((p) => p.stretch)[2]).toBeCloseTo(0.18, 12);
+  });
+
+  it("no_series_leak_after_remove_all", () => {
+    const w = fullWindow(50);
+    const view = render(<Chart {...props(w, [])} />);
+    expect(lwc.seriesCount()).toBe(baseline);
+    act(() => {
+      view.rerender(<Chart {...props(w, [SMA, BB, RSI, MACD])} />);
+    });
+    expect(lwc.seriesCount()).toBe(baseline + 1 + 3 + 1 + 3);
+    act(() => {
+      view.rerender(<Chart {...props(w, [])} />);
+    });
+    expect(lwc.seriesCount()).toBe(baseline);
+    expect(lwc.panes).toHaveLength(2);
+    // The shares are back to price and volume.
+    expect(lwc.state.stretch).toEqual({ price: 0.78, volume: 0.22 });
+    // And the same through the prop going away altogether.
+    act(() => {
+      view.rerender(<Chart {...props(w, [SMA, RSI])} />);
+    });
+    act(() => {
+      view.rerender(<Chart win={w} precision={2} onEdge={() => undefined} />);
+    });
+    expect(lwc.seriesCount()).toBe(baseline);
+    expect(lwc.panes).toHaveLength(2);
+  });
+
+  it("recolours_series_when_theme_changes", () => {
+    const w = fullWindow(50);
+    const view = render(<Chart {...props(w, [SMA, RSI])} />);
+    const [sma, rsi] = [lwc.seriesOf("line")[0], lwc.seriesOf("line")[1]];
+    expect(sma?.options.color).toBe("#7AA2FF"); // colorIndex 0 -> series1
+    expect(rsi?.options.color).toBe("#F472B6"); // colorIndex 2 -> series3
+    lwc.state.colors = {
+      ...BASE_COLORS,
+      series1: "#2F5FD0",
+      series3: "#B0287A",
+    };
+    act(() => {
+      view.rerender(<Chart {...props(w, [SMA, RSI])} />);
+    });
+    expect(sma?.options.color).toBe("#2F5FD0");
+    expect(rsi?.options.color).toBe("#B0287A");
+    expect(lwc.seriesCount()).toBe(baseline + 2);
+  });
+
+  it("legend_is_outside_aria_hidden_and_shows_last_value", () => {
+    const w = fullWindow(50);
+    const view = render(<Chart {...props(w, [SMA, RSI])} />);
+    const group = screen.getByRole("group", { name: "Indicators" });
+    expect(group.closest("[aria-hidden='true']")).toBeNull();
+    expect(group.getAttribute("aria-live")).not.toBe("polite");
+    expect(group.textContent).toContain("SMA 50");
+    expect(group.textContent).toContain("RSI 14");
+    // No crosshair: the last bar's value (10 + 49).
+    const value = (k: string) =>
+      group.querySelector<HTMLElement>(`[data-ik="${k}"]`)?.textContent;
+    expect(value("sma(n=50)")).toBe("59.00");
+    expect(value("rsi(n=14)")).toBe("59.00");
+    // Hover bar 5, without rendering React again: the same element is written to.
+    const el = group.querySelector("[data-ik]");
+    act(() => {
+      for (const l of lwc.state.moves) l({ logical: 5 });
+    });
+    expect(value("sma(n=50)")).toBe("15.00");
+    expect(group.querySelector("[data-ik]")).toBe(el);
+    // A warm-up bar has no value, shown as a dash, never a zero.
+    act(() => {
+      for (const l of lwc.state.moves) l({ logical: 0 });
+    });
+    expect(value("sma(n=50)")).toBe("—");
+    // Off the data: back to the last bar.
+    act(() => {
+      for (const l of lwc.state.moves) l({});
+    });
+    expect(value("sma(n=50)")).toBe("59.00");
+    // Nothing selected: no legend.
+    act(() => {
+      view.rerender(<Chart {...props(w, [])} />);
+    });
+    expect(screen.queryByRole("group", { name: "Indicators" })).toBeNull();
+  });
+
+  it("a result that does not line up draws nothing and says so", () => {
+    const w = fullWindow(50);
+    const onMisaligned = vi.fn();
+    const stale = resultFor(fullWindow(40), COLS);
+    render(
+      <Chart
+        win={w}
+        precision={2}
+        onEdge={() => undefined}
+        indicators={{ items: [SMA], result: stale, defs }}
+        onIndicatorsMisaligned={onMisaligned}
+      />,
+    );
+    expect(onMisaligned).toHaveBeenCalled();
+    expect(lwc.seriesOf("line")[0]?.data).toEqual([]);
   });
 });

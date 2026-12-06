@@ -339,6 +339,45 @@
   border-radius: 50%;
 }
 
+/* The indicator legend sits under the OHLC line; real text, read by assistive tech. */
+.q-chart-indicators {
+  position: absolute;
+  top: calc(var(--q-space-2) + var(--q-leading-14) + 2px);
+  left: var(--q-space-3);
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--q-space-4);
+  max-width: calc(100% - 96px);
+  font-family: var(--q-font-data);
+  font-size: var(--q-text-14);
+  line-height: var(--q-leading-14);
+  pointer-events: none;
+}
+
+.q-ind-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.q-ind-swatch {
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.q-ind-label {
+  color: var(--q-mist);
+}
+
+.q-ind-value {
+  color: var(--q-snow);
+  white-space: pre;
+}
+
 /* ---- Stage messages: loading, empty, failure ---- */
 .q-stage-message {
   display: grid;
@@ -896,8 +935,9 @@
 }
 
 .q-volume-splitter {
-  /* The border sits above the time axis, at the volume pane's share of what is left. */
-  bottom: calc(28px + (100% - 28px) * var(--q-volume-ratio, 0.22) - 4px);
+  /* The price pane's lower border sits above the time axis, at the share of what is left
+     that the panes under the price pane (volume, then any indicator sub-panes) take. */
+  bottom: calc(28px + (100% - 28px) * var(--q-below-price, 0.22) - 4px);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -20,7 +20,10 @@ import {
   type CandlestickData,
   type HistogramData,
   type IChartApi,
+  type IPriceLine,
   type ISeriesApi,
+  LineSeries,
+  type LineSeriesPartialOptions,
   LineStyle,
   type LogicalRange,
   type MouseEventParams,
@@ -46,6 +49,11 @@ import {
 
 import { CANVAS_FONT, type ColorTokens } from "../../design/tokens";
 import {
+  type IndicatorDef,
+  type IndicatorResult,
+  columnPrefixFor,
+} from "../../engine/indicators";
+import {
   FLAG_GAP,
   FLAG_MISSING_VOLUME,
   FLAG_OHLC_INVALID,
@@ -67,6 +75,16 @@ import {
   issueLabel,
 } from "./format";
 import { ProvenanceMarks } from "./gapPrimitive";
+import {
+  type ChartIndicator,
+  IndicatorMisalignedError,
+  type OutputPlacement,
+  PLACEMENT,
+  belowPriceShare,
+  paneStretch,
+  seriesData,
+  volumeRatioFromBelow,
+} from "./indicatorSeries";
 import { type BarWindow, lowerBound, viewShift } from "./window";
 
 /** Bars in view when a dataset opens (the rest are a scroll away). */
@@ -106,6 +124,18 @@ export interface ChartProps {
    * latest bars (the window is rebuilt); the view moves there once they arrive.
    */
   onLatest?: () => void;
+  /**
+   * Indicators to draw: overlays on the price pane, each sub-pane instrument in a pane
+   * of its own. `result` is for this window's bars (null while it loads); `defs` is the
+   * registry, to name each output's column.
+   */
+  indicators?: {
+    items: ChartIndicator[];
+    result: IndicatorResult | null;
+    defs: IndicatorDef[];
+  };
+  /** The result's rows do not match the window's bars: nothing was drawn for it. */
+  onIndicatorsMisaligned?: () => void;
 }
 
 interface Handles {
@@ -253,6 +283,165 @@ function paintLegend(root: HTMLElement, state: LegendState, idx: number): void {
   if (flags) flags.hidden = names.length === 0;
 }
 
+const SERIES_TOKENS = [
+  "series1",
+  "series2",
+  "series3",
+  "series4",
+  "series5",
+  "series6",
+  "series7",
+  "series8",
+] as const;
+
+function seriesColor(c: ColorTokens, colorIndex: number): string {
+  return c[SERIES_TOKENS[colorIndex % SERIES_TOKENS.length] ?? "series1"];
+}
+
+/** One drawn output of an indicator instance. */
+interface IndPart {
+  out: OutputPlacement;
+  api: ISeriesApi<"Line"> | ISeriesApi<"Histogram">;
+  /** Reference lines (RSI 30/70, relative volume 1.0), with their price. */
+  lines: { line: IPriceLine; price: number }[];
+}
+
+interface IndEntry {
+  item: ChartIndicator;
+  sub: boolean;
+  parts: IndPart[];
+  /** Per output, one value per window bar (NaN for a gap): what the legend reads. */
+  values: Map<string, Float64Array>;
+  drawnWin: BarWindow | null;
+  drawnResult: IndicatorResult | null;
+}
+
+const REFERENCE_LINES: Record<string, number[]> = {
+  rsi: [30, 70],
+  relvol: [1],
+};
+
+function lineOptions(
+  color: string,
+  out: OutputPlacement,
+): LineSeriesPartialOptions {
+  return {
+    color,
+    lineWidth: out.name === "mid" || out.name === "signal" ? 1 : 2,
+    lineStyle: out.name === "signal" ? LineStyle.Dashed : LineStyle.Solid,
+    priceLineVisible: false,
+    lastValueVisible: false,
+    crosshairMarkerVisible: false,
+  };
+}
+
+function applyPartColor(
+  part: IndPart,
+  item: ChartIndicator,
+  c: ColorTokens,
+): void {
+  const color = seriesColor(c, item.colorIndex);
+  if (part.out.style === "histogram")
+    (part.api as ISeriesApi<"Histogram">).applyOptions({
+      color: withAlpha(color, 0.5),
+    });
+  else
+    (part.api as ISeriesApi<"Line">).applyOptions(lineOptions(color, part.out));
+  for (const { line } of part.lines)
+    line.applyOptions({ color: withAlpha(c.mist, 0.7) });
+}
+
+function addEntry(
+  chart: IChartApi,
+  item: ChartIndicator,
+  c: ColorTokens,
+): IndEntry {
+  const place = PLACEMENT[item.spec.id];
+  const sub = place?.kind === "sub";
+  // A new pane goes after the last one; an overlay shares the price pane.
+  const pane = sub ? chart.panes().length : 0;
+  const parts: IndPart[] = (place?.outputs ?? []).map((out) => {
+    const part: IndPart = {
+      out,
+      api:
+        out.style === "histogram"
+          ? chart.addSeries(
+              HistogramSeries,
+              {
+                priceLineVisible: false,
+                lastValueVisible: false,
+                priceFormat: { type: "custom", formatter: formatCompact },
+              },
+              pane,
+            )
+          : chart.addSeries(LineSeries, lineOptions("", out), pane),
+      lines: [],
+    };
+    if (out.style === "line" && out.name === place?.outputs[0]?.name) {
+      for (const price of REFERENCE_LINES[item.spec.id] ?? []) {
+        part.lines.push({
+          price,
+          line: (part.api as ISeriesApi<"Line">).createPriceLine({
+            price,
+            color: c.mist,
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+            axisLabelVisible: false,
+            title: "",
+          }),
+        });
+      }
+    }
+    applyPartColor(part, item, c);
+    return part;
+  });
+  return {
+    item,
+    sub,
+    parts,
+    values: new Map(),
+    drawnWin: null,
+    drawnResult: null,
+  };
+}
+
+function removeEntry(chart: IChartApi, entry: IndEntry): void {
+  // The library drops a pane when its last series goes.
+  for (const part of entry.parts) chart.removeSeries(part.api);
+}
+
+function formatIndicator(id: string, v: number | undefined, precision: number) {
+  if (v === undefined || Number.isNaN(v)) return "\u2014";
+  if (PLACEMENT[id]?.kind === "overlay" || id === "atr")
+    return formatPrice(v, precision);
+  return id === "obv" ? formatCompact(v) : v.toFixed(2);
+}
+
+/** Writes bar `idx` (the last bar when off the data) into the indicator legend. */
+function paintIndicators(
+  root: HTMLElement,
+  entries: Map<string, IndEntry>,
+  precision: number,
+  n: number,
+  idx: number,
+): void {
+  if (n === 0) return;
+  const i = Math.min(Math.max(0, idx), n - 1);
+  for (const el of root.querySelectorAll<HTMLElement>("[data-ik]")) {
+    const entry = entries.get(el.dataset.ik ?? "");
+    if (!entry) continue;
+    el.textContent = entry.parts
+      .map((p) =>
+        formatIndicator(
+          entry.item.spec.id,
+          entry.values.get(p.out.name)?.[i],
+          precision,
+        ),
+      )
+      .join("  ");
+  }
+}
+
 /** The latest bar in view, at the current zoom, with the usual room on its right. */
 function showLatest(h: Handles, n: number) {
   const ts = h.chart.timeScale();
@@ -285,6 +474,8 @@ export function Chart({
   volumeRatio = LAYOUT_DEFAULTS.volumeRatio,
   onVolumeRatio,
   onLatest,
+  indicators,
+  onIndicatorsMisaligned,
 }: ChartProps) {
   const colors = useChartColors();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -297,9 +488,34 @@ export function Chart({
   useLayoutEffect(() => {
     latest.current = { win, precision, onEdge };
   });
+  const indLegendRef = useRef<HTMLDivElement>(null);
+  // The indicator instances on the chart, by key.
+  const ind = useRef(new Map<string, IndEntry>());
   const paint = (idx: number) => {
     if (legendRef.current) paintLegend(legendRef.current, latest.current, idx);
+    if (indLegendRef.current)
+      paintIndicators(
+        indLegendRef.current,
+        ind.current,
+        latest.current.precision,
+        latest.current.win.ts.length,
+        idx,
+      );
   };
+  const indItems = (indicators?.items ?? []).filter(
+    (i) => PLACEMENT[i.spec.id],
+  );
+  const indResult = indicators?.result ?? null;
+  const indDefs = indicators?.defs;
+  const subKeys = indItems
+    .filter((i) => PLACEMENT[i.spec.id]?.kind === "sub")
+    .map((i) => i.key)
+    .join("|");
+  const subCount = subKeys === "" ? 0 : subKeys.split("|").length;
+  const latestMisaligned = useRef(onIndicatorsMisaligned);
+  useLayoutEffect(() => {
+    latestMisaligned.current = onIndicatorsMisaligned;
+  });
   // The window last drawn, to keep the view on the same bars across a merge.
   const drawn = useRef<BarWindow | null>(null);
   // True while the chart applies new data itself. Lightweight Charts reports range
@@ -320,6 +536,7 @@ export function Chart({
   useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host) return;
+    const indEntries = ind.current;
     const c = colors;
     const chart = createChart(host, {
       autoSize: true,
@@ -393,6 +610,7 @@ export function Chart({
       chart.unsubscribeCrosshairMove(onMove);
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
       candles.detachPrimitive(marks);
+      indEntries.clear();
       unnamed();
       chart.remove();
       handles.current = null;
@@ -400,15 +618,6 @@ export function Chart({
     // Colours are applied by the effect below; the chart is created once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // The volume pane's share of the height.
-  useEffect(() => {
-    const h = handles.current;
-    if (!h) return;
-    const [pricePane, volumePane] = h.chart.panes();
-    pricePane?.setStretchFactor(1 - volumeRatio);
-    volumePane?.setStretchFactor(volumeRatio);
-  }, [volumeRatio]);
 
   // Theme and colour-blind switches.
   useEffect(() => {
@@ -484,6 +693,72 @@ export function Chart({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [colors]);
 
+  // Indicators: one set of series per instance, made and removed with the selection,
+  // coloured by selection order, and fed from the result aligned to the window's bars.
+  useEffect(() => {
+    const h = handles.current;
+    if (!h) return;
+    const entries = ind.current;
+    const want = new Set(indItems.map((i) => i.key));
+    for (const [key, entry] of entries) {
+      if (want.has(key)) continue;
+      removeEntry(h.chart, entry);
+      entries.delete(key);
+    }
+    let misaligned = false;
+    for (const item of indItems) {
+      let entry = entries.get(item.key);
+      if (!entry) {
+        entry = addEntry(h.chart, item, colors);
+        entries.set(item.key, entry);
+      } else if (entry.item !== item) {
+        entry.item = item;
+      }
+      for (const part of entry.parts) applyPartColor(part, item, colors);
+      const def = indDefs?.find((d) => d.id === item.spec.id);
+      if (!indResult || !def) continue;
+      if (entry.drawnWin === win && entry.drawnResult === indResult) continue;
+      entry.drawnWin = win;
+      entry.drawnResult = indResult;
+      const prefix = columnPrefixFor(def, item.spec.params);
+      try {
+        entry.values.clear();
+        for (const part of entry.parts) {
+          const column = indResult.columns.find(
+            (c) => c.key === `${prefix}.${part.out.name}`,
+          );
+          const points = column ? seriesData(win, indResult, column) : [];
+          part.api.setData(points);
+          entry.values.set(
+            part.out.name,
+            Float64Array.from(points, (p) => p.value ?? NaN),
+          );
+        }
+      } catch (e) {
+        if (!(e instanceof IndicatorMisalignedError)) throw e;
+        // Never draw what does not line up: clear it and let the owner reload.
+        entry.values.clear();
+        for (const part of entry.parts) part.api.setData([]);
+        misaligned = true;
+      }
+    }
+    paint(win.ts.length - 1);
+    if (misaligned) latestMisaligned.current?.();
+    // `paint` reads refs only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [win, indicators?.items, indResult, indDefs, colors]);
+
+  // The panes' shares of the height: price, volume, then one per sub-pane instrument.
+  useEffect(() => {
+    const h = handles.current;
+    if (!h) return;
+    const sizes = paneStretch(volumeRatio, subCount);
+    h.chart.panes().forEach((pane, i) => {
+      const size = sizes[i];
+      if (size !== undefined) pane.setStretchFactor(size);
+    });
+  }, [volumeRatio, subCount, subKeys]);
+
   // A new dataset opens on its latest bars.
   useEffect(() => {
     const h = handles.current;
@@ -536,7 +811,11 @@ export function Chart({
   return (
     <div
       className="q-chart"
-      style={{ "--q-volume-ratio": String(volumeRatio) } as CSSProperties}
+      style={
+        {
+          "--q-below-price": String(belowPriceShare(volumeRatio, subCount)),
+        } as CSSProperties
+      }
     >
       <div className="q-chart-legend" aria-hidden="true" ref={legendRef}>
         <span className="q-legend-time" data-k="time" />
@@ -555,6 +834,27 @@ export function Chart({
         </span>
         <span className="q-legend-flags" data-k="flags" hidden />
       </div>
+      {indItems.length > 0 && (
+        <div
+          className="q-chart-indicators"
+          role="group"
+          aria-label="Indicators"
+          aria-live="off"
+          ref={indLegendRef}
+        >
+          {indItems.map((item) => (
+            <span className="q-ind-item" key={item.key}>
+              <span
+                className="q-ind-swatch"
+                aria-hidden="true"
+                style={{ background: seriesColor(colors, item.colorIndex) }}
+              />
+              <span className="q-ind-label">{item.label}</span>
+              <span className="q-ind-value" data-ik={item.key} />
+            </span>
+          ))}
+        </div>
+      )}
       <div
         ref={hostRef}
         className="q-chart-canvas"
@@ -590,9 +890,12 @@ export function Chart({
           fromPointer={(point, el) => {
             const box = el.parentElement?.getBoundingClientRect();
             if (!box || box.height <= TIME_AXIS_PX) return volumeRatio;
-            return (
+            // The border's distance from the axis, as a share of the pane area; the
+            // sub-panes under the price pane's border are not the volume pane's.
+            return volumeRatioFromBelow(
               (box.bottom - TIME_AXIS_PX - point.clientY) /
-              (box.height - TIME_AXIS_PX)
+                (box.height - TIME_AXIS_PX),
+              subCount,
             );
           }}
         />

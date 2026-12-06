@@ -47,3 +47,12 @@ Decisions made while building the swing indicator, the levels endpoint and the m
 - **Test fixtures.** The workspace test's default `/analysis/levels` answer now carries `pivots` and `evidence` like the real response, because the Structure tab reads them.
 - **Stale-guard check.** With `if (current())` removed from `useMtf`, `useMtf ignores stale responses` fails (return to the first key scenario); restored, it passes.
 - **e2e.** The first `make e2e` run failed one unrelated timing test (`loading 5,000 bars keeps every main-thread task under 50 ms`, 53 ms); a rerun passed all (31 and 2). Reported as a flake, no change made.
+
+## Band A fix round 1
+
+- **Pooled clustering stays (ruling).** Pivot highs and lows are clustered together, because a broken level acts as the opposite kind afterwards and `side` is taken from the last close. The plan chose this; design section 3 "Levels" said "same side" and has been corrected to say pooled.
+- **Rank and cap before history.** Levels are ranked (distance from the band in ATR) and capped at 12 before `level_history` runs, so at most 12 history loops run per request. Results for windows with 12 or fewer levels are unchanged (pinned by a test).
+- **Response unions.** `side`, `trend`, `rsi_zone` and the omitted `reason` are `Literal` types, so the generated schema carries the unions. A timeframe that has bars but no primary dataset (source not named) is omitted with reason "no primary dataset"; "no data" is kept for a timeframe with no bars.
+- **Agreement wording.** All timeframes flat reads "1D, 1h: trend is flat on all"; several null-trend timeframes read "X and Y have too few bars to state a trend".
+- **MTF recursive indicators** (RSI, ATR, ADX) are seeded on the latest 400 bars, not the whole series, so they can differ from the chart's value at the same bar by about 1e-12 after 380 post-warm-up bars; identical when a dataset has under 400 bars. MTF runs kernels directly instead of through the cached service (design section 5 said reuse the service).
+

@@ -38,6 +38,8 @@ KERNELS: dict[str, Kernel] = {
     "bbands": rolling.bbands,
     "relvol": rolling.relvol,
     "relvol_tod": rolling.relvol_tod,
+    "pv_flow": rolling.pv_flow,
+    "breakout": rolling.breakout,
     "stoch": rolling.stoch,
     "willr": rolling.willr,
     "roc": rolling.roc,

@@ -206,6 +206,29 @@ REGISTRY: dict[str, IndicatorDef] = {
             intraday_only=True,
         ),
         _def(
+            "pv_flow",
+            "Price-volume flow",
+            "volume",
+            "volume_flow",
+            ("close", "volume"),
+            # div is +1 / -1 / 0, so it is a float column (a flag column would lose the sign)
+            _out("flow", "div"),
+            (_period("n", 20),),
+            recursive=False,
+            needs_volume=True,
+        ),
+        _def(
+            "breakout",
+            "Breakout participation",
+            "volume",
+            "volume_flow",
+            ("high", "low", "close", "volume"),
+            _out("value", "dir"),  # dir is +1 / -1 / 0: a float column, as supertrend.direction
+            (_period("n", 20), _period("rv", 20)),
+            recursive=False,
+            needs_volume=True,
+        ),
+        _def(
             "stoch",
             "Stochastic oscillator",
             "momentum",

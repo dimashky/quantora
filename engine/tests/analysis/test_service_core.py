@@ -803,3 +803,14 @@ def test_relvol_tod_chunked_service_matches_one_shot(
     plan = run_all(svc, r)
     assert len(plan.chunks) > 1
     assert_matches_one_shot(ctx, cache, plan, r)
+
+
+def test_pv_flow_and_breakout_service_match_one_shot(
+    ctx: EngineContext, svc: AnalysisService, cache: AnalysisCache
+) -> None:
+    iid = add_instrument(ctx, "AAA")
+    seed_walk(ctx, iid, 5 * 24)
+    r = req(iid, specs(("pv_flow", {"n": 4}), ("breakout", {"n": 5, "rv": 3})))
+    plan = run_all(svc, r)
+    assert len(plan.chunks) > 1
+    assert_matches_one_shot(ctx, cache, plan, r)

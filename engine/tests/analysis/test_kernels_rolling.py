@@ -773,3 +773,220 @@ def test_relvol_tod_registry() -> None:
     for n in (1, 251):
         with pytest.raises(Exception):  # noqa: B017,PT011
             validate_specs([Spec(id="relvol_tod", params={"n": n})], tf="30m")
+
+
+# ---- Phase 2C: pv_flow and breakout ----
+
+
+def _pv_ref(close: list[float], vol: list[float], miss: list[bool], n: int) -> NDArray[np.float64]:
+    """Independent loop reference: returns an (m, 2) array of flow and div."""
+    m = len(close)
+    out = np.full((m, 2), np.nan)
+    for i in range(m):
+        if miss[i]:
+            continue
+        ok = [j for j in range(1, i + 1) if not miss[j]][-n:]
+        if len(ok) < n:
+            continue
+        total = sum(vol[j] for j in ok)
+        if total <= 0:
+            continue
+        sgn = [np.sign(close[j] - close[j - 1]) * vol[j] for j in ok]
+        flow = sum(sgn) / total
+        change = close[i] - close[ok[0] - 1]
+        out[i, 0] = flow
+        out[i, 1] = 1.0 if change > 0 and flow <= 0 else -1.0 if change < 0 and flow >= 0 else 0.0
+    return out
+
+
+def test_pv_flow_hand_case() -> None:
+    x = kin([10, 11, 10, 12], [100, 200, 100, 300])
+    out, _ = run_kernel(spec("pv_flow", n=3), x, None)
+    assert np.isnan(out["flow"][:3]).all()
+    assert out["flow"][3] == 400 / 600
+    assert out["div"][3] == 0.0
+    assert np.isnan(out["div"][:3]).all()
+
+
+def test_pv_flow_divergence_flags() -> None:
+    # price up over the window (10 -> 11) yet selling volume dominates: bearish divergence
+    up = kin([10, 12, 9, 11], [100, 10, 500, 50])  # signed 10, -500, 50
+    o1, _ = run_kernel(spec("pv_flow", n=3), up, None)
+    assert o1["flow"][3] < 0 and o1["div"][3] == 1.0
+    # price down (10 -> 9) yet buying volume dominates: -1
+    dn = kin([10, 8, 12, 9], [100, 10, 500, 50])  # signed -10, 500, -50
+    o2, _ = run_kernel(spec("pv_flow", n=3), dn, None)
+    assert o2["flow"][3] > 0 and o2["div"][3] == -1.0
+
+
+def test_pv_flow_missing_volume_not_in_window() -> None:
+    x = kin(
+        [10, 11, 12, 13, 12, 14],
+        [100, 100, 777, 100, 100, 100],
+        [False, False, True, False, False, False],
+    )
+    out, _ = run_kernel(spec("pv_flow", n=3), x, None)
+    assert np.isnan(out["flow"][:4]).all() and np.isnan(out["div"][2])
+    # valid bars 1, 3, 4, 5 -> window at bar 4: bars 1, 3, 4 (777 never used)
+    assert np.isnan(out["flow"][3])  # only two usable bars so far
+    assert out["flow"][4] == (100 + 100 - 100) / 300
+    assert out["flow"][5] == (100 - 100 + 100) / 300
+
+
+def test_pv_flow_zero_volume_sum_is_nan() -> None:
+    out, _ = run_kernel(spec("pv_flow", n=2), kin([1, 2, 3, 4], [0, 0, 0, 0]), None)
+    assert np.isnan(out["flow"]).all() and np.isnan(out["div"]).all()
+
+
+def test_pv_flow_matches_independent_reference() -> None:
+    rng = np.random.default_rng(5)
+    m = 80
+    close = (50 + np.cumsum(rng.integers(-2, 3, m))).astype(float).tolist()
+    vol = rng.integers(0, 100, m).astype(float).tolist()
+    miss = (rng.random(m) < 0.15).tolist()
+    x = kin(close, vol, miss)
+    out, _ = run_kernel(spec("pv_flow", n=5), x, None)
+    ref = _pv_ref(close, vol, miss, 5)
+    np.testing.assert_allclose(out["flow"], ref[:, 0], equal_nan=True, rtol=1e-12)
+    assert np.array_equal(out["div"], ref[:, 1], equal_nan=True)
+
+
+def _bo_ref(
+    hi: list[float], lo: list[float], cl: list[float], vol: list[float], miss: list[bool],
+    n: int, rv: int,
+) -> NDArray[np.float64]:  # fmt: skip
+    m = len(cl)
+    out = np.full((m, 2), np.nan)
+    for i in range(m):
+        if i < n:
+            continue
+        d = 1.0 if cl[i] > max(hi[i - n : i]) else -1.0 if cl[i] < min(lo[i - n : i]) else 0.0
+        out[i, 1] = d
+        prior = [vol[j] for j in range(i) if not miss[j]][-rv:]
+        if d != 0.0 and not miss[i] and len(prior) >= rv and sum(prior) != 0:
+            out[i, 0] = vol[i] / (sum(prior) / rv)
+    return out
+
+
+def test_breakout_up_down_and_equality() -> None:
+    x = khlcv(
+        [10, 11, 12, 12, 13, 12, 12],
+        [9, 9, 9, 9, 9, 8, 7],
+        [10, 10, 11, 12, 13, 8.5, 6.5],
+        [1.0] * 7,
+    )
+    out, _ = run_kernel(spec("breakout", n=3, rv=2), x, None)
+    d = out["dir"]
+    assert np.isnan(d[:3]).all()
+    assert d[3] == 0.0  # close 12 equals the prior high 12: not a breakout
+    assert d[4] == 1.0  # 13 > 12
+    assert d[5] == -1.0  # 8.5 < 9, the lowest low of bars 2..4
+    assert d[6] == -1.0  # 6.5 < 8, the lowest low of bars 3..5
+
+
+def test_breakout_down_direction() -> None:
+    x = khlcv([10, 10, 10, 10], [9, 9, 9, 9], [9.5, 9.5, 9.5, 8.9], [1.0] * 4)
+    d = run_kernel(spec("breakout", n=3, rv=2), x, None)[0]["dir"]
+    assert d[3] == -1.0
+    eq = khlcv([10, 10, 10, 10], [9, 9, 9, 9], [9.5, 9.5, 9.5, 9.0], [1.0] * 4)
+    assert run_kernel(spec("breakout", n=3, rv=2), eq, None)[0]["dir"][3] == 0.0
+
+
+def test_breakout_first_n_bars_null() -> None:
+    x = khlcv([5.0] * 6, [1.0] * 6, [3, 3, 3, 3, 3, 9], [1.0] * 6)
+    out, _ = run_kernel(spec("breakout", n=4, rv=2), x, None)
+    assert np.isnan(out["dir"][:4]).all() and np.isnan(out["value"][:4]).all()
+    assert out["dir"][4] == 0.0
+
+
+def test_breakout_value_is_relative_volume_only_on_breakouts() -> None:
+    hi = [10.0, 10, 10, 10, 20, 10]
+    lo = [9.0] * 6
+    cl = [9.5, 9.5, 9.5, 9.5, 15, 9.5]
+    out, _ = run_kernel(
+        spec("breakout", n=3, rv=2), khlcv(hi, lo, cl, [10, 20, 30, 40, 90, 50]), None
+    )
+    assert out["dir"][4] == 1.0
+    assert out["value"][4] == 90 / 35.0  # previous two volumes: 30, 40
+    assert np.isnan(out["value"][[0, 1, 2, 3, 5]]).all()
+
+
+def test_breakout_current_bar_excluded_from_window() -> None:
+    # the bar's own high would block a breakout if it were inside its window
+    x = khlcv([10, 10, 10, 50], [9, 9, 9, 9], [9.5, 9.5, 9.5, 20], [1.0] * 4)
+    assert run_kernel(spec("breakout", n=3, rv=2), x, None)[0]["dir"][3] == 1.0
+
+
+def test_breakout_missing_volume_bar_has_direction_but_no_value() -> None:
+    x = khlcv(
+        [10, 10, 10, 50],
+        [9, 9, 9, 9],
+        [9.5, 9.5, 9.5, 20],
+        [1, 1, 1, 99],
+        [False, False, False, True],
+    )
+    out, _ = run_kernel(spec("breakout", n=3, rv=2), x, None)
+    assert out["dir"][3] == 1.0 and np.isnan(out["value"][3])
+
+
+def test_breakout_matches_independent_reference() -> None:
+    rng = np.random.default_rng(9)
+    m = 90
+    cl = (100 + np.cumsum(rng.normal(0, 2, m))).tolist()
+    hi = [c + float(rng.uniform(0, 1.5)) for c in cl]
+    lo = [c - float(rng.uniform(0, 1.5)) for c in cl]
+    vol = rng.integers(0, 50, m).astype(float).tolist()
+    miss = (rng.random(m) < 0.1).tolist()
+    out, _ = run_kernel(spec("breakout", n=6, rv=4), khlcv(hi, lo, cl, vol, miss), None)
+    ref = _bo_ref(hi, lo, cl, vol, miss, 6, 4)
+    assert np.array_equal(out["dir"], ref[:, 1], equal_nan=True)
+    np.testing.assert_allclose(out["value"], ref[:, 0], equal_nan=True, rtol=1e-12)
+
+
+@settings(max_examples=150, deadline=None)
+@given(
+    data=st.data(),
+    m=st.integers(1, 80),
+    n=st.integers(2, 8),
+    rv=st.integers(2, 8),
+    ind=st.sampled_from(["pv_flow", "breakout"]),
+)
+def test_pv_flow_and_breakout_chunked_equals_one_shot(
+    data: st.DataObject, m: int, n: int, rv: int, ind: str
+) -> None:
+    close = data.draw(st.lists(st.floats(1.0, 1e3, allow_nan=False), min_size=m, max_size=m))
+    up = data.draw(st.lists(st.floats(0.0, 20.0), min_size=m, max_size=m))
+    dn = data.draw(st.lists(st.floats(0.0, 20.0), min_size=m, max_size=m))
+    vol = data.draw(st.lists(st.floats(0.0, 1e6), min_size=m, max_size=m))
+    miss = data.draw(st.lists(st.booleans(), min_size=m, max_size=m))
+    hi = [c + u for c, u in zip(close, up, strict=True)]
+    lo = [c - v for c, v in zip(close, dn, strict=True)]
+    rs = spec(ind, n=n) if ind == "pv_flow" else spec(ind, n=n, rv=rv)
+    x = khlcv(hi, lo, close, vol, miss)
+    cuts = data.draw(st.lists(st.integers(0, m), max_size=6))
+    whole, _ = run_kernel(rs, x, None)
+    chunk = _chunked(rs, x, cuts)
+    assert whole.keys() == chunk.keys()
+    for name in whole:
+        assert whole[name].shape == (m,)
+        assert whole[name].tobytes() == chunk[name].tobytes()
+
+
+def test_pv_flow_and_breakout_registry() -> None:
+    pv, bo = REGISTRY["pv_flow"], REGISTRY["breakout"]
+    for d in (pv, bo):
+        assert (d.family, d.cluster) == ("volume", "volume_flow")
+        assert d.needs_volume and not d.recursive and not d.intraday_only
+    assert tuple(o.name for o in pv.outputs) == ("flow", "div")
+    assert tuple(o.name for o in bo.outputs) == ("value", "dir")
+    # sign-carrying columns must stay float: flag columns are cast to uint8 when read
+    assert {o.kind for o in pv.outputs + bo.outputs} == {"float"}
+    assert spec("pv_flow").prefix == "pv_flow_20"
+    assert spec("breakout").prefix == "breakout_20_20"
+    assert spec("breakout", n=5, rv=7).key == "breakout(n=5,rv=7)"
+    for id_, name in (("pv_flow", "n"), ("breakout", "n"), ("breakout", "rv")):
+        for v in (1, 1001):
+            with pytest.raises(Exception):  # noqa: B017,PT011
+                spec(id_, **{name: v})
+        spec(id_, **{name: 2})
+        spec(id_, **{name: 1000})

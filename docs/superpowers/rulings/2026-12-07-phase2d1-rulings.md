@@ -35,3 +35,15 @@ Decisions made while building the swing indicator, the levels endpoint and the m
 - **The integration test passed on its first run.** `test_levels_and_mtf_on_seeded_dataset` exercises behaviour built and tested in E2 and E3, so there was no red step to observe; it was checked to assert on specific values (levels 110.5 and 99.5, timeframes ["1D", "1h"], no lease left held) rather than only on status codes. `seed_zigzag` gained `tf` and `step` parameters (defaults unchanged) to seed the daily dataset.
 - **Units.** `*_mb` fields in the result files are MiB (`MB = 2**20` in the bench); HARDWARE.md states MiB.
 - **`make lint` was not clean at the repo level during E4** because the concurrent chart work in `app/` (not touched here) had a failing `pnpm -C app lint` (`pivotLegend` and `swingMarkers` not yet exported). The engine checks (ruff check, ruff format, mypy --strict) were clean.
+
+## Rulings made in C2 (chart: tabs)
+
+- **`useMtf` sends no source.** The request names the instrument, `adjust` "split" and the sessions only, so each timeframe uses its own primary dataset (the engine rule). The refetch key still includes the chart's timeframe and source, so choosing another primary asks again, and a `data.updated` for the instrument asks again.
+- **The Structure tab reuses the chart's `useLevels`.** `index.tsx` passes `{on, levels, precision?}` to the drawer; the tab does not fetch. With the toggle off the tab says Structure is off and nothing is requested.
+- **No score, direction or colour-only cue in Timeframes.** Columns are timeframe, trend (with SMA50 slope and the close against SMA50), ADX, RSI with zone, ATR % with percentile, range position, relative volume, flagged bars and status (Final or Provisional). Range position is shown as a percentage of the 100-bar range; relative volume as "1.25x".
+- **Panel headings.** The Structure and Timeframes panels use `h3` section headings that differ from their tab names (Levels, How this was calculated; Where they agree, By timeframe), so no heading repeats the tab label. All four drawer panels got `tabindex` 0. The Statistics panel keeps its existing "Statistics" section heading (not changed here).
+- **Wide tables scroll.** The levels and timeframes tables sit in a focusable, labelled scroll region rather than wrapping seven and nine columns into a 280 to 520 px drawer.
+- **Price precision in the Structure tab** is the instrument's `price_precision` when set, else sized from the smallest level price.
+- **Test fixtures.** The workspace test's default `/analysis/levels` answer now carries `pivots` and `evidence` like the real response, because the Structure tab reads them.
+- **Stale-guard check.** With `if (current())` removed from `useMtf`, `useMtf ignores stale responses` fails (return to the first key scenario); restored, it passes.
+- **e2e.** The first `make e2e` run failed one unrelated timing test (`loading 5,000 bars keeps every main-thread task under 50 ms`, 53 ms); a rerun passed all (31 and 2). Reported as a flake, no change made.

@@ -188,6 +188,13 @@ The engine-side checks are automated: `make lint test` (the `swing` kernel, leve
 - `/analysis/mtf` on an instrument with several timeframes synced: every timeframe shown has its own source; a timeframe with too few bars says so instead of stating a trend; a timeframe not synced is listed as omitted; the sentences describe the numbers and never forecast.
 - A range over 20,000 bars on levels is refused with a plain-language message, not a crash.
 
+**Owner-run checks, chart side (Phase 2D.1), in both themes and the colour-blind set:**
+- Pivot markers: add Swing pivots to a daily chart; highs are an arrow down above the bar and lows an arrow up below it, each on the pivot bar, readable without colour and not hiding the candles; the legend under the crosshair reads "pivot high ... (confirmed k bars later)" and shows a dash for a pivot not yet confirmed.
+- Level lines: turn on Structure; at most 12 lines appear, support solid and resistance dashed, each titled with its side and price, titles legible and not stacked on one another on a short chart; turning Structure off removes them, and switching timeframe or dataset never shows the old dataset's lines.
+- Structure tab: the table agrees with the lines on the chart; the history reads "tested n times; held h, broke b (history on this instrument, not a forecast)"; with Structure off the tab says so; a narrow drawer scrolls sideways by keyboard.
+- Timeframes tab: one row per timeframe with data, the agreement sentences above and omitted timeframes below, no score or direction column, "Provisional" shown in words, "n/a" for missing numbers.
+- VoiceOver: the four tabs are announced as tabs with their selected state and move with Left, Right, Home and End; each panel is reachable with Tab and named by its tab; the tables are read row by row with their column headers.
+
 ## Traceability (design §13)
 
 | Spec item | Covered by | Evidence |

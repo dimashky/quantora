@@ -25,6 +25,7 @@ from quantora_engine.analysis.registry import REGISTRY, Spec, validate_specs
 from quantora_engine.analysis.service import PlanOutdated, SeriesRequest
 from quantora_engine.resources.manager import Priority, ResourceEstimate
 from quantora_engine.resources.profiles import Profile
+from quantora_engine.tasks.model import TaskState
 from quantora_engine.tasks.queue import CHECKPOINT_PARAM, TaskContext, TaskHandler
 
 if TYPE_CHECKING:
@@ -161,11 +162,14 @@ def compute_handler(ectx: "EngineContext") -> TaskHandler:
 
 
 def submit_compute(ectx: "EngineContext", req: SeriesRequest) -> str:
-    """Compute `req` in the background; an active task with the same request is reused.
-    Returns the task id. Call on the event loop thread."""
+    """Compute `req` in the background; an active task with the same request is reused (a
+    paused one is resumed: a new request means the result is wanted). Returns the task id.
+    Call on the event loop thread."""
     params = request_params(req)
     for rec in ectx.queue.active(COMPUTE_TASK):
         if rec.params == params:
+            if rec.state is TaskState.PAUSED:
+                ectx.queue.resume(rec.id)
             return rec.id
     est = estimate(req, ectx.rm.profile.batch_rows, "background")
     return ectx.queue.submit(COMPUTE_TASK, params, "background", est)

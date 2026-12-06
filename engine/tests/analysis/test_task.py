@@ -177,6 +177,19 @@ async def test_submit_reuses_identical_active_task(eng: EngineContext) -> None:
     await finished(eng, again)
 
 
+async def test_submit_resumes_a_paused_task(eng: EngineContext) -> None:
+    """The route answers 202 with this id, so the task must be one that will make progress."""
+    iid = seeded(eng, 2)
+    eng.rm.on_pressure(PressureState.CRITICAL)  # keep it queued while we pause it
+    a = task.submit_compute(eng, req(iid))
+    eng.queue.pause(a)
+    assert eng.queue.get(a).state is TaskState.PAUSED
+    eng.rm.on_pressure(PressureState.NORMAL)
+    assert task.submit_compute(eng, req(iid)) == a
+    assert eng.queue.get(a).state is not TaskState.PAUSED
+    assert (await finished(eng, a)).state == "completed"
+
+
 async def test_handler_computes_all_stale_chunks_and_publishes_event(
     eng: EngineContext, kernels: Kernels
 ) -> None:
@@ -350,7 +363,7 @@ async def test_shutdown_while_computing_within_budget(
 def test_flush_touches_called_on_close(ctx: EngineContext, monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[bool] = []
 
-    def flush() -> None:
+    def flush(**_kw: Any) -> None:
         calls.append(ctx.market_db._closing)
 
     monkeypatch.setattr(ctx.analysis_cache, "flush_touches", flush)
@@ -364,7 +377,7 @@ async def test_flush_touches_called_on_stop(
     ctx = EngineContext.create(paths, SecretStore())
     calls: list[bool] = []
 
-    def flush() -> None:
+    def flush(**_kw: Any) -> None:
         calls.append(ctx.market_db._closing)
 
     monkeypatch.setattr(ctx.analysis_cache, "flush_touches", flush)
@@ -379,7 +392,7 @@ async def test_flush_touches_called_on_stop(
 def test_close_survives_a_failing_flush(
     ctx: EngineContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def broken() -> None:
+    def broken(**_kw: Any) -> None:
         raise RuntimeError("boom")
 
     monkeypatch.setattr(ctx.analysis_cache, "flush_touches", broken)
@@ -394,9 +407,9 @@ async def test_completed_task_flushes_touches(
     calls: list[int] = []
     flush = eng.analysis_cache.flush_touches
 
-    def counting() -> None:
+    def counting(**kw: Any) -> None:
         calls.append(1)
-        flush()
+        flush(**kw)
 
     monkeypatch.setattr(eng.analysis_cache, "flush_touches", counting)
     before = len(calls)
@@ -414,3 +427,50 @@ async def test_analysis_updated_is_coalesced_per_dataset(eng: EngineContext) -> 
     assert [d["tf"] for d in drain(events, "analysis.updated")] == ["1h", "1D"]
     await asyncio.sleep(0.35)
     assert drain(events, "analysis.updated") == [{**data, "end_ts": 2}]
+
+
+def _touch_something(ctx: EngineContext) -> None:
+    from quantora_engine.analysis.cache import ChunkKey
+
+    key = ChunkKey(1, "1h", "alpaca", "split", "all", "sma", 0)
+    ctx.analysis_cache._touched[key] = 1  # a recency batch waiting to be saved
+
+
+def test_busy_cache_lane_cannot_hold_shutdown(ctx: EngineContext) -> None:
+    """Both flushes (stop and close) wait at most CACHE_FLUSH_TIMEOUT_S for the cache lane."""
+    from quantora_engine.context import CACHE_FLUSH_TIMEOUT_S
+
+    assert ctx.market_db._cache_lock.acquire(timeout=1)  # a long cache write is running
+    try:
+        _touch_something(ctx)
+        started = time.monotonic()
+        ctx.analysis_cache.flush_touches(lock_timeout=CACHE_FLUSH_TIMEOUT_S)
+        flush_s = time.monotonic() - started
+        _touch_something(ctx)
+        started = time.monotonic()
+        ctx.close()
+        close_s = time.monotonic() - started
+    finally:
+        ctx.market_db._cache_lock.release()
+    assert CACHE_FLUSH_TIMEOUT_S <= flush_s < CACHE_FLUSH_TIMEOUT_S + 0.2
+    # flush + checkpoint (0.25) + close (0.5) is the budget; nothing waits unbounded.
+    assert close_s < CACHE_FLUSH_TIMEOUT_S + 0.25 + 0.5 + 0.3
+
+
+async def test_stop_skips_the_recency_flush_when_a_task_overran(
+    paths: DataPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ctx = EngineContext.create(paths, SecretStore())
+    calls: list[int] = []
+    monkeypatch.setattr(ctx.analysis_cache, "flush_touches", lambda **_kw: calls.append(1))
+
+    async def overran(**_kw: Any) -> bool:
+        return False
+
+    monkeypatch.setattr(ctx.queue, "shutdown", overran)
+    try:
+        await ctx.start()
+        await ctx.stop()
+    finally:
+        ctx.close()
+    assert calls == [1]  # close() only; stop() skipped its flush

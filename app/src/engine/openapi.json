@@ -98,6 +98,58 @@
         "title": "AuditRow",
         "type": "object"
       },
+      "BreakoutStats": {
+        "properties": {
+          "count_down": {
+            "title": "Count Down",
+            "type": "integer"
+          },
+          "count_up": {
+            "title": "Count Up",
+            "type": "integer"
+          },
+          "median_rel_volume_held": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Rel Volume Held"
+          },
+          "median_rel_volume_reversed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Rel Volume Reversed"
+          },
+          "reversed_down": {
+            "title": "Reversed Down",
+            "type": "integer"
+          },
+          "reversed_up": {
+            "title": "Reversed Up",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count_up",
+          "count_down",
+          "reversed_up",
+          "reversed_down",
+          "median_rel_volume_reversed",
+          "median_rel_volume_held"
+        ],
+        "title": "BreakoutStats",
+        "type": "object"
+      },
       "CacheCleared": {
         "properties": {
           "cleared_bytes": {
@@ -485,6 +537,162 @@
         "title": "Deleted",
         "type": "object"
       },
+      "EvidenceMeta": {
+        "properties": {
+          "adjust": {
+            "title": "Adjust",
+            "type": "string"
+          },
+          "derived_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Derived From"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "first_valid": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "First Valid",
+            "type": "object"
+          },
+          "flagged_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Flagged Counts",
+            "type": "object"
+          },
+          "indicators": {
+            "items": {
+              "$ref": "#/components/schemas/IndicatorInstance"
+            },
+            "title": "Indicators",
+            "type": "array"
+          },
+          "input_fingerprint": {
+            "default": "",
+            "title": "Input Fingerprint",
+            "type": "string"
+          },
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "calculated",
+            "default": "calculated",
+            "title": "Kind",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "null_counts": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            "title": "Null Counts",
+            "type": "object"
+          },
+          "provisional": {
+            "$ref": "#/components/schemas/Provisional"
+          },
+          "range_end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Range End"
+          },
+          "range_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Range Start"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "series_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Start"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "timeframe": {
+            "title": "Timeframe",
+            "type": "string"
+          },
+          "volume_scope": {
+            "enum": [
+              "single_venue",
+              "consolidated",
+              "unknown"
+            ],
+            "title": "Volume Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "engine_version",
+          "schema_version",
+          "instrument_id",
+          "timeframe",
+          "source",
+          "adjust",
+          "sessions",
+          "volume_scope"
+        ],
+        "title": "EvidenceMeta",
+        "type": "object"
+      },
       "ExportSpec": {
         "properties": {
           "dest": {
@@ -641,6 +849,30 @@
           "version"
         ],
         "title": "Health",
+        "type": "object"
+      },
+      "Histogram": {
+        "properties": {
+          "counts": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "array"
+          },
+          "edges": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Edges",
+            "type": "array"
+          }
+        },
+        "required": [
+          "edges",
+          "counts"
+        ],
+        "title": "Histogram",
         "type": "object"
       },
       "ImportPreview": {
@@ -819,6 +1051,58 @@
           "intraday_only"
         ],
         "title": "IndicatorDef",
+        "type": "object"
+      },
+      "IndicatorInstance": {
+        "properties": {
+          "family": {
+            "enum": [
+              "trend",
+              "momentum",
+              "volatility",
+              "volume"
+            ],
+            "title": "Family",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "inputs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "Params",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "params",
+          "family",
+          "inputs"
+        ],
+        "title": "IndicatorInstance",
         "type": "object"
       },
       "Instrument": {
@@ -1551,6 +1835,28 @@
         "title": "ProviderStatus",
         "type": "object"
       },
+      "Provisional": {
+        "properties": {
+          "active": {
+            "default": false,
+            "title": "Active",
+            "type": "boolean"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          }
+        },
+        "title": "Provisional",
+        "type": "object"
+      },
       "Rate": {
         "properties": {
           "kind": {
@@ -1617,6 +1923,117 @@
           "waiting"
         ],
         "title": "Resources",
+        "type": "object"
+      },
+      "ReturnStats": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "es95": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Es95"
+          },
+          "excess_kurtosis": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excess Kurtosis"
+          },
+          "histogram": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Histogram"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "quantiles": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Quantiles",
+            "type": "object"
+          },
+          "skew": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skew"
+          },
+          "stdev": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stdev"
+          },
+          "var95": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Var95"
+          }
+        },
+        "required": [
+          "count",
+          "mean",
+          "stdev",
+          "skew",
+          "excess_kurtosis",
+          "quantiles",
+          "histogram",
+          "var95",
+          "es95"
+        ],
+        "title": "ReturnStats",
         "type": "object"
       },
       "SeriesBody": {
@@ -1935,6 +2352,29 @@
         "title": "SettingsPatch",
         "type": "object"
       },
+      "SlotVolume": {
+        "properties": {
+          "bars": {
+            "title": "Bars",
+            "type": "integer"
+          },
+          "mean_rel_volume": {
+            "title": "Mean Rel Volume",
+            "type": "number"
+          },
+          "slot": {
+            "title": "Slot",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "slot",
+          "mean_rel_volume",
+          "bars"
+        ],
+        "title": "SlotVolume",
+        "type": "object"
+      },
       "Spec": {
         "properties": {
           "id": {
@@ -1953,6 +2393,117 @@
           "id"
         ],
         "title": "Spec",
+        "type": "object"
+      },
+      "StatsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "adjust": {
+            "default": "split",
+            "enum": [
+              "raw",
+              "split"
+            ],
+            "title": "Adjust",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "integer"
+          },
+          "n": {
+            "default": 20,
+            "maximum": 1000.0,
+            "minimum": 2.0,
+            "title": "N",
+            "type": "integer"
+          },
+          "sessions": {
+            "default": "all",
+            "enum": [
+              "regular",
+              "all"
+            ],
+            "title": "Sessions",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          },
+          "tf": {
+            "enum": [
+              "1m",
+              "5m",
+              "15m",
+              "30m",
+              "1h",
+              "4h",
+              "1D",
+              "1W",
+              "1M"
+            ],
+            "title": "Tf",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instrument_id",
+          "tf",
+          "start",
+          "end"
+        ],
+        "title": "StatsBody",
+        "type": "object"
+      },
+      "StatsResponse": {
+        "properties": {
+          "breakouts": {
+            "$ref": "#/components/schemas/BreakoutStats"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/EvidenceMeta"
+          },
+          "returns": {
+            "$ref": "#/components/schemas/ReturnStats"
+          },
+          "volume_by_time": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SlotVolume"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume By Time"
+          }
+        },
+        "required": [
+          "returns",
+          "volume_by_time",
+          "breakouts",
+          "evidence"
+        ],
+        "title": "StatsResponse",
         "type": "object"
       },
       "SymbolHit": {
@@ -2743,6 +3294,48 @@
           }
         },
         "summary": "Post Series",
+        "tags": [
+          "analysis"
+        ]
+      }
+    },
+    "/analysis/stats": {
+      "post": {
+        "description": "Return and volume statistics of one bounded window. Inline only, never cached.",
+        "operationId": "post_stats_analysis_stats_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Stats",
         "tags": [
           "analysis"
         ]

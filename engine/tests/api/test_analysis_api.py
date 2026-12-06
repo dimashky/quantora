@@ -1,5 +1,6 @@
 import dataclasses
 import io
+import json
 import threading
 import time
 from typing import Any
@@ -399,3 +400,106 @@ def test_series_supertrend_direction_and_ad_restart_types_over_http(
     assert t.schema.field("supertrend_10_3p0.direction").type == pa.float64()
     assert -1.0 in direction and 1.0 in direction  # a float column keeps the sign
     assert t.schema.field("ad.restart").type == pa.uint8()
+
+
+# --- /analysis/stats ------------------------------------------------------------------------
+
+
+def stats_body(iid: int, **over: Any) -> dict[str, Any]:
+    return {"instrument_id": iid, "tf": "1h", "start": T0, "end": FAR, "n": 5, **over}
+
+
+def post_stats(client: TestClient, auth: dict[str, str], payload: dict[str, Any]) -> Any:
+    return client.post("/analysis/stats", json=payload, headers=auth)
+
+
+def test_post_stats_returns_shape_and_evidence(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    r = post_stats(client, auth, stats_body(aapl))
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["returns"]["count"] == 99
+    assert len(d["returns"]["histogram"]["edges"]) == 21
+    assert set(d["returns"]["quantiles"]) == {"0.01", "0.05", "0.25", "0.5", "0.75", "0.95", "0.99"}
+    assert d["volume_by_time"] is not None
+    # each close equals the previous bar's high: equality is not a breakout
+    assert d["breakouts"]["count_up"] == 0 and d["breakouts"]["count_down"] == 0
+    ev = d["evidence"]
+    assert ev["kind"] == "calculated" and ev["source"] == "alpaca"
+    assert ev["volume_scope"] == "consolidated" and ev["adjust"] == "split"
+    assert any("order-book" in n for n in ev["notes"])
+    assert any("consolidated" in n for n in ev["notes"])
+
+
+def test_post_stats_requires_token_and_host(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    assert client.post("/analysis/stats", json=stats_body(aapl)).status_code == 401
+    r = client.post("/analysis/stats", json=stats_body(aapl), headers={**auth, "Host": "evil.com"})
+    assert r.status_code == 403
+
+
+def test_post_stats_error_shape_unknown_instrument(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    r = post_stats(client, auth, stats_body(99_999))
+    assert r.status_code == 404
+    assert set(r.json()) >= {"code", "message", "hint"}
+    r = post_stats(client, auth, stats_body(aapl, source="binance"))
+    assert r.status_code == 404 and r.json()["code"] == "bars.no_data"
+
+
+def test_post_stats_over_window_cap_is_plain_error(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch, aapl: int
+) -> None:
+    monkeypatch.setattr("quantora_engine.analysis.service.MAX_WINDOW_BARS", 50)
+    r = post_stats(client, auth, stats_body(aapl))
+    assert r.status_code == 422
+    assert r.json()["code"] == "analysis.window_too_large"
+    assert set(r.json()) >= {"code", "message", "hint"}
+
+
+def test_post_stats_bad_lookback_is_422(
+    client: TestClient, auth: dict[str, str], aapl: int
+) -> None:
+    assert post_stats(client, auth, stats_body(aapl, n=1)).status_code == 422
+    assert post_stats(client, auth, stats_body(aapl, n=1001)).status_code == 422
+
+
+def _no_constants(name: str) -> Any:
+    raise AssertionError(f"non-strict JSON constant {name}")
+
+
+def test_post_stats_json_has_no_nan(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext
+) -> None:
+    # Constant prices: skew, kurtosis and the histogram are undefined and must be null.
+    iid = add_instrument(ctx, "FLAT")
+    seed_bars(ctx, iid, "1h", "alpaca", 40, step=HOUR, base=50.0)
+    ctx.market_db.write(
+        lambda con: con.execute(
+            "UPDATE bars SET open = 50, high = 50, low = 50, close = 50 WHERE instrument_id = ?",
+            [iid],
+        )
+    )
+    r = post_stats(client, auth, stats_body(iid))
+    assert r.status_code == 200, r.text
+    d = json.loads(r.text, parse_constant=_no_constants)
+    assert d["returns"]["skew"] is None and d["returns"]["excess_kurtosis"] is None
+    assert d["returns"]["histogram"] is None
+    # one bar: no returns at all
+    one = add_instrument(ctx, "ONE")
+    seed_bars(ctx, one, "1h", "alpaca", 1, step=HOUR)
+    d = json.loads(post_stats(client, auth, stats_body(one)).text, parse_constant=_no_constants)
+    assert d["returns"]["count"] == 0 and d["returns"]["mean"] is None
+
+
+def test_stats_does_not_leak_lease(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, aapl: int
+) -> None:
+    assert post_stats(client, auth, stats_body(aapl)).status_code == 200
+    bad = stats_body(aapl, start=T0 + 10 * HOUR, end=T0)
+    assert post_stats(client, auth, bad).status_code != 200
+    snap = ctx.rm.snapshot()
+    assert snap["used_mb"] == 0 and snap["active"] == []

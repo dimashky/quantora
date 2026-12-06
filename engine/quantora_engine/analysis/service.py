@@ -402,6 +402,19 @@ class AnalysisService:
                 "Ask for a shorter range.",
             )
 
+    def read_window(self, req: SeriesRequest) -> tuple[pa.Table, np.ndarray]:
+        """The bars of `req.start..req.end` as stored (no indicators) and their quality flags,
+        for the statistics endpoint. Refuses a window over the 20,000-bar cap. Blocking."""
+        adjust, sessions = _check(req)
+        self.check_window(req)
+        page = read_bars(
+            self._db, req.instrument_id, req.tf, req.source,
+            start=req.start, end=req.end, sessions=sessions, adjust=adjust,
+        )  # fmt: skip
+        page = flag_page(self._db, page, req.instrument_id, req.tf, req.source, sessions=sessions)
+        flags: np.ndarray = page.column("flags").to_numpy()
+        return page, flags
+
     def read(
         self, plan: Plan, *, provisional: bool, notes: list[str]
     ) -> tuple[pa.Table, EvidenceMeta]:

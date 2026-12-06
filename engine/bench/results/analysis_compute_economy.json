@@ -4,7 +4,7 @@
   "profile": "economy",
   "engine_budget_mb": 2560,
   "cache_cap_mb": 512,
-  "commit": "9bd1663",
+  "commit": "af56dc6",
   "dirty": false,
   "timeframe": "1m",
   "bars": 2600000,
@@ -24,48 +24,48 @@
   "outputs": 23,
   "window_bars": 20000,
   "interactive_ceiling_rows": 50000,
-  "synthesise_seconds": 3.1,
-  "synthesise_peak_footprint_mb": 128.1,
+  "synthesise_seconds": 3.3,
+  "synthesise_peak_footprint_mb": 205.7,
   "cold": {
-    "seconds": 35.77,
+    "seconds": 35.99,
     "chunks_computed": 636,
     "stale_chunks_after": 0,
-    "read_seconds": 0.506,
-    "peak_footprint_mb": 888.0
+    "read_seconds": 0.439,
+    "peak_footprint_mb": 972.5
   },
   "warm": {
     "stale_chunks": 0,
-    "plan_seconds": 0.101,
-    "read_seconds": 0.386,
+    "plan_seconds": 0.085,
+    "read_seconds": 0.379,
     "window_rows": 20000,
     "task_seconds": 0.15,
     "task_chunks_computed": 0,
-    "peak_footprint_mb": 544.4
+    "peak_footprint_mb": 361.0
   },
   "append": {
-    "seconds": 0.41,
+    "seconds": 0.36,
     "chunks_computed": 1,
     "stale_chunks": 1,
     "stale_chunks_after": 0,
-    "read_seconds": 0.465,
-    "peak_footprint_mb": 792.2
+    "read_seconds": 0.353,
+    "peak_footprint_mb": 425.5
   },
   "first_valid_scan": {
     "spec": "ichimoku(kijun=26,senkou_b=52,tenkan=9)",
     "chunks": 636,
-    "seconds": 8.36
+    "seconds": 5.94
   },
-  "baseline_footprint_mb": 72.3,
-  "peak_footprint_mb": 888.0,
-  "samples": 201,
+  "baseline_footprint_mb": 75.1,
+  "peak_footprint_mb": 972.5,
+  "samples": 193,
   "sample_interval_ms": 250,
   "cache_bytes_after_cold": 483945437,
-  "cache_disk_bytes_after_cold": 749663381,
+  "cache_disk_bytes_after_cold": 749663378,
   "cache_bytes": 483963837,
-  "cache_disk_bytes": 750112944,
+  "cache_disk_bytes": 750112941,
   "within_budget": true,
   "cache_within_cap": true,
   "cache_thrash": false,
   "ok": true,
-  "finished_at": "2026-12-06T10:37:28+00:00"
+  "finished_at": "2026-12-06T11:02:55+00:00"
 }

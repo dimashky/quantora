@@ -233,8 +233,52 @@ REGISTRY: dict[str, IndicatorDef] = {
             (_period("n", 20),),
             recursive=False,
         ),
+        _def(
+            "cmf",
+            "Chaikin money flow",
+            "volume",
+            "volume_flow",
+            ("high", "low", "close", "volume"),
+            _out("value"),
+            (_period("n", 20),),
+            recursive=False,
+            needs_volume=True,
+        ),
+        _def(
+            "mfi",
+            "Money flow index",
+            "volume",
+            "volume_flow",
+            ("high", "low", "close", "volume"),
+            _out("value"),
+            (_period("n", 14),),
+            recursive=False,
+            needs_volume=True,
+        ),
+        _def(
+            "hv",
+            "Historical volatility",
+            "volatility",
+            "volatility_band",
+            ("close",),
+            _out("value"),
+            (_period("n", 20),),
+            recursive=False,
+        ),
     )
 }
+
+
+def volume_window(rs: ResolvedSpec) -> int:
+    """Bars (ending at, and including, the current one) whose volume feeds one output value.
+
+    A missing-volume bar anywhere in that span makes the value null for that reason.
+    """
+    if rs.id == "cmf":
+        return int(rs.params["n"])
+    if rs.id == "mfi":
+        return int(rs.params["n"]) + 1  # n flows need n + 1 bars
+    return 1
 
 
 def _bad(message: str, hint: str) -> BadParams:

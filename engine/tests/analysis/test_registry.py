@@ -32,6 +32,9 @@ def test_registry_content() -> None:
         "willr",
         "roc",
         "cci",
+        "cmf",
+        "mfi",
+        "hv",
     }
     assert one("macd").key == "macd(fast=12,signal=9,slow=26)"
     assert column_names(one("macd")) == [
@@ -141,6 +144,9 @@ def test_every_indicator_has_a_cluster() -> None:
         "willr": "oscillator",
         "roc": "oscillator",
         "cci": "oscillator",
+        "cmf": "volume_flow",
+        "mfi": "volume_flow",
+        "hv": "volatility_band",
     }
     assert {i: d.cluster for i, d in REGISTRY.items()} == expected
 

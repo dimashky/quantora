@@ -427,3 +427,49 @@ def test_first_valid_scan_fetches_each_chunk_once_per_spec(
     window_chunks = [i for i in range(len(plan.chunks)) if svc._in_window(plan, i)]
     assert len(calls) == len(set(calls)) and calls.count(0) == 1
     assert len(calls) == len(window_chunks) + 1  # the scan stops at chunk 0, where all are found
+
+
+def test_hv_uses_service_periods_per_year(ctx: EngineContext, svc: AnalysisService) -> None:
+    crypto = add_instrument(ctx, "BTC", "crypto")
+    equity = add_instrument(ctx, "AAA")
+    seed_bars(ctx, crypto, "1m", "alpaca", 40, step=60_000)
+    seed_bars(ctx, equity, "30m", "alpaca", 40, step=1_800_000)
+    got = {}
+    for name, iid, tf in (("crypto", crypto, "1m"), ("equity", equity, "30m")):
+        sp = specs(("hv", {"n": 10}), tf=tf)
+        table, _ = read(svc, run_all(svc, req(iid, sp, tf=tf)))
+        got[name] = table.column("hv_10.value").to_numpy(zero_copy_only=False)[-1]
+    assert got["equity"] > 0
+    assert got["crypto"] / got["equity"] == pytest.approx(np.sqrt(525_600 / 3_276))
+
+
+def test_volume_window_null_reasons(ctx: EngineContext, svc: AnalysisService) -> None:
+    iid = add_instrument(ctx, "AAA")
+    ts = seed_bars(ctx, iid, "1h", "alpaca", 40)
+    sql(
+        ctx,
+        "UPDATE bars SET volume = 0 WHERE instrument_id = ? "
+        "AND ts = make_timestamp(?::BIGINT*1000)::TIMESTAMPTZ",
+        [iid, ts[20]],
+    )
+    issue(ctx, iid, "missing_volume", ts[20], ts[20])
+    sp = specs(("cmf", {"n": 5}), ("mfi", {"n": 5}), ("hv", {"n": 5}))
+    table, ev = read(svc, run_all(svc, req(iid, sp)))
+    assert ev.null_counts["cmf_5.value"] == {"warmup": 4, "missing_volume": 5}
+    assert ev.null_counts["mfi_5.value"] == {"warmup": 5, "missing_volume": 6}
+    assert ev.null_counts["hv_5.value"] == {"warmup": 5}
+    assert table.column("cmf_5.value").null_count == 9
+
+
+def test_zero_volume_sum_window_is_undefined(ctx: EngineContext, svc: AnalysisService) -> None:
+    iid = add_instrument(ctx, "AAA")
+    ts = seed_bars(ctx, iid, "1h", "alpaca", 20)
+    sql(
+        ctx,
+        "UPDATE bars SET volume = 0 WHERE instrument_id = ? "
+        "AND ts >= make_timestamp(?::BIGINT*1000)::TIMESTAMPTZ "
+        "AND ts <= make_timestamp(?::BIGINT*1000)::TIMESTAMPTZ",
+        [iid, ts[8], ts[13]],
+    )  # genuine zeros, no missing-volume issue
+    _, ev = read(svc, run_all(svc, req(iid, specs(("cmf", {"n": 3})))))
+    assert ev.null_counts["cmf_3.value"] == {"warmup": 2, "undefined": 4}

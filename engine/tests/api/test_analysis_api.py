@@ -69,7 +69,7 @@ def test_indicators_lists_all_with_bounds(client: TestClient, auth: dict[str, st
     r = client.get("/analysis/indicators", headers=auth)
     assert r.status_code == 200
     items = r.json()
-    assert len(items) == len(REGISTRY) == 13
+    assert len(items) == len(REGISTRY) == 16
     assert {i["id"] for i in items} == set(REGISTRY)
     sma = next(i for i in items if i["id"] == "sma")
     assert sma["params"][0] == {

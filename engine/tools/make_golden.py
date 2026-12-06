@@ -6,7 +6,7 @@ Provenance: written independently of quantora_engine from the textbook definitio
 design (section 6), using pandas ewm/rolling idioms. It imports only pandas and numpy.
 Generated 2026-12-06 with python 3.12.4, pandas 3.1.2, numpy 2.5.5.
 Phase 2B group A (stoch, willr, roc, cci) added the same day from design section 4, with the same
-environment; the earlier columns regenerated bit-identical.
+environment; the earlier columns regenerated bit-identical. Group B (cmf, mfi, hv) likewise.
 """
 
 from datetime import UTC, datetime
@@ -169,6 +169,38 @@ def expected(d: pd.DataFrame) -> pd.DataFrame:
     dev = tp.rolling(20).apply(lambda w: float(w[-1] - w.mean()), raw=True)
     mad = tp.rolling(20).apply(lambda w: float(np.abs(w - w.mean()).mean()), raw=True)
     out["cci.value"] = dev / (0.015 * mad)
+
+    # Phase 2B group B. Windows are rebuilt per bar (np.sum over the window) rather than using
+    # pandas' running sums, whose drift would show in the cancellation-heavy cases.
+    clv = ((close - low) - (high - close)) / (high - low)
+    clv = clv.where(high > low, 0.0)
+    cmf = pd.Series(np.nan, index=d.index)
+    mfi = pd.Series(np.nan, index=d.index)
+    rmf = tp * vol
+    for i in range(len(d)):
+        if i >= 19 and not miss.iloc[i - 19 : i + 1].any():
+            tot = float(vol.iloc[i - 19 : i + 1].sum())
+            if tot > 0.0:
+                cmf.iloc[i] = float((clv * vol).iloc[i - 19 : i + 1].sum()) / tot
+        if i >= 14 and not miss.iloc[i - 14 : i + 1].any():
+            pos = neg = 0.0
+            for j in range(i - 13, i + 1):
+                step = tp.iloc[j] - tp.iloc[j - 1]
+                if step > 0.0:
+                    pos += float(rmf.iloc[j])
+                elif step < 0.0:
+                    neg += float(rmf.iloc[j])
+            if neg == 0.0 and pos > 0.0:
+                mfi.iloc[i] = 100.0
+            elif neg > 0.0:
+                mfi.iloc[i] = 100.0 - 100.0 / (1.0 + pos / neg)
+    out["cmf.value"] = cmf
+    out["mfi.value"] = mfi
+    # Historical volatility: sample stdev of 20 log returns, annualised with 252 bars/year.
+    ret = np.log(close).diff()
+    out["hv.value"] = ret.rolling(20).apply(lambda w: float(np.std(w, ddof=1)), raw=True) * (
+        np.sqrt(252.0) * 100.0
+    )
 
     return pd.DataFrame(out)
 

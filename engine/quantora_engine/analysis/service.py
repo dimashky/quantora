@@ -35,7 +35,7 @@ from quantora_engine.analysis.evidence import (
     to_schema_metadata,
 )
 from quantora_engine.analysis.kernels import KernelInput, State, anchor_keys, run_kernel
-from quantora_engine.analysis.registry import REGISTRY, ResolvedSpec, column_names
+from quantora_engine.analysis.registry import REGISTRY, ResolvedSpec, column_names, volume_window
 from quantora_engine.data.bars import read_bars
 from quantora_engine.data.coverage import CoverageRepo
 from quantora_engine.data.flags import GAP_BIT, KIND_BITS, MISSING_VOLUME_BIT, flag_page
@@ -113,6 +113,14 @@ def _check(req: SeriesRequest) -> tuple[Adjust, Sessions]:
     if req.sessions not in ("regular", "all"):
         raise ValueError(f"unknown sessions {req.sessions!r}")
     return cast(Adjust, req.adjust), cast(Sessions, req.sessions)
+
+
+def _window_any(flag: np.ndarray, w: int) -> np.ndarray:
+    """True where any of the last w bars (the bar itself included) is flagged."""
+    c = np.concatenate([[0], np.cumsum(flag, dtype=np.int64)])
+    lo = np.maximum(np.arange(len(flag)) + 1 - w, 0)
+    out: np.ndarray = (c[1:] - c[lo]) > 0
+    return out
 
 
 class AnalysisService:
@@ -533,7 +541,11 @@ class AnalysisService:
                 fv = firsts[o.name]
                 first_valid[name] = fv
                 early = ts < fv if fv is not None else np.ones(len(ts), dtype=bool)
-                by_volume = null & missing if ind.needs_volume else np.zeros_like(null)
+                by_volume = (
+                    null & _window_any(missing, volume_window(sp.spec))
+                    if ind.needs_volume
+                    else np.zeros_like(null)
+                )
                 rest = null & ~by_volume
                 reasons = {
                     "missing_volume": int(by_volume.sum()),

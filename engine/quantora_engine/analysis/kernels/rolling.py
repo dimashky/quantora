@@ -149,3 +149,80 @@ def cci(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str
     with np.errstate(invalid="ignore", divide="ignore"):
         out = np.where((mad > 0.0) & ~flat, (tp - mean) / (0.015 * mad), np.nan)
     return {"value": out}, {"tail_tp": _floats(keep)}
+
+
+def cmf(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """Sum(CLV * volume) / sum(volume) over n bars; CLV is 0 on a flat bar (H = L).
+
+    Null while the window holds a missing-volume bar, or when its volume sums to zero.
+    """
+    n = int(rs.params["n"])
+    span = x.high - x.low
+    with np.errstate(invalid="ignore", divide="ignore"):
+        clv = np.where(span > 0.0, ((x.close - x.low) - (x.high - x.close)) / span, 0.0)
+    rows_f, keep_f = _roll(clv * x.volume, _tail(state, "tail_flow"), n)
+    rows_v, keep_v = _roll(x.volume, _tail(state, "tail_volume"), n)
+    rows_m, keep_m = _roll(x.volume_missing.astype(np.float64), _tail(state, "tail_missing"), n)
+    total = rows_v.sum(axis=-1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        out = np.where(total > 0.0, rows_f.sum(axis=-1) / total, np.nan)
+    out = np.where(rows_m.max(axis=-1) > 0.0, np.nan, out)  # a NaN window row stays NaN
+    new: State = {
+        "tail_flow": _floats(keep_f),
+        "tail_volume": _floats(keep_v),
+        "tail_missing": _floats(keep_m),
+    }
+    return {"value": out}, new
+
+
+def mfi(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """100 - 100 / (1 + positive / negative money flow) over n flows (n + 1 bars).
+
+    A bar's raw flow (typical price * volume) is positive or negative by its typical price
+    against the previous bar's. No negative flow with some positive gives 100; no flow at all,
+    a missing-volume bar in the n + 1 bars, or a short window give null.
+    """
+    n = int(rs.params["n"])
+    tp = (x.high + x.low + x.close) / 3.0
+    rows_t, keep_t = _roll(tp, _tail(state, "tail_tp"), n + 1)
+    rows_f, keep_f = _roll(tp * x.volume, _tail(state, "tail_flow"), n + 1)
+    rows_m, keep_m = _roll(x.volume_missing.astype(np.float64), _tail(state, "tail_missing"), n + 1)
+    step = np.diff(rows_t, axis=-1)
+    flow = rows_f[:, 1:]
+    pos = np.where(step > 0.0, flow, 0.0).sum(axis=-1)
+    neg = np.where(step < 0.0, flow, 0.0).sum(axis=-1)
+    with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
+        out = np.where(
+            neg > 0.0, 100.0 - 100.0 / (1.0 + pos / neg), np.where(pos > 0.0, 100.0, np.nan)
+        )
+    out = np.where(np.isnan(rows_t[:, 0]) | (rows_m.max(axis=-1) > 0.0), np.nan, out)
+    new: State = {
+        "tail_tp": _floats(keep_t),
+        "tail_flow": _floats(keep_f),
+        "tail_missing": _floats(keep_m),
+    }
+    return {"value": out}, new
+
+
+def hv(rs: ResolvedSpec, x: KernelInput, state: State | None) -> tuple[dict[str, F64], State]:
+    """Sample stdev (ddof=1) of the last n log returns, annualised: * sqrt(bars/year) * 100.
+
+    A constant series has zero volatility (defined), not null. The previous close is carried.
+    """
+    n = int(rs.params["n"])
+    prev = np.empty(len(x.close), dtype=np.float64)
+    if len(x.close):
+        last = float(state["last_close"]) if state is not None and "last_close" in state else np.nan
+        prev[0] = last
+        prev[1:] = x.close[:-1]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ret = np.log(x.close / prev)
+    rows, keep = _roll(ret, _tail(state, "tail_ret"), n)
+    with np.errstate(invalid="ignore"):
+        out = rows.std(axis=-1, ddof=1) * (np.sqrt(x.periods_per_year) * 100.0)
+    last_close = (
+        float(x.close[-1])
+        if len(x.close)
+        else (float(state["last_close"]) if state is not None and "last_close" in state else np.nan)
+    )
+    return {"value": out}, {"tail_ret": _floats(keep), "last_close": last_close}

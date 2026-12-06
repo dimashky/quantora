@@ -368,3 +368,194 @@ def test_group_a_registry() -> None:
         for n in (1, 1001):
             with pytest.raises(Exception):  # noqa: B017,PT011
                 spec(id_, n=n)
+
+
+def khlcv(
+    high: list[float],
+    low: list[float],
+    close: list[float],
+    volume: list[float],
+    missing: list[bool] | None = None,
+) -> KernelInput:
+    x = khlc(high, low, close)
+    return KernelInput(
+        x.ts,
+        x.high,
+        x.low,
+        x.close,
+        np.array(volume, dtype=np.float64),
+        np.array(missing if missing is not None else [False] * len(close), dtype=np.bool_),
+        x.anchor,
+        x.periods_per_year,
+    )
+
+
+def test_cmf_matches_golden() -> None:
+    _assert_golden("cmf")
+
+
+def test_mfi_matches_golden() -> None:
+    _assert_golden("mfi")
+
+
+def test_hv_matches_golden() -> None:
+    _assert_golden("hv")
+
+
+def test_cmf_hand_values_and_flat_bar_clv_is_zero() -> None:
+    # CLV: 0, +1, -1 (as H-L = 2 each); a flat bar (H = L) counts as CLV 0.
+    x = khlcv([10, 10, 10, 5], [8, 8, 8, 5], [9, 10, 8, 5], [100, 200, 100, 100])
+    out, _ = run_kernel(spec("cmf", n=2), x, None)
+    np.testing.assert_allclose(
+        out["value"], [NAN, 200 / 300, 100 / 300, -100 / 200], rtol=1e-14, equal_nan=True
+    )
+
+
+def test_cmf_zero_volume_sum_is_nan() -> None:
+    x = khlcv([10, 10, 10], [8, 8, 8], [9, 10, 8], [0, 0, 5])  # genuine zero volume, not missing
+    out, _ = run_kernel(spec("cmf", n=2), x, None)
+    assert np.isnan(out["value"][1])
+    assert out["value"][2] == pytest.approx(-1.0)
+
+
+def test_cmf_null_while_window_has_missing_volume() -> None:
+    m = 10
+    c = [10.0 + i for i in range(m)]
+    miss = [i == 4 for i in range(m)]
+    x = khlcv(
+        [v + 1 for v in c], [v - 1 for v in c], c, [0.0 if i == 4 else 50.0 for i in range(m)], miss
+    )
+    out, _ = run_kernel(spec("cmf", n=3), x, None)
+    v = out["value"]
+    assert np.isnan(v[:2]).all()
+    assert np.isfinite(v[2]) and np.isfinite(v[3])
+    assert np.isnan(v[4:7]).all()  # the windows holding bar 4
+    assert np.isfinite(v[7:]).all()
+
+
+def test_mfi_hand_values() -> None:
+    # n=2 uses 3 bars: typical price (h = l = c) 10, 11, 10, 12 with volumes 1..4.
+    c = [10.0, 11.0, 10.0, 12.0]
+    x = khlcv(c, c, c, [1.0, 2.0, 3.0, 4.0])
+    out, _ = run_kernel(spec("mfi", n=2), x, None)
+    want = [NAN, NAN, 100 - 100 / (1 + 22 / 30), 100 - 100 / (1 + 48 / 30)]
+    np.testing.assert_allclose(out["value"], want, rtol=1e-13, equal_nan=True)
+
+
+def test_mfi_all_gains_is_100() -> None:
+    c = [10.0 + i for i in range(8)]
+    out, _ = run_kernel(spec("mfi", n=3), khlcv(c, c, c, [5.0] * 8), None)
+    assert np.isnan(out["value"][:3]).all()
+    assert (out["value"][3:] == 100.0).all()
+
+
+def test_mfi_flat_window_and_all_losses() -> None:
+    flat = [10.0] * 6
+    out, _ = run_kernel(spec("mfi", n=3), khlcv(flat, flat, flat, [5.0] * 6), None)
+    assert np.isnan(out["value"]).all()  # no flow either way: undefined
+    c = [20.0 - i for i in range(6)]
+    out, _ = run_kernel(spec("mfi", n=3), khlcv(c, c, c, [5.0] * 6), None)
+    assert (out["value"][3:] == 0.0).all()
+
+
+def test_mfi_null_while_window_has_missing_volume() -> None:
+    m = 14
+    c = [10.0 + (i % 4) for i in range(m)]
+    miss = [i == 6 for i in range(m)]
+    x = khlcv(c, c, c, [0.0 if i == 6 else 5.0 for i in range(m)], miss)
+    out, _ = run_kernel(spec("mfi", n=3), x, None)
+    v = out["value"]
+    assert np.isfinite(v[5])
+    assert np.isnan(v[6:10]).all()  # windows of n+1 = 4 bars holding bar 6
+    assert np.isfinite(v[10:]).all()
+
+
+def test_hv_hand_value_annualised_by_periods_per_year() -> None:
+    c = [100.0, 110.0, 99.0, 104.0]
+    r = np.diff(np.log(c))
+    out, _ = run_kernel(spec("hv", n=3), kin(c), None)
+    assert np.isnan(out["value"][:3]).all()
+    assert out["value"][3] == pytest.approx(np.std(r, ddof=1) * np.sqrt(252.0) * 100.0, rel=1e-13)
+    x2 = KernelInput(**{**kin(c).__dict__, "periods_per_year": 365.0 * 1440})
+    out2, _ = run_kernel(spec("hv", n=3), x2, None)
+    assert out2["value"][3] / out["value"][3] == pytest.approx(np.sqrt(1440 * 365 / 252.0))
+
+
+def test_hv_constant_series_is_zero_not_nan() -> None:
+    out, _ = run_kernel(spec("hv", n=4), kin([50.0] * 9), None)
+    assert np.isnan(out["value"][:4]).all()
+    assert (out["value"][4:] == 0.0).all()
+
+
+def test_window_straddling_chunk_boundary_matches_one_shot() -> None:
+    rng = np.random.default_rng(7)
+    m = 90
+    close = list(100.0 * np.exp(np.cumsum(rng.normal(0, 0.01, m))))
+    hi = [v * 1.01 for v in close]
+    lo = [v * 0.99 for v in close]
+    vol = list(rng.uniform(1, 100, m))
+    miss = [i in (33, 61) for i in range(m)]
+    x = khlcv(hi, lo, close, vol, miss)
+    for ind, n in (("cmf", 10), ("mfi", 10), ("hv", 10)):
+        rs = spec(ind, n=n)
+        whole, _ = run_kernel(rs, x, None)
+        for cuts in ([33], [30, 31, 32], [5, 60, 61, 62], list(range(1, m))):
+            chunk = _chunked(rs, x, cuts)
+            assert whole["value"].tobytes() == chunk["value"].tobytes(), (ind, cuts)
+
+
+GROUP_B = ["cmf", "mfi", "hv"]
+
+
+@settings(max_examples=150, deadline=None)
+@given(
+    data=st.data(),
+    m=st.integers(1, 100),
+    n=st.integers(2, 12),
+    ind=st.sampled_from(GROUP_B),
+    flat=st.booleans(),
+)
+def test_rolling_group_b_chunked_equals_one_shot(
+    data: st.DataObject, m: int, n: int, ind: str, flat: bool
+) -> None:
+    close = data.draw(st.lists(st.floats(0.01, 1e4, allow_nan=False), min_size=m, max_size=m))
+    up = data.draw(st.lists(st.floats(0.0, 50.0), min_size=m, max_size=m))
+    dn = data.draw(st.lists(st.floats(0.0, 50.0), min_size=m, max_size=m))
+    vol = data.draw(st.lists(st.floats(0.0, 1e6), min_size=m, max_size=m))
+    miss = data.draw(st.lists(st.booleans(), min_size=m, max_size=m))
+    if flat:
+        up, dn = [0.0] * m, [0.0] * m
+        close = [close[0]] * (m // 2) + close[m // 2 :]
+    hi = [c + u for c, u in zip(close, up, strict=True)]
+    lo = [c - v * 0.0001 for c, v in zip(close, dn, strict=True)]
+    vol = [0.0 if mi else v for v, mi in zip(vol, miss, strict=True)]
+    rs = spec(ind, n=n)
+    x = khlcv(hi, lo, close, vol, miss)
+    cuts = data.draw(st.lists(st.integers(0, m), max_size=6))
+    whole, _ = run_kernel(rs, x, None)
+    chunk = _chunked(rs, x, cuts)
+    assert whole.keys() == chunk.keys()
+    for name in whole:
+        assert whole[name].shape == (m,)
+        assert whole[name].tobytes() == chunk[name].tobytes()
+
+
+def test_group_b_registry() -> None:
+    for id_, family, cluster, vol in (
+        ("cmf", "volume", "volume_flow", True),
+        ("mfi", "volume", "volume_flow", True),
+        ("hv", "volatility", "volatility_band", False),
+    ):
+        d = REGISTRY[id_]
+        assert (d.family, d.cluster, d.needs_volume) == (family, cluster, vol)
+        assert not d.recursive and not d.intraday_only
+        assert tuple(o.name for o in d.outputs) == ("value",)
+    assert REGISTRY["cmf"].inputs == ("high", "low", "close", "volume")
+    assert REGISTRY["mfi"].inputs == ("high", "low", "close", "volume")
+    assert REGISTRY["hv"].inputs == ("close",)
+    assert spec("cmf").prefix == "cmf_20" and spec("mfi").prefix == "mfi_14"
+    assert spec("hv").prefix == "hv_20"
+    for id_ in GROUP_B:
+        for n in (1, 1001):
+            with pytest.raises(Exception):  # noqa: B017,PT011
+                spec(id_, n=n)

@@ -35,6 +35,9 @@ KERNELS: dict[str, Kernel] = {
     "willr": rolling.willr,
     "roc": rolling.roc,
     "cci": rolling.cci,
+    "cmf": rolling.cmf,
+    "mfi": rolling.mfi,
+    "hv": rolling.hv,
 }
 
 

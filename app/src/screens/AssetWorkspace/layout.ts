@@ -1,15 +1,18 @@
 /**
  * The Asset workspace's layout, remembered per instrument: whether the Evidence drawer is
- * open, how wide it is, and how much of the chart the volume pane takes.
+ * open, how wide it is, how much of the chart the volume pane takes, and which indicators
+ * are on the chart (each an id plus numeric params).
  *
  * Persisted to `localStorage` under `quantora.layout.v1`, keyed by instrument id. Only these
- * layout numbers and booleans are stored: nothing else goes into localStorage. Whatever is
+ * layout numbers, booleans and indicator specs are stored: nothing else goes into localStorage. Whatever is
  * read back is validated and clamped, so a hand-edited value cannot break the layout.
  */
 
 import { useCallback, useMemo } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+
+import type { IndicatorSpec } from "../../engine/indicators";
 
 export const LAYOUT_KEY = "quantora.layout.v1";
 
@@ -20,16 +23,70 @@ export const VOLUME_MIN = 0.12;
 export const VOLUME_MAX = 0.4;
 export const VOLUME_STEP = 0.02;
 
+export const MAX_INDICATORS = 8;
+export const INDICATOR_IDS: readonly string[] = [
+  "sma",
+  "ema",
+  "bbands",
+  "rsi",
+  "macd",
+  "atr",
+  "obv",
+  "vwap",
+  "relvol",
+];
+
+/** Canonical identity of a spec: id plus params sorted by name, e.g. `sma(n=50)`. */
+export function specKey(spec: IndicatorSpec): string {
+  const params = Object.keys(spec.params)
+    .sort()
+    .map((k) => `${k}=${String(spec.params[k])}`)
+    .join(",");
+  return `${spec.id}(${params})`;
+}
+
+function sanitizeIndicators(raw: unknown): IndicatorSpec[] {
+  if (!Array.isArray(raw)) return [];
+  const out: IndicatorSpec[] = [];
+  const seen = new Set<string>();
+  for (const item of raw as unknown[]) {
+    if (out.length >= MAX_INDICATORS) break;
+    if (typeof item !== "object" || item === null) continue;
+    const { id, params } = item as { id?: unknown; params?: unknown };
+    if (typeof id !== "string" || !INDICATOR_IDS.includes(id)) continue;
+    if (typeof params !== "object" || params === null || Array.isArray(params))
+      continue;
+    const clean: Record<string, number> = {};
+    let ok = true;
+    for (const [k, val] of Object.entries(params)) {
+      if (typeof val !== "number" || !Number.isFinite(val)) {
+        ok = false;
+        break;
+      }
+      clean[k] = val;
+    }
+    if (!ok) continue;
+    const spec: IndicatorSpec = { id, params: clean };
+    const key = specKey(spec);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(spec);
+  }
+  return out;
+}
+
 export interface Layout {
   drawerOpen: boolean;
   drawerWidth: number;
   volumeRatio: number;
+  indicators: IndicatorSpec[];
 }
 
 export const LAYOUT_DEFAULTS: Readonly<Layout> = {
   drawerOpen: true,
   drawerWidth: 360,
   volumeRatio: 0.22,
+  indicators: [],
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -62,6 +119,7 @@ function sanitize(raw: unknown): Layout {
       typeof v.volumeRatio === "number" && Number.isFinite(v.volumeRatio)
         ? clampVolumeRatio(v.volumeRatio)
         : LAYOUT_DEFAULTS.volumeRatio,
+    indicators: sanitizeIndicators(v.indicators),
   };
 }
 

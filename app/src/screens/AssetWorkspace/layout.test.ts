@@ -2,7 +2,14 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { LAYOUT_KEY, useAssetLayout, useLayoutStore } from "./layout";
+import {
+  INDICATOR_IDS,
+  LAYOUT_KEY,
+  MAX_INDICATORS,
+  specKey,
+  useAssetLayout,
+  useLayoutStore,
+} from "./layout";
 
 beforeEach(() => {
   localStorage.clear();
@@ -59,6 +66,7 @@ describe("asset layout", () => {
       drawerOpen: false,
       drawerWidth: 280,
       volumeRatio: 0.12,
+      indicators: [],
     });
 
     // A reload reads it back.
@@ -110,5 +118,92 @@ describe("asset layout", () => {
     });
     expect(none.result.current.drawerWidth).toBe(360);
     expect(localStorage.getItem(LAYOUT_KEY)).toBeNull();
+  });
+});
+
+async function loadStored(byInstrument: Record<string, unknown>) {
+  localStorage.setItem(
+    LAYOUT_KEY,
+    JSON.stringify({ version: 1, state: { byInstrument } }),
+  );
+  await act(async () => {
+    await useLayoutStore.persist.rehydrate();
+  });
+}
+
+describe("saved indicators", () => {
+  it("sanitize_drops_unknown_ids_nan_params_and_duplicates", async () => {
+    await loadStored({
+      "1": {
+        indicators: [
+          { id: "sma", params: { n: 50 } },
+          { id: "sma", params: { n: 50 } },
+          { id: "nope", params: {} },
+          { id: "ema", params: { n: null } },
+          { id: "rsi", params: { n: "14" } },
+          { id: "macd", params: { slow: 26, fast: 12, signal: 9 } },
+          { id: "macd", params: { signal: 9, fast: 12, slow: 26 } },
+          { id: "obv", params: [] },
+          { id: 5, params: {} },
+          "sma",
+          null,
+        ],
+      },
+    });
+    const { result } = renderHook(() => useAssetLayout(1));
+    expect(result.current.indicators.map(specKey)).toEqual([
+      "sma(n=50)",
+      "macd(fast=12,signal=9,slow=26)",
+    ]);
+    expect(INDICATOR_IDS).toHaveLength(9);
+  });
+
+  it("sanitize_caps_at_eight", async () => {
+    const indicators = Array.from({ length: 12 }, (_, i) => ({
+      id: "sma",
+      params: { n: i + 2 },
+    }));
+    await loadStored({ "1": { indicators } });
+    const { result } = renderHook(() => useAssetLayout(1));
+    expect(MAX_INDICATORS).toBe(8);
+    expect(result.current.indicators).toHaveLength(8);
+    expect(result.current.indicators[7]?.params.n).toBe(9);
+  });
+
+  it("sanitize_defaults_when_field_missing_or_wrong_type", async () => {
+    await loadStored({
+      "1": { drawerWidth: 400 },
+      "2": { indicators: "sma" },
+      "3": { indicators: { id: "sma", params: {} } },
+    });
+    for (const id of [1, 2, 3]) {
+      const { result } = renderHook(() => useAssetLayout(id));
+      expect(result.current.indicators).toEqual([]);
+    }
+  });
+
+  it("indicators_persist_per_instrument_and_survive_reload", async () => {
+    const one = renderHook(() => useAssetLayout(1));
+    const two = renderHook(() => useAssetLayout(2));
+    act(() => {
+      one.result.current.set({
+        indicators: [
+          { id: "sma", params: { n: 20 } },
+          { id: "vwap", params: {} },
+        ],
+      });
+    });
+    expect(two.result.current.indicators).toEqual([]);
+    const raw = localStorage.getItem(LAYOUT_KEY) ?? "";
+    useLayoutStore.setState({ byInstrument: {} });
+    localStorage.setItem(LAYOUT_KEY, raw);
+    await act(async () => {
+      await useLayoutStore.persist.rehydrate();
+    });
+    expect(one.result.current.indicators.map(specKey)).toEqual([
+      "sma(n=20)",
+      "vwap()",
+    ]);
+    expect(two.result.current.indicators).toEqual([]);
   });
 });

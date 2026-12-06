@@ -62,3 +62,10 @@ Plan: `docs/superpowers/plans/2026-12-06-phase2a2-chart-indicators.md`. Chart be
 - **Chart and picker (M1 to M4):** overlays and sub-panes, legend, indicator picker with edit dialog, saved selection per instrument, workspace data hook with stale-response guards.
 - **States and evidence (T7, T8):** calculating, provisional, no-volume and flagged-bar states; Evidence drawer indicators section.
 - **M5 Tests:** vitest for the chart, picker, hook and states. `app/e2e/indicators.spec.ts` (keyboard-only flow on DEMO 30m) passes (with `keyboard.spec.ts` and `palette.spec.ts`).
+
+## Phase 2B.1 Indicator catalogue, engine (done, 2026-12-06; branch `feat/phase2b-indicators`)
+Plan: `docs/superpowers/plans/2026-12-06-phase2b-indicator-catalogue.md`. Design: `docs/superpowers/specs/2026-12-06-phase2b-indicator-catalogue-design.md`. Definitions and rules: [ANALYSIS.md](ANALYSIS.md); rulings in `docs/superpowers/rulings/2026-12-06-phase2b-engine-rulings.md`.
+- **Thirteen new indicators:** stochastic, Williams %R, ROC, CCI, CMF, MFI, historical volatility, ADX, Supertrend, Keltner, accumulation/distribution, Stochastic RSI and Ichimoku (22 in the registry), each with a golden test from an independent implementation, hand cases, and a chunked-equals-one-shot property test.
+- **Cross-cutting:** a required `cluster` on every indicator, `periods_per_year` in the kernel input (HV annualisation, named in the evidence), `ENGINE_VERSION` "2", windowed missing-volume null reasons that do not depend on the returned range.
+- **Integration and bench:** all thirteen served through the service chunked equals one-shot; invalidation rows for the new ids; `analysis_compute.py` runs all 22 in three requests. Economy, 2.6M 1m bars: all 22 indicators cold 90.1 s, peak footprint 1,173.9 MB (budget 2,560 MB), but the 512 MiB cache cannot hold all 22 (about 780 MiB needed: 1,272 of 1,908 chunks evicted, ruling B7); 8 instances fit (461.5 MiB, cold 42.6 s, peak 898.3 MB, 100 appended bars 0.36 s). See [HARDWARE.md](HARDWARE.md).
+- Not started: the chart side of the new indicators.

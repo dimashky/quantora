@@ -426,12 +426,18 @@ test.describe("data screen", () => {
         }
       }
     });
-    await expect(
-      list
-        .getByRole("listitem")
-        .filter({ hasText: /Sync(BTC|ETH)USDT (1h|1D)/ })
-        .first(),
-    ).toBeVisible();
+    // The harness folder keeps every earlier run's tasks and the list pages at 100, so
+    // the seed's syncs can be on an older page: walk the pages until one shows.
+    const sync = list
+      .getByRole("listitem")
+      .filter({ hasText: /Sync(BTC|ETH)USDT (1h|1D)/ })
+      .first();
+    const older = page.getByRole("button", { name: "Older tasks" });
+    for (let guard = 0; guard < 50; guard++) {
+      if ((await sync.count()) > 0 || (await older.isDisabled())) break;
+      await older.click();
+    }
+    await expect(sync).toBeVisible();
   });
 
   test("Import brings the seeded fixture in through every step", async ({

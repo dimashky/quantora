@@ -22,13 +22,16 @@ import {
   type IChartApi,
   type IPriceLine,
   type ISeriesApi,
+  type ISeriesMarkersPluginApi,
   LineSeries,
   type LineSeriesPartialOptions,
   LineStyle,
   type LogicalRange,
   type MouseEventParams,
+  type Time,
   type UTCTimestamp,
   createChart,
+  createSeriesMarkers,
 } from "lightweight-charts";
 import {
   type CSSProperties,
@@ -82,13 +85,17 @@ import { NO_VOLUME_TEXT, deriveStates } from "./deriveStates";
 import type { IndicatorStatus } from "./useIndicators";
 import {
   type ChartIndicator,
+  DIVERGENCE_TEXT,
   IndicatorMisalignedError,
+  MARKER_TARGET,
+  breakoutMarkers,
   displaceByIndex,
   displacementFor,
   type OutputPlacement,
   PLACEMENT,
   REFERENCE_LINES,
   belowPriceShare,
+  divergenceMarkers,
   paneStretch,
   priceFloorBinds,
   seriesData,
@@ -340,6 +347,33 @@ interface IndEntry {
   drawnResult: IndicatorResult | null;
   /** Ichimoku's cloud, attached to the candles (which outlive any indicator). */
   cloud: CloudPrimitive | null;
+  /** Breakout and divergence markers, on the candles or on the first line of the pane. */
+  marks: ISeriesMarkersPluginApi<Time> | null;
+  /** What the markers are built from, kept to redraw them in new colours. */
+  markData: MarkData | null;
+}
+
+/** Per-bar inputs of an indicator's markers, for the window they were drawn for. */
+interface MarkData {
+  times: Float64Array;
+  dir: Float64Array;
+  value: Float64Array;
+}
+
+/** (Re)draws an entry's markers from its stored data, in the current colours. */
+function refreshMarks(entry: IndEntry, c: ColorTokens): void {
+  if (!entry.marks) return;
+  const d = entry.markData;
+  if (!d) {
+    entry.marks.setMarkers([]);
+    return;
+  }
+  const tokens = { rise: c.rise, fall: c.fall };
+  entry.marks.setMarkers(
+    entry.item.spec.id === "breakout"
+      ? breakoutMarkers(d.times, d.dir, d.value, tokens)
+      : divergenceMarkers(d.times, d.dir, tokens),
+  );
 }
 
 function lineOptions(
@@ -435,6 +469,9 @@ function addEntry(
     cloud.setColors(c.rise, c.fall);
     candles.attachPrimitive(cloud);
   }
+  const target = MARKER_TARGET[item.spec.id];
+  const host = target === "candles" ? candles : parts[0]?.api;
+  const marks = target && host ? createSeriesMarkers(host, []) : null;
   return {
     item,
     sub,
@@ -443,6 +480,8 @@ function addEntry(
     drawnWin: null,
     drawnResult: null,
     cloud,
+    marks,
+    markData: null,
   };
 }
 
@@ -452,6 +491,7 @@ function removeEntry(
   entry: IndEntry,
 ): void {
   if (entry.cloud) candles.detachPrimitive(entry.cloud);
+  entry.marks?.detach();
   // The library drops a pane when its last series goes.
   for (const part of entry.parts) chart.removeSeries(part.api);
 }
@@ -484,7 +524,21 @@ function paintIndicators(
     const drawn = entry.drawnWin;
     const at = drawn ? lowerBound(drawn.ts, ts) : -1;
     const found = drawn !== null && drawn.ts[at] === ts;
-    el.textContent = entry.parts
+    const id = entry.item.spec.id;
+    if (id === "breakout") {
+      const d = found ? entry.values.get("dir")?.[at] : undefined;
+      const v = found ? entry.values.get("value")?.[at] : undefined;
+      el.textContent =
+        d === undefined || Number.isNaN(d) || d === 0
+          ? "\u2014"
+          : `breakout ${d > 0 ? "up" : "down"}, relative volume ${
+              v === undefined || Number.isNaN(v)
+                ? "\u2014"
+                : `${v.toFixed(1)}\u00d7`
+            }`;
+      continue;
+    }
+    const text = entry.parts
       .filter((p) => p.out.side !== "down")
       .map((p) => {
         const v = found ? entry.values.get(p.out.name)?.[at] : undefined;
@@ -497,6 +551,12 @@ function paintIndicators(
           : `${text} ${d > 0 ? "up" : "down"}`;
       })
       .join("  ");
+    // A divergence is named in words too: the arrow's direction is not the only cue.
+    const div = found ? entry.values.get("div")?.[at] : undefined;
+    el.textContent =
+      id === "pv_flow" && div !== undefined && !Number.isNaN(div) && div !== 0
+        ? `${text}  ${DIVERGENCE_TEXT[div > 0 ? "up" : "down"]}`
+        : text;
   }
 }
 
@@ -791,6 +851,7 @@ export function Chart({
       }
       for (const part of entry.parts) applyPartColor(part, item, colors);
       entry.cloud?.setColors(colors.rise, colors.fall);
+      refreshMarks(entry, colors);
       if (!indResult) {
         // No answer for this window yet. The same dataset keeps what is drawn (points are
         // keyed by time, so they stay where they belong); another one must not show it.
@@ -798,6 +859,8 @@ export function Chart({
           for (const part of entry.parts) part.api.setData([]);
           entry.cloud?.setData(EMPTY_F64, EMPTY_F64, EMPTY_F64);
           entry.values.clear();
+          entry.markData = null;
+          refreshMarks(entry, colors);
           entry.drawnWin = null;
           entry.drawnResult = null;
         }
@@ -811,10 +874,35 @@ export function Chart({
       const prefix = columnPrefixFor(def, item.spec.params);
       try {
         entry.values.clear();
+        entry.markData = null;
         if (states.noVolume[item.key]) {
           // Nothing to calculate from: draw nothing (no zeros, no flat line).
           for (const part of entry.parts) part.api.setData([]);
+          refreshMarks(entry, colors);
           continue;
+        }
+        if (entry.marks) {
+          // Breakout's `dir` and `value`, or pv_flow's `div`, as markers.
+          const col = (name: string) => {
+            const c = indResult.columns.find(
+              (x) => x.key === `${prefix}.${name}`,
+            );
+            return Float64Array.from(
+              c ? seriesData(win, indResult, c) : [],
+              (p) => p.value ?? NaN,
+            );
+          };
+          const id = item.spec.id;
+          const dir = col(id === "breakout" ? "dir" : "div");
+          const value = id === "breakout" ? col("value") : dir;
+          entry.values.set(id === "breakout" ? "dir" : "div", dir);
+          if (id === "breakout") entry.values.set("value", value);
+          entry.markData = {
+            times: Float64Array.from(win.tsDisplay, (t) => t / 1000),
+            dir,
+            value,
+          };
+          refreshMarks(entry, colors);
         }
         const kijun = def.params.find((p) => p.name === "kijun")?.default;
         const dirColumn = indResult.columns.find(
@@ -885,6 +973,8 @@ export function Chart({
         if (!(e instanceof IndicatorMisalignedError)) throw e;
         // Never draw what does not line up: clear it and let the owner reload.
         entry.values.clear();
+        entry.markData = null;
+        refreshMarks(entry, colors);
         for (const part of entry.parts) part.api.setData([]);
         entry.cloud?.setData(EMPTY_F64, EMPTY_F64, EMPTY_F64);
         misaligned = true;

@@ -155,7 +155,7 @@ describe("saved indicators", () => {
       "sma(n=50)",
       "macd(fast=12,signal=9,slow=26)",
     ]);
-    expect(INDICATOR_IDS).toHaveLength(22);
+    expect(INDICATOR_IDS).toHaveLength(25);
   });
 
   it("saved_layout_accepts_new_ids_and_rejects_unknown", async () => {
@@ -175,6 +175,24 @@ describe("saved indicators", () => {
       "adx",
       "ichimoku",
       "cmf",
+    ]);
+  });
+
+  it("saved_selection_with_new_ids_validates", async () => {
+    await loadStored({
+      "1": {
+        indicators: [
+          { id: "relvol_tod", params: { n: 20 } },
+          { id: "pv_flow", params: { n: 20 } },
+          { id: "breakout", params: { n: 20, rv: 20 } },
+        ],
+      },
+    });
+    const { result } = renderHook(() => useAssetLayout(1));
+    expect(result.current.indicators.map((i) => i.id)).toEqual([
+      "relvol_tod",
+      "pv_flow",
+      "breakout",
     ]);
   });
 

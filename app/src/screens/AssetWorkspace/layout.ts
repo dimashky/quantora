@@ -47,6 +47,9 @@ export const INDICATOR_IDS: readonly string[] = [
   "mfi",
   "ad",
   "cmf",
+  "relvol_tod",
+  "pv_flow",
+  "breakout",
 ];
 
 /** Canonical identity of a spec: id plus params sorted by name, e.g. `sma(n=50)`. */

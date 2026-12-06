@@ -4,7 +4,7 @@
  * one output aligned to the window's bars, and the pane shares.
  */
 
-import type { UTCTimestamp } from "lightweight-charts";
+import type { SeriesMarker, UTCTimestamp } from "lightweight-charts";
 
 import type {
   IndicatorColumn,
@@ -96,6 +96,23 @@ export const PLACEMENT: Record<
   mfi: { kind: "sub", outputs: value },
   ad: { kind: "sub", outputs: value },
   cmf: { kind: "sub", outputs: value },
+  relvol_tod: { kind: "sub", outputs: value },
+  // `div` is not a line: it is drawn as markers on the flow line (see MARKER_TARGET).
+  pv_flow: { kind: "sub", outputs: [line("flow")] },
+  // No pane and no series: only markers on the candles.
+  breakout: { kind: "overlay", outputs: [] },
+};
+
+/** Where an indicator's markers go: on the candles, or on its own pane's first line. */
+export const MARKER_TARGET: Record<string, "candles" | "pane"> = {
+  breakout: "candles",
+  pv_flow: "pane",
+};
+
+/** The legend text of a volume-price divergence, in words as well as colour. */
+export const DIVERGENCE_TEXT: Record<"up" | "down", string> = {
+  up: "price rising, volume not backing it",
+  down: "price falling, volume not backing it",
 };
 
 /** Dashed reference lines, drawn on a sub-pane's first output. */
@@ -108,6 +125,8 @@ export const REFERENCE_LINES: Record<
     { value: 70, label: "70" },
   ],
   relvol: [{ value: 1, label: "1" }],
+  relvol_tod: [{ value: 1, label: "normal" }],
+  pv_flow: [{ value: 0, label: "0" }],
   stoch: [
     { value: 20, label: "20" },
     { value: 80, label: "80" },
@@ -152,6 +171,67 @@ export function instanceLabel(
     return v === undefined ? [] : [String(v)];
   });
   return values.length === 0 ? name : `${name} (${values.join(", ")})`;
+}
+
+/** The two colours markers use (the rise and fall tokens, so colour-blind mode applies). */
+export interface MarkerTokens {
+  rise: string;
+  fall: string;
+}
+
+/**
+ * Breakout markers for the candles: an up arrow under the bar for a breakout up, a down
+ * arrow over it for one down (the shape differs, so colour is not the only cue), with the
+ * relative volume on the bar as text ("2.3×"). Bars with no direction (NaN) or none (0)
+ * get no marker. `times` are display times in seconds, as for the candles.
+ */
+export function breakoutMarkers(
+  times: ArrayLike<number>,
+  dir: ArrayLike<number>,
+  value: ArrayLike<number>,
+  tokens: MarkerTokens,
+): SeriesMarker<UTCTimestamp>[] {
+  const out: SeriesMarker<UTCTimestamp>[] = [];
+  for (let i = 0; i < times.length; i++) {
+    const d = dir[i] ?? Number.NaN;
+    if (Number.isNaN(d) || d === 0) continue;
+    const up = d > 0;
+    const v = value[i] ?? Number.NaN;
+    const marker: SeriesMarker<UTCTimestamp> = {
+      time: (times[i] ?? 0) as UTCTimestamp,
+      position: up ? "belowBar" : "aboveBar",
+      shape: up ? "arrowUp" : "arrowDown",
+      color: up ? tokens.rise : tokens.fall,
+    };
+    if (Number.isFinite(v)) marker.text = `${v.toFixed(1)}\u00d7`;
+    out.push(marker);
+  }
+  return out;
+}
+
+/**
+ * Divergence markers for the flow pane: an up arrow where the price rose but the volume
+ * did not back it (+1), a down arrow where it fell the same way (-1). No text on the
+ * chart; the legend names it. Bars with no flag (NaN) or none (0) get no marker.
+ */
+export function divergenceMarkers(
+  times: ArrayLike<number>,
+  div: ArrayLike<number>,
+  tokens: MarkerTokens,
+): SeriesMarker<UTCTimestamp>[] {
+  const out: SeriesMarker<UTCTimestamp>[] = [];
+  for (let i = 0; i < times.length; i++) {
+    const d = div[i] ?? Number.NaN;
+    if (Number.isNaN(d) || d === 0) continue;
+    const up = d > 0;
+    out.push({
+      time: (times[i] ?? 0) as UTCTimestamp,
+      position: up ? "belowBar" : "aboveBar",
+      shape: up ? "arrowUp" : "arrowDown",
+      color: up ? tokens.rise : tokens.fall,
+    });
+  }
+  return out;
 }
 
 /** The result and the window do not describe the same bars. */

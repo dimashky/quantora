@@ -62,6 +62,14 @@ const DEFS: IndicatorDef[] = [
     [{ name: "n", kind: "int", default: 20, min: 2, max: 500 }],
     { cluster: "volatility_band" },
   ),
+  ...["relvol_tod", "pv_flow", "breakout"].map((id) =>
+    def(
+      id,
+      "volume",
+      [{ name: "n", kind: "int", default: 20, min: 2, max: 1000 }],
+      { cluster: "volume_flow", needs_volume: true },
+    ),
+  ),
   def(
     "cmf",
     "volume",
@@ -163,6 +171,22 @@ describe("IndicatorPicker", () => {
     expect(item(/^KELTNER/).textContent).toContain("Volatility band");
     expect(item(/^CMF/).textContent).toContain("Volume flow");
     expect(item(/^SMA/).textContent).toContain("Trend following");
+  });
+
+  it("picker_lists_the_three_new_indicators_with_cluster", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(trigger());
+    const volume = screen
+      .getByText("Volume")
+      .closest<HTMLElement>("[role=group]");
+    if (volume === null) throw new Error("no Volume group");
+    for (const id of ["RELVOL_TOD", "PV_FLOW", "BREAKOUT"]) {
+      const entry = within(volume).getByRole("menuitem", {
+        name: new RegExp(`^${id}`),
+      });
+      expect(entry.textContent).toContain("Volume flow");
+    }
   });
 
   it("edits parameters in a dialog and writes the resolved params", async () => {

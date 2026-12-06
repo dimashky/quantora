@@ -473,3 +473,53 @@ def test_zero_volume_sum_window_is_undefined(ctx: EngineContext, svc: AnalysisSe
     )  # genuine zeros, no missing-volume issue
     _, ev = read(svc, run_all(svc, req(iid, specs(("cmf", {"n": 3})))))
     assert ev.null_counts["cmf_3.value"] == {"warmup": 2, "undefined": 4}
+
+
+def _window_req(iid: int, sp: tuple, start: int, tf: str = "1h") -> service.SeriesRequest:  # type: ignore[type-arg]
+    return service.SeriesRequest(iid, tf, "alpaca", "split", "all", start, FAR, sp)
+
+
+def test_missing_volume_reason_independent_of_range_start(
+    ctx: EngineContext, svc: AnalysisService
+) -> None:
+    iid = add_instrument(ctx, "AAA")
+    ts = seed_bars(ctx, iid, "1h", "alpaca", 40)
+    sql(
+        ctx,
+        "UPDATE bars SET volume = 0 WHERE instrument_id = ? "
+        "AND ts = make_timestamp(?::BIGINT*1000)::TIMESTAMPTZ",
+        [iid, ts[20]],
+    )
+    issue(ctx, iid, "missing_volume", ts[20], ts[20])
+    sp = specs(("cmf", {"n": 5}), ("mfi", {"n": 5}))
+    # The missing bar sits before the range start, across the small test chunks too.
+    for start_idx in (22, 21, 30):
+        _, ev = read(svc, run_all(svc, _window_req(iid, sp, ts[start_idx])))
+        cmf_want = max(0, 24 - start_idx + 1)  # cmf nulls: bars 20..24
+        mfi_want = max(0, 25 - start_idx + 1)  # mfi nulls: bars 20..25 (n+1 window)
+        assert ev.null_counts.get("cmf_5.value", {}) == (
+            {"missing_volume": cmf_want} if cmf_want else {}
+        )
+        assert ev.null_counts.get("mfi_5.value", {}) == (
+            {"missing_volume": mfi_want} if mfi_want else {}
+        )
+
+
+def test_hv_evidence_note_states_periods_per_year(ctx: EngineContext, svc: AnalysisService) -> None:
+    crypto = add_instrument(ctx, "BTC", "crypto")
+    equity = add_instrument(ctx, "AAA")
+    seed_bars(ctx, crypto, "1m", "alpaca", 30, step=60_000)
+    seed_bars(ctx, equity, "30m", "alpaca", 30, step=1_800_000)
+    sp_c = specs(("hv", {"n": 5}), tf="1m")
+    _, ev = read(svc, run_all(svc, req(crypto, sp_c, tf="1m")))
+    note = next(n for n in ev.notes if n.startswith("Historical volatility"))
+    assert "525600 bars per year" in note and "crypto, 1m" in note
+    assert "overnight gaps are included in intraday returns" in note
+    assert "same constants" not in note
+    sp_e = specs(("hv", {"n": 5}), tf="30m")
+    _, ev = read(svc, run_all(svc, req(equity, sp_e, tf="30m")))
+    note = next(n for n in ev.notes if n.startswith("Historical volatility"))
+    assert "3276 bars per year" in note and "equity, 30m" in note
+    assert "same constants are used for all sessions" in note
+    _, ev = read(svc, run_all(svc, req(equity, specs(("sma", {"n": 3}), tf="30m"), tf="30m")))
+    assert not any(n.startswith("Historical volatility") for n in ev.notes)

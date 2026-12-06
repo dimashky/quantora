@@ -440,12 +440,13 @@ class AnalysisService:
         ts = np.concatenate(ts_parts) if ts_parts else np.zeros(0, dtype=np.int64)
         flags = np.concatenate(flag_parts) if flag_parts else np.zeros(0, dtype=np.uint8)
         keep = (ts >= r.start) & (ts <= r.end)
+        head = self._head_missing(plan, flags[ts < r.start], sessions)
         ts, flags = ts[keep], flags[keep]
         arrays: dict[str, np.ndarray] = {
             c: (np.concatenate(p)[keep] if p else np.zeros(0, dtype=np.float64))
             for c, p in col_parts.items()
         }
-        evidence = self._evidence(plan, ts, flags, arrays, provisional, notes)
+        evidence = self._evidence(plan, ts, flags, arrays, provisional, notes, head)
         fields = [pa.field("ts", pa.int64())]
         columns: list[pa.Array] = [pa.array(ts, pa.int64())]
         for sp in plan.specs:
@@ -462,6 +463,35 @@ class AnalysisService:
         columns.append(pa.array(flags, pa.uint8()))
         schema = pa.schema(fields).with_metadata(to_schema_metadata(evidence))
         return pa.Table.from_arrays(columns, schema=schema), evidence
+
+    def _head_missing(self, plan: Plan, pre_start: np.ndarray, sessions: Sessions) -> np.ndarray:
+        """Missing-volume flags of the bars just before the request start (oldest first), as many
+        as the widest volume window needs (w - 1). Null reasons are then series-wide: they do not
+        change when the user pans the range start."""
+        r = plan.req
+        need = max(
+            (volume_window(sp.spec) - 1 for sp in plan.specs if REGISTRY[sp.spec.id].needs_volume),
+            default=0,
+        )
+        if need <= 0:
+            return np.zeros(0, dtype=np.bool_)
+        head = (pre_start & MISSING_VOLUME_BIT) != 0
+        span = chunks.chunk_span_ms(r.tf)
+        first = next((i for i in range(len(plan.chunks)) if self._in_window(plan, i)), None)
+        i = (first if first is not None else len(plan.chunks)) - 1
+        while len(head) < need and i >= 0:
+            ch = plan.chunks[i]
+            page = read_bars(
+                self._db, r.instrument_id, r.tf, r.source,
+                start=ch.start, end=ch.start + span - 1, sessions=sessions,
+                adjust=cast(Adjust, r.adjust),
+            )  # fmt: skip
+            page = flag_page(self._db, page, r.instrument_id, r.tf, r.source, sessions=sessions)
+            earlier = (page.column("flags").to_numpy() & MISSING_VOLUME_BIT) != 0
+            head = np.concatenate([earlier, head])
+            i -= 1
+        out: np.ndarray = head[max(0, len(head) - need) :]
+        return out
 
     def _first_valid_ts(
         self,
@@ -511,6 +541,7 @@ class AnalysisService:
         arrays: dict[str, np.ndarray],
         provisional: bool,
         notes: list[str],
+        head_missing: np.ndarray | None = None,
     ) -> EvidenceMeta:
         r = plan.req
         cov = next(
@@ -526,6 +557,8 @@ class AnalysisService:
             volume_scope = cast(Literal["single_venue", "consolidated"], cov.volume_scope)
         derived_from = cov.derived_from if cov is not None else None
         missing = (flags & MISSING_VOLUME_BIT) != 0
+        head = head_missing if head_missing is not None else np.zeros(0, dtype=np.bool_)
+        wide_missing = np.concatenate([head, missing])  # the bars before the range, then the range
         first_valid: dict[str, int | None] = {}
         null_counts: dict[str, dict[str, int]] = {}
         needs_volume = False
@@ -541,8 +574,11 @@ class AnalysisService:
                 fv = firsts[o.name]
                 first_valid[name] = fv
                 early = ts < fv if fv is not None else np.ones(len(ts), dtype=bool)
+                # Precedence: a null whose window holds a missing-volume bar is `missing_volume`,
+                # warm-up nulls with a partial window included (deliberate), else warmup or
+                # undefined. The window reaches back before the range start via `head`.
                 by_volume = (
-                    null & _window_any(missing, volume_window(sp.spec))
+                    null & _window_any(wide_missing, volume_window(sp.spec))[len(head) :]
                     if ind.needs_volume
                     else np.zeros_like(null)
                 )
@@ -568,6 +604,17 @@ class AnalysisService:
                 out_notes.append("no volume for this range")
             elif n_missing:
                 out_notes.append(f"volume missing for {n_missing} bars in this range")
+        if any(sp.spec.id == "hv" for sp in plan.specs):
+            ppy = periods_per_year(r.tf, plan.asset_class)
+            out_notes.append(
+                f"Historical volatility is annualised with {ppy:g} bars per year "
+                f"({plan.asset_class}, {r.tf}); overnight gaps are included in intraday returns"
+                + (
+                    "; the same constants are used for all sessions"
+                    if plan.asset_class in ("equity", "etf") and r.sessions == "all"
+                    else ""
+                )
+            )
         if provisional:
             out_notes.append(PROVISIONAL_MESSAGE)
         fingerprint = ""

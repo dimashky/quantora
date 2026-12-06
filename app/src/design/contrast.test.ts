@@ -260,9 +260,9 @@ describe("design tokens", () => {
   });
 
   it("series colours stay distinct from rise, fall and amber including colour-blind mode", () => {
-    // Two lines count as distinct when their OKLCH hues are at least 15 degrees apart
+    // Two lines count as distinct when their OKLCH hues are at least 25 degrees apart
     // or their contrast ratio is at least 1.4. The palette is chosen to pass this.
-    const MIN_HUE = 15;
+    const MIN_HUE = 25;
     const MIN_CONTRAST = 1.4;
     const distinct = (a: string, b: string) => {
       const d = Math.abs(oklchHue(a) - oklchHue(b));

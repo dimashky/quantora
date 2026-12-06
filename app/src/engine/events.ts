@@ -17,6 +17,7 @@ import { type Payload, useSystem } from "../state/system";
 import type { EngineConnection } from "./connection";
 import {
   type DatasetRef,
+  isAnalysisQueryFor,
   isBarQueryFor,
   queryKeys,
   type TaskPage,
@@ -397,6 +398,21 @@ export function applyEvent(qc: QueryClient, { type, data }: EngineEvent): void {
         });
       }
       return;
+    case "analysis.updated":
+      if (
+        typeof data.instrument_id === "number" &&
+        typeof data.tf === "string" &&
+        typeof data.source === "string"
+      ) {
+        applyAnalysisUpdated(qc, {
+          instrument_id: data.instrument_id,
+          tf: data.tf,
+          source: data.source,
+          start_ts: typeof data.start_ts === "number" ? data.start_ts : null,
+          end_ts: typeof data.end_ts === "number" ? data.end_ts : null,
+        });
+      }
+      return;
     case "system.metrics":
       system.setMetrics(data);
       return;
@@ -437,6 +453,35 @@ export function onDataUpdated(
   return () => {
     dataListeners.delete(listener);
   };
+}
+
+/** An `analysis.updated` event: indicator values of one dataset changed in [start_ts, end_ts]. */
+export type AnalysisUpdated = DataUpdated;
+
+const analysisListeners = new Set<(event: AnalysisUpdated) => void>();
+
+/** Hear `analysis.updated` events (after cached series are invalidated); returns the unsubscribe. */
+export function onAnalysisUpdated(
+  listener: (event: AnalysisUpdated) => void,
+): () => void {
+  analysisListeners.add(listener);
+  return () => {
+    analysisListeners.delete(listener);
+  };
+}
+
+function applyAnalysisUpdated(qc: QueryClient, event: AnalysisUpdated): void {
+  const dataset = {
+    instrument_id: event.instrument_id,
+    tf: event.tf,
+    source: event.source,
+  };
+  // The open chart re-reads the changed range itself (the listeners), as for bars.
+  void qc.invalidateQueries({
+    predicate: (q) => isAnalysisQueryFor(q.queryKey, dataset),
+    refetchType: "none",
+  });
+  for (const listener of [...analysisListeners]) listener(event);
 }
 
 /** A query filter field that is absent (or empty) matches any value. */

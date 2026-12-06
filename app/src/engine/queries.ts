@@ -76,6 +76,29 @@ export const queryKeys = {
   coverageList: (query: object = {}) => ["coverage", "list", query] as const,
   issues: (query: object = {}) => ["issues", query] as const,
   audit: (query: object = {}) => ["audit", query] as const,
+  analysis: {
+    indicators: () => ["analysis", "indicators"] as const,
+    /**
+     * `instrument_id`, `tf` and `source` sit in fixed positions (2 to 4) so an
+     * `analysis.updated` event can invalidate exactly the datasets it touched.
+     */
+    series: (
+      dataset: { instrument_id: number; tf: string; source: string | null },
+      specsKey: string,
+      range: { start: number; end: number; sessions?: string },
+      zone?: string,
+    ) =>
+      [
+        "analysis",
+        "series",
+        dataset.instrument_id,
+        dataset.tf,
+        dataset.source,
+        specsKey,
+        range,
+        ...(zone === undefined ? [] : [zone]),
+      ] as const,
+  },
 };
 
 export interface DatasetRef {
@@ -94,5 +117,19 @@ export function isBarQueryFor(key: QueryKey, dataset: DatasetRef): boolean {
     key[1] === dataset.instrument_id &&
     key[2] === dataset.tf &&
     (key[3] === dataset.source || key[3] === null)
+  );
+}
+
+/** True for an indicator series query reading `dataset` (a null source is the primary). */
+export function isAnalysisQueryFor(
+  key: QueryKey,
+  dataset: DatasetRef,
+): boolean {
+  return (
+    key[0] === "analysis" &&
+    key[1] === "series" &&
+    key[2] === dataset.instrument_id &&
+    key[3] === dataset.tf &&
+    (key[4] === dataset.source || key[4] === null)
   );
 }

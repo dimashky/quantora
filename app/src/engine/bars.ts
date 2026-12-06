@@ -7,6 +7,11 @@
 import { createApi } from "./client";
 import { getConnection } from "./connection";
 import type { BarColumns, DecodeRequest, DecodeResponse } from "./bars.decode";
+import type {
+  DecodedIndicators,
+  IndicatorDecodeRequest,
+  IndicatorDecodeResponse,
+} from "./indicators.decode";
 import { EngineUnavailable } from "./errors";
 import { type DisplayTz, zoneFor } from "../shared/time";
 
@@ -62,6 +67,11 @@ export type BarsArgs = BarsArgsBase &
 
 export interface BarsDecoder {
   decode(buffer: ArrayBuffer, zone: string): Promise<BarColumns>;
+  /** Decode an `/analysis/series` result (same worker). Absent in bars-only test doubles. */
+  decodeIndicators?(
+    buffer: ArrayBuffer,
+    zone: string,
+  ): Promise<DecodedIndicators>;
 }
 
 export interface BarsDeps {
@@ -98,7 +108,10 @@ export function createWorkerDecoder(
   let worker: WorkerLike | undefined;
   const pending = new Map<
     number,
-    { resolve: (c: BarColumns) => void; reject: (e: Error) => void }
+    {
+      resolve: (c: BarColumns | DecodedIndicators) => void;
+      reject: (e: Error) => void;
+    }
   >();
   let nextId = 1;
 
@@ -111,11 +124,12 @@ export function createWorkerDecoder(
   const start = (): WorkerLike => {
     const w = makeWorker();
     w.onmessage = (ev: MessageEvent) => {
-      const res = ev.data as DecodeResponse;
+      const res = ev.data as DecodeResponse | IndicatorDecodeResponse;
       const entry = pending.get(res.id);
       if (!entry) return;
       pending.delete(res.id);
-      if (res.ok) entry.resolve(res.columns);
+      if (res.ok)
+        entry.resolve("indicators" in res ? res.indicators : res.columns);
       else entry.reject(new Error(res.error));
     };
     w.onmessageerror = () => {
@@ -130,28 +144,50 @@ export function createWorkerDecoder(
     return w;
   };
 
+  const post = <T extends BarColumns | DecodedIndicators>(
+    make: (id: number) => DecodeRequest | IndicatorDecodeRequest,
+    buffer: ArrayBuffer,
+    failure: string,
+  ): Promise<T> => {
+    const w = worker ?? start();
+    const id = nextId++;
+    return new Promise<T>((resolve, reject) => {
+      pending.set(id, {
+        resolve: resolve as (c: BarColumns | DecodedIndicators) => void,
+        reject,
+      });
+      try {
+        w.postMessage(make(id), [buffer]);
+      } catch {
+        pending.delete(id);
+        reject(new Error(failure));
+      }
+    });
+  };
+
   return {
     get pendingCount() {
       return pending.size;
     },
     decode(buffer, zone) {
-      const w = worker ?? start();
-      const id = nextId++;
-      const request: DecodeRequest = { id, buffer, zone };
-      return new Promise<BarColumns>((resolve, reject) => {
-        pending.set(id, { resolve, reject });
-        try {
-          w.postMessage(request, [buffer]);
-        } catch {
-          pending.delete(id);
-          reject(new Error("The bar data could not be handed to the decoder."));
-        }
-      });
+      return post<BarColumns>(
+        (id) => ({ id, buffer, zone }),
+        buffer,
+        "The bar data could not be handed to the decoder.",
+      );
+    },
+    decodeIndicators(buffer, zone) {
+      return post<DecodedIndicators>(
+        (id) => ({ id, kind: "indicators", buffer, zone }),
+        buffer,
+        "The indicator data could not be handed to the decoder.",
+      );
     },
   };
 }
 
-const defaultDeps: BarsDeps = {
+/** The app's real fetch and worker decoder. */
+export const defaultBarsDeps: BarsDeps = {
   getConnection,
   fetch: (url, init) => fetch(url, init),
   decoder: createWorkerDecoder(
@@ -185,7 +221,7 @@ export interface BarsDisplay {
 export async function fetchBars(
   args: BarsArgs,
   display: BarsDisplay,
-  deps: BarsDeps = defaultDeps,
+  deps: BarsDeps = defaultBarsDeps,
 ): Promise<BarsPage> {
   let headers: Headers | undefined;
   // The shared client does the auth header and error mapping; this only keeps the headers.

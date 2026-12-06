@@ -9,6 +9,12 @@
 import { type Int, type Vector, tableFromIPC } from "apache-arrow";
 
 import { shiftToZone } from "../shared/time";
+import {
+  type IndicatorDecodeResponse,
+  type IndicatorDecodeRequest,
+  decodeIndicators,
+  indicatorTransferList,
+} from "./indicators.decode";
 
 export const FLAG_GAP = 1;
 export const FLAG_MISSING_VOLUME = 2;
@@ -120,6 +126,7 @@ export function decodeBars(buffer: ArrayBuffer, zone = "UTC"): BarColumns {
 
 export interface DecodeRequest {
   id: number;
+  kind?: undefined;
   buffer: ArrayBuffer;
   /** IANA zone for `tsDisplay`. */
   zone: string;
@@ -137,7 +144,23 @@ export interface PortLike {
 /** Answer decode requests on `port`, transferring the typed arrays' buffers back. */
 export function serveDecode(port: PortLike): void {
   port.onmessage = (ev: MessageEvent) => {
-    const { id, buffer, zone } = ev.data as DecodeRequest;
+    const request = ev.data as DecodeRequest | IndicatorDecodeRequest;
+    const { id, buffer, zone } = request;
+    if (request.kind === "indicators") {
+      try {
+        const indicators = decodeIndicators(buffer, zone);
+        const res: IndicatorDecodeResponse = { id, ok: true, indicators };
+        port.postMessage(res, indicatorTransferList(indicators));
+      } catch {
+        const res: IndicatorDecodeResponse = {
+          id,
+          ok: false,
+          error: "The indicator data could not be read.",
+        };
+        port.postMessage(res, []);
+      }
+      return;
+    }
     try {
       const columns = decodeBars(buffer, zone);
       const transfer = Object.values(columns).map(

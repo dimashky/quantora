@@ -1144,7 +1144,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "double_top" | "double_bottom" | "head_shoulders" | "inverse_head_shoulders" | "range" | "channel";
+            kind: "double_top" | "double_bottom" | "head_shoulders" | "inverse_head_shoulders" | "range" | "channel" | "ascending_triangle" | "descending_triangle" | "symmetrical_triangle" | "rising_wedge" | "falling_wedge" | "flag" | "pennant";
             neckline: components["schemas"]["Neckline"] | null;
             /** Outcome */
             outcome: ("followed" | "opposed" | "neither" | "pending") | null;
@@ -1326,7 +1326,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "double_top" | "double_bottom" | "head_shoulders" | "inverse_head_shoulders" | "range" | "channel";
+            kind: "double_top" | "double_bottom" | "head_shoulders" | "inverse_head_shoulders" | "range" | "channel" | "ascending_triangle" | "descending_triangle" | "symmetrical_triangle" | "rising_wedge" | "falling_wedge" | "flag" | "pennant";
             /** Median Adverse Atr */
             median_adverse_atr: number | null;
             /** Median Favourable Atr */
@@ -1777,7 +1777,7 @@ export interface components {
              */
             k: number;
             /** Kinds */
-            kinds?: ("double_top" | "double_bottom" | "head_shoulders" | "inverse_head_shoulders" | "range" | "channel")[];
+            kinds?: ("double_top" | "double_bottom" | "head_shoulders" | "inverse_head_shoulders" | "range" | "channel" | "ascending_triangle" | "descending_triangle" | "symmetrical_triangle" | "rising_wedge" | "falling_wedge" | "flag" | "pennant")[];
             /**
              * Sessions
              * @default all

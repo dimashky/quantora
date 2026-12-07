@@ -861,7 +861,14 @@
               "head_shoulders",
               "inverse_head_shoulders",
               "range",
-              "channel"
+              "channel",
+              "ascending_triangle",
+              "descending_triangle",
+              "symmetrical_triangle",
+              "rising_wedge",
+              "falling_wedge",
+              "flag",
+              "pennant"
             ],
             "title": "Kind",
             "type": "string"
@@ -1390,7 +1397,14 @@
               "head_shoulders",
               "inverse_head_shoulders",
               "range",
-              "channel"
+              "channel",
+              "ascending_triangle",
+              "descending_triangle",
+              "symmetrical_triangle",
+              "rising_wedge",
+              "falling_wedge",
+              "flag",
+              "pennant"
             ],
             "title": "Kind",
             "type": "string"
@@ -2709,11 +2723,18 @@
                 "head_shoulders",
                 "inverse_head_shoulders",
                 "range",
-                "channel"
+                "channel",
+                "ascending_triangle",
+                "descending_triangle",
+                "symmetrical_triangle",
+                "rising_wedge",
+                "falling_wedge",
+                "flag",
+                "pennant"
               ],
               "type": "string"
             },
-            "maxItems": 6,
+            "maxItems": 13,
             "title": "Kinds",
             "type": "array"
           },

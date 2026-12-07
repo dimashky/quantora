@@ -354,7 +354,7 @@ def test_range_needs_two_pivots_at_each_edge() -> None:
 # (period 12, amplitude A) over exactly 30 bars. R^2 comes from an independent np.polyfit.
 
 
-def chan(amp: float, n: int = 30) -> tuple[StatBars, float, float]:
+def chan(amp: float, n: int = 60) -> tuple[StatBars, float, float]:
     base = 0.25 * np.arange(n)
     phase = np.arange(n) % 12
     wave = np.where(phase < 6, phase, 12 - phase) / 6.0 * 2.0 * amp - amp
@@ -385,28 +385,28 @@ def amp_for(target: float) -> float:
     return (lo + hi) / 2
 
 
-def test_channel_detected_and_r2_059_not() -> None:
-    bars, r2, slope = chan(amp_for(0.65))
-    assert 0.64 < r2 < 0.66
+def test_channel_detected_and_r2_084_not() -> None:
+    bars, r2, slope = chan(amp_for(0.9))
+    assert 0.89 < r2 < 0.91
     res = run(bars, ["channel"])
     assert len(res.detections) == 1
     d = res.detections[0]
     assert d.kind == "channel" and d.direction == "either"
-    assert d.detail["n"] == 30
+    assert d.detail["n"] == 60
     assert d.detail["r2"] == pytest.approx(r2, abs=1e-6)
     assert d.detail["slope_atr_per_bar"] == pytest.approx(slope / 4.0, abs=1e-6)
     roles = {p.role: p for p in d.points}
     assert {"upper_start", "upper_end", "lower_start", "lower_end"} <= set(roles)
     # parallel lines through the highest and lowest residual of the closes
     c = bars.close
-    fit = np.polyfit(np.arange(30), c, 1)
-    resid = c - np.polyval(fit, np.arange(30))
-    upper_end = np.polyval(fit, 29) + resid.max()
-    lower_end = np.polyval(fit, 29) + resid.min()
+    fit = np.polyfit(np.arange(60), c, 1)
+    resid = c - np.polyval(fit, np.arange(60))
+    upper_end = np.polyval(fit, 59) + resid.max()
+    lower_end = np.polyval(fit, 59) + resid.min()
     assert roles["upper_end"].price == pytest.approx(upper_end)
     assert roles["lower_end"].price == pytest.approx(lower_end)
-    below, r2_below, _ = chan(amp_for(0.59))
-    assert 0.585 < r2_below < 0.595
+    below, r2_below, _ = chan(amp_for(0.84))
+    assert 0.835 < r2_below < 0.845
     assert run(below, ["channel"]).detections == []
 
 
@@ -571,7 +571,7 @@ def test_double_bottom_rally_rule_and_height() -> None:
 
 
 def test_channel_is_scale_free() -> None:
-    bars, _, _ = chan(amp_for(0.65))
+    bars, _, _ = chan(amp_for(0.9))
     base = run(bars, ["channel"]).detections
     assert len(base) == 1
     for factor in (1e-5, 1e-7, 1e-9):
@@ -619,3 +619,289 @@ def test_rule_texts_state_the_confirmation_window() -> None:
     for kind in pt.KINDS:
         assert "60 bars" in pt.RULES[kind], kind
     assert "lowest" in pt.RULES["double_top"] and "highest" in pt.RULES["double_bottom"]
+
+
+# --- triangles, wedges, flags and pennants (2D.3) ---------------------------------------------
+# Wick 3, so one ATR is 6 and a pivot high is close + 3, a pivot low close - 3. Each shape is
+# given by its pivots (bar, pivot price); the closes zig-zag through them with steps of at most
+# 3 (so the ATR stays exactly 6). Lines run through the pivot prices; a close through a line is
+# a close beyond that price.
+
+W3 = 3.0
+TREND = list(pt.TREND_KINDS)
+
+
+def shape(
+    highs: list[tuple[int, float]],
+    lows: list[tuple[int, float]],
+    tail: list[tuple[int, float]],
+    lead: list[tuple[int, float]] | None = None,
+) -> StatBars:
+    way = sorted(
+        [(b, p - W3) for b, p in highs] + [(b, p + W3) for b, p in lows],
+    )
+    first = way[0][0]
+    start = lead or [(0, 110.0), (first - 8, 110.0)]
+    return path(start + way + [t for t in tail if t[0] > way[-1][0]], wick=W3)
+
+
+def trend_kinds(bars: StatBars, k: int = 2) -> list[str]:
+    res = run(bars, TREND, k=k)
+    return sorted(d.kind for d in res.detections)
+
+
+# Ascending triangle: highs at 20, 34, 48 all 120 (flat); lows at 27, 41, 55 are 102, 107, 112
+# (rising 5 per 14 bars). Start (bar 20): upper 120, lower 102 - 2.5 = 99.5, width 20.5. Last
+# pivot bar 55 (known at 57), span 35: width 120 - 112 = 8, which is 0.39 of 20.5 (<= 0.6).
+# The upper line moves 0, the lower 5/14 * 35 = 12.5 = 0.61 of the start width. The path then
+# climbs 1 a bar from (55, 115): bar 60 closes at 120 exactly (not through), bar 61 at 121.
+ASC_H = [(20, 120.0), (34, 120.0), (48, 120.0)]
+ASC_L = [(27, 102.0), (41, 107.0), (55, 112.0)]
+ASC_UP = [(65, 125.0), (90, 150.0)]
+
+
+def ascending(highs: list[tuple[int, float]] | None = None, tail: list | None = None) -> StatBars:  # type: ignore[type-arg]
+    return shape(highs or ASC_H, ASC_L, [(55, 115.0)] + (tail or ASC_UP))
+
+
+def test_ascending_triangle_detected_and_confirmed_by_a_close_through_the_top() -> None:
+    res = run(ascending(), TREND)
+    assert [d.kind for d in res.detections] == ["ascending_triangle"]
+    d = res.detections[0]
+    assert d.direction == "up" and d.status == "confirmed" and d.neckline is None
+    assert d.start_ts == ts(20) and d.end_ts == ts(55)
+    assert d.confirmed_ts == ts(61)  # bar 60 is exactly on the line: not through it
+    assert {p.role: (p.ts, p.price) for p in d.points} == {
+        "upper_start": (ts(20), pytest.approx(120.0)),
+        "upper_end": (ts(55), pytest.approx(120.0)),
+        "lower_start": (ts(20), pytest.approx(99.5)),
+        "lower_end": (ts(55), pytest.approx(112.0)),
+    }
+    assert d.detail["start_width_atr"] == pytest.approx(20.5 / 6.0)
+    assert d.detail["end_width_atr"] == pytest.approx(8.0 / 6.0)
+    assert d.detail["upper_move_atr"] == pytest.approx(0.0, abs=1e-9)
+    assert d.detail["lower_move_atr"] == pytest.approx(12.5 / 6.0)
+    assert d.outcome == "followed" and d.favourable_atr is not None
+    assert "ascending_triangle" in res.history[0].kind or res.history[0].kind in TREND
+
+
+def test_descending_triangle_is_the_mirror_and_breaks_down() -> None:
+    res = run(mirror(ascending()), TREND)
+    assert [d.kind for d in res.detections] == ["descending_triangle"]
+    d = res.detections[0]
+    assert d.direction == "down" and d.status == "confirmed" and d.confirmed_ts == ts(61)
+
+
+def test_ascending_triangle_near_misses() -> None:
+    # the middle high is 124.4 (LS miss 2.93 <= 3 = 0.5 ATR): still found; 124.6 (3.07): not
+    near = [(20, 120.0), (34, 124.4), (48, 120.0)]
+    assert "ascending_triangle" in trend_kinds(ascending(near))
+    far = [(20, 120.0), (34, 124.6), (48, 120.0)]
+    assert trend_kinds(ascending(far)) == []
+    # a tilted top (120, 122, 124: moves 0.24 of the start width, more than 0.15) is no flat top
+    tilted = [(20, 120.0), (34, 122.0), (48, 124.0)]
+    assert "ascending_triangle" not in trend_kinds(ascending(tilted))
+    # lows rising too slowly: the width at the last pivot stays above 0.6 of the start
+    slow = shape(ASC_H, [(27, 102.0), (41, 104.0), (55, 106.0)], [(55, 109.0)] + ASC_UP)
+    assert trend_kinds(slow) == []
+
+
+def test_triangle_is_unconfirmed_when_the_other_line_breaks_first() -> None:
+    # rises to 118 (so bar 55 is a pivot), then falls 2.25 a bar: bar 60 closes at 111.3 against a
+    # lower line of 113.8, through it before any close above 120
+    down_first = [(58, 118.0), (66, 100.0), (72, 100.0), (84, 130.0), (100, 130.0)]
+    res = run(ascending(tail=down_first), ["ascending_triangle"])
+    assert len(res.detections) == 1
+    d = res.detections[0]
+    assert d.status == "unconfirmed" and d.confirmed_ts is None and d.outcome is None
+
+
+def test_triangle_pending_until_60_bars_pass() -> None:
+    bars = shape(ASC_H, ASC_L, [(55, 115.0), (59, 115.0)])  # known at 57, data ends at 59
+    res = run(bars, ["ascending_triangle"])
+    assert [d.status for d in res.detections] == ["pending"]
+
+
+# Symmetrical triangle: highs 126, 122, 118 at 20, 34, 48 (falling 4 per 14), lows 100, 103, 106
+# at 27, 41, 55 (rising 3 per 14). Start width 126 - (100 - 1.5) = 27.5; at bar 55 the upper line
+# is 116 and the lower 106: width 10 (0.36 of the start). Upper moves -10 (-0.36 of the start
+# width), lower +7.5 (+0.27). The lines meet at bar 20 + 27.5 / 0.5 = 75. The path climbs 2 a bar
+# from (55, 109): bar 58 closes at 115 against an upper line of 115.14, bar 59 at 117 against
+# 114.86, the first close through it.
+SYM_H = [(20, 126.0), (34, 122.0), (48, 118.0)]
+SYM_L = [(27, 100.0), (41, 103.0), (55, 106.0)]
+SYM_UP = [(65, 129.0), (90, 150.0)]
+
+
+def symmetrical(tail: list[tuple[int, float]]) -> StatBars:
+    return shape(SYM_H, SYM_L, [(55, 109.0)] + tail)
+
+
+def test_symmetrical_triangle_records_the_breakout_side() -> None:
+    up = run(symmetrical(SYM_UP), TREND)
+    assert [d.kind for d in up.detections] == ["symmetrical_triangle"]
+    d = up.detections[0]
+    assert d.direction == "either" and d.status == "confirmed"
+    assert d.confirmed_ts == ts(59) and d.detail["breakout"] == 1
+    assert d.detail["upper_move_atr"] == pytest.approx(-10.0 / 6.0)
+    assert d.detail["lower_move_atr"] == pytest.approx(7.5 / 6.0)
+    down = run(mirror(symmetrical(SYM_UP)), TREND)
+    assert [d.kind for d in down.detections] == ["symmetrical_triangle"]
+    assert down.detections[0].detail["breakout"] == -1
+
+
+def test_symmetrical_triangle_needs_both_lines_to_slope() -> None:
+    # a flat top and a rising bottom is an ascending triangle, not a symmetrical one
+    assert "symmetrical_triangle" not in trend_kinds(ascending())
+
+
+def test_no_confirmation_after_the_lines_meet() -> None:
+    # stays inside the lines (110.4 at bar 74: lines 110.07 and 110.57) past their meeting at 75
+    inside = [(62, 110.4), (80, 110.4), (90, 130.0)]
+    res = run(symmetrical(inside), ["symmetrical_triangle"])
+    assert [d.status for d in res.detections] == ["unconfirmed"]
+
+
+# Rising wedge: lows 90, 98, 106 at 20, 34, 48 (+8 per 14), highs 116, 119, 122 at 27, 41, 55
+# (+3 per 14). Start width (bar 20) 116 - 1.5 - 90 = 24.5; at bar 55 the upper line is 122 and
+# the lower 110: width 12 (0.49 of the start). Upper moves +7.5 (0.31 of the start width), lower
+# +20 (0.82); they meet at bar 20 + 24.5 / (5/14) = 88.6. From the last pivot (55, close 119) the
+# close falls 3 a bar: bar 58 closes at 110 against a lower line of 111.7, the first bar after
+# the pivot is known (57) whose close is through it.
+RW_L = [(20, 90.0), (34, 98.0), (48, 106.0)]
+RW_H = [(27, 116.0), (41, 119.0), (55, 122.0)]
+
+
+def rising_wedge() -> StatBars:
+    return shape(RW_H, RW_L, [(55, 119.0), (65, 89.0), (80, 89.0)])
+
+
+def test_rising_wedge_and_its_mirror_the_falling_wedge() -> None:
+    res = run(rising_wedge(), TREND)
+    assert [d.kind for d in res.detections] == ["rising_wedge"]
+    d = res.detections[0]
+    assert d.direction == "down" and d.status == "confirmed" and d.confirmed_ts == ts(58)
+    assert d.detail["upper_move_atr"] == pytest.approx(7.5 / 6.0)
+    assert d.detail["lower_move_atr"] == pytest.approx(20.0 / 6.0)
+    mir = run(mirror(rising_wedge()), TREND)
+    assert [d.kind for d in mir.detections] == ["falling_wedge"]
+    assert mir.detections[0].direction == "up" and mir.detections[0].confirmed_ts == ts(58)
+
+
+def test_wedge_near_miss_parallel_lines_are_no_wedge() -> None:
+    # both lines rise 3 per 14: a rising channel, not converging
+    par = shape(RW_H, [(20, 90.0), (34, 93.0), (48, 96.0)], [(55, 119.0), (65, 89.0)])
+    assert trend_kinds(par) == []
+
+
+# Flag: the close rises 3 a bar from 100 (bar 8) to 142 (bar 22): a pole of 42 = 7 ATR. Highs
+# 145, 142, 139 at 22, 32, 42 and lows 130, 127, 124 at 27, 37, 47: both lines fall 3 per 10
+# bars, start width 145 - (130 + 1.5) - ... = 13.5 (2.25 ATR, under half the pole), the same at
+# bar 47. The path then rises 2 a bar from (47, 127): bar 51 closes at 135 against an upper line
+# of 145 - 0.3 * 29 = 136.3 and bar 52 at 137 against 136.0, the first close through it.
+POLE = [(0, 100.0), (8, 100.0)]
+FLAG_H = [(22, 145.0), (32, 142.0), (42, 139.0)]
+FLAG_L = [(27, 130.0), (37, 127.0), (47, 124.0)]
+
+
+def pole_shape(highs: list[tuple[int, float]], lows: list[tuple[int, float]], top: float = 142.0,
+               tail: list[tuple[int, float]] | None = None) -> StatBars:  # fmt: skip
+    first = [(22, top)]
+    way = sorted([(b, p - W3) for b, p in highs[1:]] + [(b, p + W3) for b, p in lows])
+    return path(POLE + first + way + [t for t in (tail or []) if t[0] > way[-1][0]], wick=W3)
+
+
+def test_flag_after_a_pole_and_confirmed_by_a_close_through_the_top() -> None:
+    bars = pole_shape(FLAG_H, FLAG_L, tail=[(47, 127.0), (60, 153.0), (80, 153.0)])
+    res = run(bars, TREND)
+    assert [d.kind for d in res.detections] == ["flag"]
+    d = res.detections[0]
+    assert d.direction == "up" and d.status == "confirmed"
+    assert d.detail["pole_atr"] == pytest.approx(7.0)
+    assert d.confirmed_ts == ts(52)
+    roles = {p.role: p.ts for p in d.points}
+    assert roles["pole_start"] == ts(8) and roles["pole_end"] == ts(22)
+    down = run(mirror(bars), TREND)
+    assert [x.kind for x in down.detections] == ["flag"]
+    assert down.detections[0].direction == "down"
+
+
+def test_flag_near_misses() -> None:
+    tail = [(47, 127.0), (60, 153.0), (80, 153.0)]
+    # a pole of 21 (3.5 ATR) is not sharp enough
+    assert trend_kinds(pole_shape(FLAG_H, FLAG_L, top=121.0, tail=tail)) == []
+    # the lines drift with the pole instead of against it
+    up_h = [(22, 145.0), (32, 148.0), (42, 151.0)]
+    up_l = [(27, 130.0), (37, 133.0), (47, 136.0)]
+    assert trend_kinds(pole_shape(up_h, up_l, tail=[(47, 139.0), (80, 139.0)])) == []
+
+
+# Pennant: the same pole, highs 145, 143, 141 (falling) and lows 128, 130.5, 133 (rising): start
+# width 145 - (128 - 1.25) = 18.25 (under half of 42), at bar 47 it is 140 - 133 = 7 (0.38).
+PEN_H = [(22, 145.0), (32, 143.0), (42, 141.0)]
+PEN_L = [(27, 128.0), (37, 130.5), (47, 133.0)]
+
+
+def test_pennant_is_a_flag_whose_lines_meet() -> None:
+    bars = pole_shape(PEN_H, PEN_L, tail=[(47, 136.0), (60, 162.0), (80, 162.0)])
+    res = run(bars, TREND)
+    assert [d.kind for d in res.detections] == ["pennant"]
+    d = res.detections[0]
+    assert d.direction == "up" and d.status == "confirmed" and d.confirmed_ts == ts(50)
+    assert d.detail["end_width_atr"] == pytest.approx(7.0 / 6.0)
+
+
+def test_later_bars_do_not_change_a_trend_detection() -> None:
+    full = run(ascending(), ["ascending_triangle"]).detections[0]
+    cut = shape(ASC_H, ASC_L, [(55, 115.0), (58, 115.0)])  # ends the bar after it is known
+    early = run(cut, ["ascending_triangle"]).detections[0]
+    assert early.id == full.id and early.points == full.points
+    assert early.status == "pending" and early.confirmed_ts is None
+
+
+def test_history_counts_trend_detections() -> None:
+    res = run(ascending(), ["ascending_triangle", "flag"])
+    rows = {h.kind: h for h in res.history}
+    assert rows["ascending_triangle"].count == 1 and rows["ascending_triangle"].followed == 1
+    assert rows["flag"].count == 0
+
+
+# --- random-walk false-positive rates --------------------------------------------------------
+
+
+def random_walk(seed: int, n: int = 20_000) -> StatBars:
+    rng = np.random.default_rng(seed)
+    close = 100.0 * np.exp(np.cumsum(rng.normal(0.0, 0.004, n)))
+    open_ = np.concatenate([[100.0], close[:-1]])
+    wick = np.abs(rng.normal(0.0, 0.002, (2, n))) * close
+    return StatBars(
+        ts=np.arange(n, dtype=np.int64) * DAY,
+        high=np.maximum(open_, close) + wick[0],
+        low=np.minimum(open_, close) - wick[1],
+        close=close,
+        volume=np.full(n, 1000.0),
+        volume_missing=np.zeros(n, dtype=np.bool_),
+    )
+
+
+def test_random_walk_false_positive_rates_are_bounded() -> None:
+    """On seeded random walks (20,000 bars, k=5) the channel covers about 12% of the bars (the
+    2D.2 rule covered about 87%) and each new shape appears at most about once per 1,000 bars.
+    Measured on seeds 0 to 4 (see docs/ANALYSIS.md): the bounds below are looser than those."""
+    n = 20_000
+    cover = []
+    dens: dict[str, list[float]] = {k: [] for k in TREND}
+    for seed in range(5):
+        found = pt.detect_all(
+            random_walk(seed), tf="1D", k=5, kinds=["channel", *TREND], horizon=20
+        )
+        assert found is not None
+        every, _ = found
+        cover.append(sum((d.end_ts - d.start_ts) // DAY + 1 for d in every["channel"]) / n)
+        for kind in TREND:
+            dens[kind].append(len(every[kind]) * 1000.0 / n)
+    assert max(cover) <= 0.2, cover
+    assert float(np.mean(cover)) <= 0.16, cover
+    for kind, v in dens.items():
+        assert float(np.mean(v)) <= 1.0, (kind, v)
+    assert sum(float(np.mean(v)) for v in dens.values()) <= 3.0

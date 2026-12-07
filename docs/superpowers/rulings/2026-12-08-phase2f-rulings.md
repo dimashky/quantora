@@ -35,3 +35,8 @@ Decisions made while building the research scanner (plan `docs/superpowers/plans
 - Ruling: caveat text per row joins "N flagged bars", "N bars stale" and "provisional" with semicolons, and says "None" when there is nothing to report, so no cell is empty or colour-only. Missing values read "n/a".
 - Ruling: Cancel and Pause need no confirmation (a scan writes nothing until it completes). An interrupted or cancelled scan shows a plain sentence and no run.
 - Ruling: the keyboard e2e shows the skipped state on the seeded DEMO data (fewer than 60 bars at 30m); a result row's Open is covered by vitest.
+- Ruling: the workload bench's scan is universe all, 1D, with a benchmark and `abs_corr_change` as the sort, and two conditions every instrument passes, so the correlation features and the full 500-row hit list are exercised (worst case for work, not a typical scan).
+- Ruling: the bench runs in process through the app's `TestClient`; the chart workload is `POST /analysis/series` with a cleared cache over a 20,000-bar window of the 2.6M-bar 1m series; requests are issued one at a time while the tasks run, grouped by the scan and chart task states at the start of each round.
+- Ruling: synthetic equity bars use a weekdays-only calendar; about 10% of instruments carry volume 0 with a `missing_volume` issue; the pass criterion (peak footprint) covers the whole run including library synthesis; the smallest scan batch is reported excluding the final remainder batch.
+- Ruling: results from runs made while an app test run was active were discarded; the committed runs were made with none active (checked before and after each).
+

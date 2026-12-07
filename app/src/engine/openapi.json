@@ -2305,6 +2305,241 @@
         "title": "Metrics",
         "type": "object"
       },
+      "ModelPoolBody": {
+        "additionalProperties": false,
+        "properties": {
+          "budget_mb": {
+            "title": "Budget Mb",
+            "type": "integer"
+          },
+          "resident": {
+            "title": "Resident",
+            "type": "integer"
+          },
+          "slots": {
+            "title": "Slots",
+            "type": "integer"
+          },
+          "used_mb": {
+            "title": "Used Mb",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "slots",
+          "resident",
+          "used_mb",
+          "budget_mb"
+        ],
+        "title": "ModelPoolBody",
+        "type": "object"
+      },
+      "ModelStatusBody": {
+        "additionalProperties": false,
+        "properties": {
+          "backend": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backend"
+          },
+          "backend_requested": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backend Requested"
+          },
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "channels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "environment_ready": {
+            "title": "Environment Ready",
+            "type": "boolean"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/_ModelProblem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "idle_unload_s": {
+            "title": "Idle Unload S",
+            "type": "integer"
+          },
+          "install_task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Install Task Id"
+          },
+          "installed": {
+            "title": "Installed",
+            "type": "boolean"
+          },
+          "last_load_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Load Ms"
+          },
+          "last_peak_mb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Peak Mb"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "licence": {
+            "title": "Licence",
+            "type": "string"
+          },
+          "max_context": {
+            "title": "Max Context",
+            "type": "integer"
+          },
+          "max_horizon": {
+            "title": "Max Horizon",
+            "type": "integer"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "outputs": {
+            "enum": [
+              "sample_paths",
+              "quantiles"
+            ],
+            "title": "Outputs",
+            "type": "string"
+          },
+          "pending_runs": {
+            "title": "Pending Runs",
+            "type": "integer"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "uses_volume": {
+            "title": "Uses Volume",
+            "type": "boolean"
+          },
+          "variant": {
+            "title": "Variant",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "family",
+          "variant",
+          "licence",
+          "revision",
+          "state",
+          "installed",
+          "environment_ready",
+          "missing",
+          "bytes",
+          "outputs",
+          "channels",
+          "uses_volume",
+          "max_context",
+          "max_horizon",
+          "pending_runs",
+          "idle_unload_s"
+        ],
+        "title": "ModelStatusBody",
+        "type": "object"
+      },
+      "ModelsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelStatusBody"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "pool": {
+            "$ref": "#/components/schemas/ModelPoolBody"
+          }
+        },
+        "required": [
+          "models",
+          "pool"
+        ],
+        "title": "ModelsResponse",
+        "type": "object"
+      },
       "MomentumNow": {
         "properties": {
           "label": {
@@ -5648,6 +5883,36 @@
         ],
         "title": "WindowCorr",
         "type": "object"
+      },
+      "_ModelProblem": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "_ModelProblem",
+        "type": "object"
       }
     }
   },
@@ -7084,9 +7349,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response List Models Models Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ModelsResponse"
                 }
               }
             },

@@ -1715,6 +1715,78 @@ export interface components {
             /** Wired Bytes */
             wired_bytes: number;
         };
+        /** ModelPoolBody */
+        ModelPoolBody: {
+            /** Budget Mb */
+            budget_mb: number;
+            /** Resident */
+            resident: number;
+            /** Slots */
+            slots: number;
+            /** Used Mb */
+            used_mb: number;
+        };
+        /** ModelStatusBody */
+        ModelStatusBody: {
+            /** Backend */
+            backend?: string | null;
+            /** Backend Requested */
+            backend_requested?: string | null;
+            /** Bytes */
+            bytes: number;
+            /** Channels */
+            channels: string[];
+            /** Environment Ready */
+            environment_ready: boolean;
+            error?: components["schemas"]["_ModelProblem"] | null;
+            /** Family */
+            family: string;
+            /** Id */
+            id: string;
+            /** Idle Unload S */
+            idle_unload_s: number;
+            /** Install Task Id */
+            install_task_id?: string | null;
+            /** Installed */
+            installed: boolean;
+            /** Last Load Ms */
+            last_load_ms?: number | null;
+            /** Last Peak Mb */
+            last_peak_mb?: number | null;
+            /** Last Used At */
+            last_used_at?: number | null;
+            /** Licence */
+            licence: string;
+            /** Max Context */
+            max_context: number;
+            /** Max Horizon */
+            max_horizon: number;
+            /** Missing */
+            missing: string[];
+            /** Name */
+            name: string;
+            /**
+             * Outputs
+             * @enum {string}
+             */
+            outputs: "sample_paths" | "quantiles";
+            /** Pending Runs */
+            pending_runs: number;
+            /** Revision */
+            revision: string;
+            /** State */
+            state: string;
+            /** Uses Volume */
+            uses_volume: boolean;
+            /** Variant */
+            variant: string;
+        };
+        /** ModelsResponse */
+        ModelsResponse: {
+            /** Models */
+            models: components["schemas"]["ModelStatusBody"][];
+            pool: components["schemas"]["ModelPoolBody"];
+        };
         /** MomentumNow */
         MomentumNow: {
             /** Label */
@@ -2747,6 +2819,15 @@ export interface components {
             /** N */
             n: number;
         };
+        /** _ModelProblem */
+        _ModelProblem: {
+            /** Code */
+            code: string;
+            /** Hint */
+            hint?: string | null;
+            /** Message */
+            message: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -3661,9 +3742,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ModelsResponse"];
                 };
             };
         };

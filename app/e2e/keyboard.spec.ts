@@ -350,5 +350,10 @@ test("the scanner runs a preset on the seeded data and says why DEMO was skipped
   await expect(page.getByText(/values are as of then/)).toBeVisible();
   await expect(page.getByText("Nothing matched")).toBeVisible();
   await page.getByText(/\d+ skipped/).click();
-  await expect(page.getByText(/DEMO: .*fewer than 60 bars/)).toBeVisible();
+  // The engine's own sentence, word for word, on DEMO's own list item.
+  await expect(
+    page.getByRole("listitem").filter({
+      hasText: /^DEMO: Only \d+ 30m bars; at least 60 are needed\.$/,
+    }),
+  ).toBeVisible();
 });

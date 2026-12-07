@@ -171,7 +171,7 @@ async def test_instrument_under_60_bars_is_skipped_with_reason(eng: EngineContex
     assert rec.result["scanned"] == 2 and rec.result["skipped"] == 2 and rec.result["matched"] == 2
     skipped = {s["symbol"]: s["reason"] for s in eng.scans.skipped(run_id)}
     assert set(skipped) == {"SHORT", "EMPTY"}
-    assert "40" in skipped["SHORT"] and "60" in skipped["SHORT"]
+    assert skipped["SHORT"] == "Only 40 1D bars; at least 60 are needed."  # the app shows it
     assert "no 1D bars" in skipped["EMPTY"]
     assert {h["symbol"] for h in eng.scans.hits(run_id)} == {"S000", "S001"}
     run = eng.scans.get_run(run_id)

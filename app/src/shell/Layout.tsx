@@ -14,6 +14,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { Dashboard } from "../screens/Dashboard";
 import { Data } from "../screens/Data";
 import { Onboarding } from "../screens/Onboarding";
+import { Scanner } from "../screens/Scanner";
 import { Settings } from "../screens/Settings";
 import { Watchlists } from "../screens/Watchlists";
 import { useSettings } from "../shared/settings";
@@ -83,6 +84,8 @@ export function Layout() {
               </Suspense>
             ) : screen === "watchlists" ? (
               <Watchlists />
+            ) : screen === "scanner" ? (
+              <Scanner />
             ) : screen === "data" ? (
               <Data />
             ) : screen === "system" ? (

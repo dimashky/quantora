@@ -46,6 +46,9 @@ vi.mock("../screens/AssetWorkspace", () => ({
 vi.mock("../screens/Watchlists", () => ({
   Watchlists: () => <p>Watchlists screen</p>,
 }));
+vi.mock("../screens/Scanner", () => ({
+  Scanner: () => <p>Scanner screen</p>,
+}));
 vi.mock("../screens/Data", () => ({
   Data: () => <p>Data screen</p>,
 }));
@@ -255,6 +258,7 @@ describe("Rail", () => {
     "Dashboard",
     "Asset",
     "Watchlists",
+    "Scanner",
     "Data",
     "System",
     "Settings",
@@ -296,7 +300,7 @@ describe("Rail", () => {
     const items = within(nav).getAllByRole("button");
     expect(items.map((b) => b.getAttribute("aria-label"))).toEqual(NAMES);
     // Roving tabindex: only the current screen is in the tab order.
-    expect(items.map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1]);
+    expect(items.map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1]);
     expect(items[0]?.getAttribute("aria-current")).toBe("page");
 
     await user.tab();
@@ -307,7 +311,7 @@ describe("Rail", () => {
     await user.keyboard("{ArrowDown}");
     expect(document.activeElement).toBe(items[1]);
     await user.keyboard("{ArrowUp}{ArrowUp}");
-    expect(document.activeElement).toBe(items[5]); // wraps to the end
+    expect(document.activeElement).toBe(items[6]); // wraps to the end
     await user.keyboard("{Home}");
     expect(document.activeElement).toBe(items[0]);
     await user.keyboard("{End}{ArrowDown}");
@@ -315,7 +319,7 @@ describe("Rail", () => {
 
     await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
     expect(items[2]?.getAttribute("aria-current")).toBe("page");
-    expect(items.map((b) => b.tabIndex)).toEqual([-1, -1, 0, -1, -1, -1]);
+    expect(items.map((b) => b.tabIndex)).toEqual([-1, -1, 0, -1, -1, -1, -1]);
     const main = screen.getByRole("main");
     expect(within(main).getByRole("heading", { level: 1 }).textContent).toBe(
       "Watchlists",
@@ -327,6 +331,23 @@ describe("Rail", () => {
     await user.click(document.body);
     await user.tab();
     expect(document.activeElement).toBe(items[2]);
+  });
+
+  it("Scanner is reachable in the rail by keyboard", async () => {
+    const user = userEvent.setup();
+    ready();
+    wrap(<Layout />);
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    const items = within(nav).getAllByRole("button");
+    expect(items[3]?.getAttribute("aria-label")).toBe("Scanner");
+    await user.tab();
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{Enter}");
+    expect(items[3]?.getAttribute("aria-current")).toBe("page");
+    const main = screen.getByRole("main");
+    expect(within(main).getByRole("heading", { level: 1 }).textContent).toBe(
+      "Scanner",
+    );
+    expect(within(main).getByText("Scanner screen")).toBeTruthy();
   });
 
   it("every screen shows its content or a placeholder that names it", async () => {
@@ -351,9 +372,11 @@ describe("Rail", () => {
               ? "System monitor"
               : name === "Watchlists"
                 ? "Watchlists screen"
-                : name === "Data"
-                  ? "Data screen"
-                  : "Resources",
+                : name === "Scanner"
+                  ? "Scanner screen"
+                  : name === "Data"
+                    ? "Data screen"
+                    : "Resources",
         ),
       ).toBeTruthy();
     }

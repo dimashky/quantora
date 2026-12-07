@@ -57,6 +57,17 @@ function WatchlistsIcon() {
   );
 }
 
+/** A magnifier over rows: look across many instruments. */
+function ScannerIcon() {
+  return (
+    <Icon>
+      <circle cx="8.5" cy="8.5" r="4.5" />
+      <path d="M12 12l5 5" />
+      <path d="M6.5 8.5h4" />
+    </Icon>
+  );
+}
+
 /** A stored dataset. */
 function DataIcon() {
   return (
@@ -94,6 +105,7 @@ export const SCREEN_ICONS: Readonly<Record<Screen, () => ReactElement>> = {
   dashboard: DashboardIcon,
   asset: AssetIcon,
   watchlists: WatchlistsIcon,
+  scanner: ScannerIcon,
   data: DataIcon,
   system: SystemIcon,
   settings: SettingsIcon,

@@ -1123,6 +1123,11 @@ export interface components {
         Detection: {
             /** Adverse Atr */
             adverse_atr: number | null;
+            /**
+             * Broke Other Way
+             * @default false
+             */
+            broke_other_way: boolean;
             /** Confirmed Ts */
             confirmed_ts: number | null;
             /** Detail */
@@ -1316,6 +1321,8 @@ export interface components {
         };
         /** HistoryRow */
         HistoryRow: {
+            /** Broke Other Way */
+            broke_other_way: number;
             /** Classified */
             classified: number;
             /** Count */

@@ -798,6 +798,11 @@
             ],
             "title": "Adverse Atr"
           },
+          "broke_other_way": {
+            "default": false,
+            "title": "Broke Other Way",
+            "type": "boolean"
+          },
           "confirmed_ts": {
             "anyOf": [
               {
@@ -1378,6 +1383,10 @@
       },
       "HistoryRow": {
         "properties": {
+          "broke_other_way": {
+            "title": "Broke Other Way",
+            "type": "integer"
+          },
           "classified": {
             "title": "Classified",
             "type": "integer"
@@ -1456,6 +1465,7 @@
           "opposed",
           "neither",
           "pending",
+          "broke_other_way",
           "median_favourable_atr",
           "median_adverse_atr",
           "small_sample"

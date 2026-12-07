@@ -221,3 +221,34 @@ def test_scan_makes_no_network_calls(
     assert calls == []
     rows = ctx.app_db.execute("SELECT kind FROM audit_log WHERE kind LIKE 'egress%'")
     assert rows == []
+
+
+def test_scan_hit_integers_stay_integers_and_scope_is_an_enum(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext
+) -> None:
+    seed(ctx, 3)
+    run_scan(client, auth)
+    raw = client.get("/analysis/scan/runs/1", headers=auth).text
+    hit = json.loads(raw)["hits"][0]
+    assert type(hit["features"]["breakout"]) is int
+    assert type(hit["features"]["flagged_bars"]) is int
+    assert type(hit["features"]["last_ts"]) is int and type(hit["caveats"]["last_ts"]) is int
+    assert "e+" not in raw  # no 1.7e12
+    schema = client.get("/openapi.json", headers=auth).json()["components"]["schemas"]
+    assert set(schema["ScanCaveats"]["properties"]["volume_scope"]["enum"]) == {
+        "single_venue", "consolidated", "unknown",
+    }  # fmt: skip
+
+
+def test_an_old_stored_run_still_loads_after_the_request_model_changes(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext
+) -> None:
+    seed(ctx, 3)
+    run_scan(client, auth)
+    row = ctx.scans.get_run(1)
+    assert row is not None
+    config = {**row.config, "a_field_removed_since": 1}  # a key today's request model lacks
+    ctx.app_db.execute("UPDATE scan_runs SET config = ? WHERE id = 1", (json.dumps(config),))
+    r = client.get("/analysis/scan/runs", headers=auth)
+    assert r.status_code == 200 and r.json()[0]["config"]["tf"] == "1D"
+    assert client.get("/analysis/scan/runs/1", headers=auth).status_code == 200

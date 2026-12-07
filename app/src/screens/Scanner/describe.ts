@@ -65,6 +65,7 @@ export function caveatText(c: {
   flagged_bars: number;
   stale_bars: number | null;
   provisional: boolean;
+  volume_scope: "single_venue" | "consolidated" | "unknown";
 }): string {
   const parts: string[] = [];
   if (c.flagged_bars > 0)
@@ -76,5 +77,7 @@ export function caveatText(c: {
       `${String(c.stale_bars)} ${c.stale_bars === 1 ? "bar" : "bars"} stale`,
     );
   if (c.provisional) parts.push("provisional");
+  if (c.volume_scope === "single_venue") parts.push("single-venue volume");
+  if (c.volume_scope === "unknown") parts.push("volume scope unknown");
   return parts.length === 0 ? "None" : parts.join("; ");
 }

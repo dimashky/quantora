@@ -252,7 +252,9 @@ def _scan_one(
         "flagged_bars": flagged,
         "stale_bars": feats["stale_bars"],
         "provisional": floor_set or (iid, tf) in syncing,
-        "volume_scope": cov.volume_scope,
+        "volume_scope": cov.volume_scope
+        if cov.volume_scope in ("single_venue", "consolidated")
+        else "unknown",
         "last_ts": feats["last_ts"],
     }
     return (

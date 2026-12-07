@@ -2066,8 +2066,11 @@ export interface components {
             provisional: boolean;
             /** Stale Bars */
             stale_bars: number | null;
-            /** Volume Scope */
-            volume_scope: string;
+            /**
+             * Volume Scope
+             * @enum {string}
+             */
+            volume_scope: "single_venue" | "consolidated" | "unknown";
         };
         /** ScanHit */
         ScanHit: {
@@ -2083,7 +2086,7 @@ export interface components {
         };
         /** ScanRun */
         ScanRun: {
-            config: components["schemas"]["ScanBody"];
+            config: components["schemas"]["ScanRunConfig"];
             /** Created At */
             created_at: number;
             /** Definitions Version */
@@ -2101,6 +2104,39 @@ export interface components {
              * @constant
              */
             status: "completed";
+        };
+        /**
+         * ScanRunConfig
+         * @description A stored run's request, read back leniently: a key the request model has since dropped
+         *     is ignored, so an old run still opens (a new request is still validated strictly).
+         */
+        ScanRunConfig: {
+            /**
+             * Adjust
+             * @default split
+             * @enum {string}
+             */
+            adjust: "raw" | "split";
+            /** Benchmark Id */
+            benchmark_id?: number | null;
+            /** Conditions */
+            conditions: components["schemas"]["Condition"][];
+            /**
+             * Sessions
+             * @default all
+             * @enum {string}
+             */
+            sessions: "regular" | "all";
+            /** Sort */
+            sort?: string | null;
+            /** Sort Dir */
+            sort_dir?: ("asc" | "desc") | null;
+            /**
+             * Tf
+             * @enum {string}
+             */
+            tf: "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1D" | "1W" | "1M";
+            universe: components["schemas"]["Universe"];
         };
         /** ScanRunDetail */
         ScanRunDetail: {

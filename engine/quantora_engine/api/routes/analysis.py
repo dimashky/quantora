@@ -781,14 +781,14 @@ class ScanCaveats(BaseModel):
     flagged_bars: int
     stale_bars: int | None
     provisional: bool
-    volume_scope: str
+    volume_scope: Literal["single_venue", "consolidated", "unknown"]
     last_ts: int
 
 
 class ScanHit(BaseModel):
     instrument_id: int
     symbol: str
-    features: dict[str, float | None]
+    features: dict[str, float | int | None]  # counts and times stay integers
     caveats: ScanCaveats
 
 
@@ -798,11 +798,18 @@ class ScanSkipped(BaseModel):
     reason: str
 
 
+class ScanRunConfig(ScanBody):
+    """A stored run's request, read back leniently: a key the request model has since dropped
+    is ignored, so an old run still opens (a new request is still validated strictly)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+
 class ScanRun(BaseModel):
     id: int
     created_at: int  # epoch ms: when the scan finished; values are as of then
     status: Literal["completed"]
-    config: ScanBody
+    config: ScanRunConfig
     matched: int
     scanned: int
     skipped_count: int
@@ -831,7 +838,7 @@ def _scan_run(row: ScanRunRow) -> ScanRun:
         id=row.id,
         created_at=row.created_at,
         status="completed",
-        config=ScanBody.model_validate(row.config),
+        config=ScanRunConfig.model_validate(row.config),
         matched=row.matched,
         scanned=row.scanned,
         skipped_count=row.skipped_count,

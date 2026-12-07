@@ -75,6 +75,7 @@ def _no_resource_leaks(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     for rm in created:
         snap = rm.snapshot()
         assert snap["used_mb"] == 0, f"leaked memory: {snap}"
+        assert snap["model_used_mb"] == 0, f"leaked model memory: {snap}"
         assert snap["active"] == [], f"leaked leases: {snap}"
 
 

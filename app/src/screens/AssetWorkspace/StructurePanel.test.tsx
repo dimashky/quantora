@@ -163,6 +163,7 @@ const row = (over: Partial<Row> = {}): Row => ({
   opposed: 5,
   neither: 3,
   pending: 5,
+  broke_other_way: 3,
   median_favourable_atr: 1.8,
   median_adverse_atr: 0.9,
   small_sample: false,
@@ -265,6 +266,8 @@ describe("StructurePanel Patterns", () => {
       h.getByText("followed 12, opposed 5, neither 3 (of 20 classified)"),
     ).toBeTruthy();
     expect(h.getByText("5 pending")).toBeTruthy();
+    // Detections whose other line broke first are counted, not hidden.
+    expect(h.getByText("3 broke the other line first")).toBeTruthy();
     expect(h.getByText("favourable 1.8 ATR, adverse 0.9 ATR")).toBeTruthy();
     // No wording that says what will happen.
     expect(screen.queryByText(/\bwill\b/i)).toBeNull();
@@ -314,7 +317,7 @@ describe("StructurePanel Patterns", () => {
     expect(within(at(rows, 1)).queryByText(/base rate/i)).toBeNull();
     expect(
       within(at(rows, 2)).getByText(
-        /12% of the bars of a random walk.*base rate/,
+        /12% of the bars at k=5 and 23% at k=2.*base rate/,
       ),
     ).toBeTruthy();
     expect(

@@ -205,7 +205,7 @@ const STATUS: Record<string, string> = {
   pending: "Pending",
 };
 
-/** What the rule names, never what will happen. */
+/** The side whose line the rule watches for a close, never what will happen. */
 const DIRECTION: Record<string, string> = {
   down: "Down",
   up: "Up",
@@ -338,7 +338,8 @@ function PatternsBlock({
               {plural(d.detections.length, "pattern")} in this range, most
               recent first
               {d.detections.length >= 40 ? " (the 40 most recent)" : ""}. The
-              direction is the one each rule names; it is not a forecast.
+              side is the one each rule watches for a close through its line; it
+              is not a forecast.
             </p>
             <div
               className="q-struct-scroll"
@@ -354,7 +355,7 @@ function PatternsBlock({
                   <tr>
                     <th scope="col">Pattern</th>
                     <th scope="col">Status</th>
-                    <th scope="col">Direction named by the rule</th>
+                    <th scope="col">Side the rule watches</th>
                     <th scope="col">From</th>
                     <th scope="col">To</th>
                     <th scope="col">Confirmed</th>
@@ -392,7 +393,9 @@ function PatternsBlock({
               forecast). Followed means the close moved 1 ATR the way the rule
               names (for ranges, channels and symmetrical triangles, the
               breakout side) before it moved 1 ATR the other way, counted from
-              the close that confirmed the pattern.
+              the close that confirmed the pattern. A triangle, wedge, flag or
+              pennant whose other line broke first is never confirmed; it is
+              counted in the last column, not in the outcomes.
             </p>
             <div
               className="q-struct-scroll"
@@ -410,6 +413,7 @@ function PatternsBlock({
                     <th scope="col">Seen</th>
                     <th scope="col">{`Outcome within ${horizon} bars`}</th>
                     <th scope="col">Pending</th>
+                    <th scope="col">Broke the other way</th>
                     <th scope="col">Median moves</th>
                   </tr>
                 </thead>
@@ -425,15 +429,16 @@ function PatternsBlock({
                         ) : null}
                         {h.kind === "channel" ? (
                           <span className="q-ev-note q-struct-warn">
-                            The channel rule still fits about 12% of the bars of
-                            a random walk, so read this row as a base rate, not
-                            as an edge.
+                            On a random walk the channel rule still fits about
+                            12% of the bars at k=5 and 23% at k=2, so read this
+                            row as a base rate, not as an edge.
                           </span>
                         ) : null}
                       </td>
                       <td>{count(h.count)}</td>
                       <td className="q-struct-history">{`followed ${count(h.followed)}, opposed ${count(h.opposed)}, neither ${count(h.neither)} (of ${count(h.classified)} classified)`}</td>
                       <td>{`${count(h.pending)} pending`}</td>
+                      <td>{`${count(h.broke_other_way)} broke the other line first`}</td>
                       <td className="q-struct-history">{`favourable ${atr(h.median_favourable_atr)}, adverse ${atr(h.median_adverse_atr)}`}</td>
                     </tr>
                   ))}

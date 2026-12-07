@@ -140,6 +140,33 @@ describe("patternLines", () => {
     );
   });
 
+  it("patternLines draws wedges in the quiet colour whatever side the rule watches", () => {
+    for (const [kind, direction] of [
+      ["rising_wedge", "down"],
+      ["falling_wedge", "up"],
+    ] as const) {
+      const lines = patternLines(
+        [{ ...channel(), id: `${kind}:1`, kind, direction }],
+        tokens,
+      );
+      expect(lines.length).toBeGreaterThan(0);
+      expect(lines.every((l) => l.color === "#mist")).toBe(true);
+    }
+    // a triangle still takes the colour of the side its rule watches
+    const tri = patternLines(
+      [
+        {
+          ...channel(),
+          id: "ascending_triangle:1",
+          kind: "ascending_triangle",
+          direction: "up",
+        },
+      ],
+      tokens,
+    );
+    expect(tri.every((l) => l.color === "#rise")).toBe(true);
+  });
+
   it("patternLines colours up with the rise token", () => {
     const [outline] = patternLines(
       [doubleTop({ kind: "double_bottom", direction: "up" })],

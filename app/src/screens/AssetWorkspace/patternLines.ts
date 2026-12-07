@@ -3,10 +3,12 @@
  * defining points, plus its neckline (double tops and bottoms, head and shoulders) or its
  * parallel or converging edges (ranges, channels, triangles, wedges, flags and pennants, the
  * last two with their pole as a short extra line). A confirmed pattern is solid and an unconfirmed or
- * pending one is dashed; the colour follows the direction the pattern implies (fall for
- * down, rise for up, the quiet colour for either side). The label at the end of the outline
- * says the kind (and "unconfirmed" or "pending") in words, so neither colour nor dash is the
- * only cue.
+ * pending one is dashed; the colour follows the side the rule watches for a close through
+ * the line (fall colour for down, rise colour for up, the quiet colour for either side), which
+ * is not a forecast. Wedges are always drawn in the quiet colour: a rising wedge watches the
+ * down side by rule, and a fall colour on a rising shape would read as a call. The label at
+ * the end of the outline says the kind (and "unconfirmed" or "pending") in words, so neither
+ * colour nor dash is the only cue.
  */
 
 import type { components } from "../../engine/schema";
@@ -60,6 +62,12 @@ export const KIND_NAMES: Readonly<Record<Detection["kind"], string>> = {
   pennant: "pennant",
 };
 
+/** Kinds drawn in the quiet colour whatever side their rule watches (see the file header). */
+const NEUTRAL_KINDS: ReadonlySet<Detection["kind"]> = new Set([
+  "rising_wedge",
+  "falling_wedge",
+]);
+
 /** `double top`, or `double top, unconfirmed` while it is not confirmed. */
 export function patternLabel(d: Pick<Detection, "kind" | "status">): string {
   const name = KIND_NAMES[d.kind];
@@ -99,11 +107,11 @@ export function patternLines(
   const out: LineSpec[] = [];
   for (const d of detections.slice(0, MAX_PATTERN_LINES)) {
     const color =
-      d.direction === "down"
-        ? tokens.fall
-        : d.direction === "up"
-          ? tokens.rise
-          : tokens.mist;
+      NEUTRAL_KINDS.has(d.kind) || d.direction === "either"
+        ? tokens.mist
+        : d.direction === "down"
+          ? tokens.fall
+          : tokens.rise;
     const dashed = d.status !== "confirmed";
     const labelAbove = d.direction !== "up";
     const parts: [LinePart, Pt[]][] = edges(d.points) ?? [

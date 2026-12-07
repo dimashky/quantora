@@ -45,6 +45,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = '-m "not live and not model"'
 testpaths = ["tests"]
+pythonpath = ["workers/kronos"]
 markers = [
     "live: hits real provider APIs (opt-in, deselected by default)",
     "model: real model weights and the Kronos pin (opt-in, deselected by default)",
@@ -65,6 +66,7 @@ ignore_missing_imports = true
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+extend-exclude = ["workers/kronos/vendor"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

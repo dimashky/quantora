@@ -42,6 +42,7 @@ class ModelSpec:
     peak_mb: int
     code_repo: str | None = None
     code_commit: str | None = None
+    vendor_tree_sha256: str | None = None
 
 
 def _kronos_base() -> ModelSpec:
@@ -92,6 +93,7 @@ def _kronos_base() -> ModelSpec:
         peak_mb=902,
         code_repo="shiyu-coder/Kronos",
         code_commit="67b630e67f6a18c9e9be918d9b4337c960db1e9a",
+        vendor_tree_sha256="5a0704cdd708803d8fc6b518f7477d5e207a0f83fc38156c4e867de6f46ea4eb",
     )
 
 

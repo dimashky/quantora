@@ -25,3 +25,13 @@ Decisions made while building the research scanner (plan `docs/superpowers/plans
 - Ruling: an instrument whose bars cannot be read is skipped with the reason "The bars could not be read." (logged) rather than failing the scan; an instrument interrupted by cancel or shutdown is not counted, so a resume reads it again.
 - Ruling: `GET /analysis/scan/runs/{id}` for a pruned or unknown id is 404 `scan.not_found` with the hint to run the scan again.
 - Ruling: the scan audit row has kind `scan`, action `run` and detail `{run_id, matched, scanned, skipped}`; it is written in the same transaction as the run.
+
+## Rulings made in S2 (scanner screen)
+
+- Ruling: the scan on screen is whichever `scan_run` task the engine lists as active (queued, waiting, running, paused), latched until it ends, so reopening the screen finds a running scan and opens its run on completion. Its configuration is read from the task's `params.config`; Run stays disabled while it is active, whatever the form holds.
+- Ruling: a POST answered with a task whose configuration differs from the one sent (tf, adjust, sessions, universe, benchmark, conditions) shows "A scan was already running, so this one was not started" with that scan's own configuration.
+- Ruling: opening a run is stale-guarded (abort plus a request sequence), so an answer for an earlier request is dropped even after the screen returned to the same run.
+- Ruling: the benchmark select appears only when a condition or the sort uses `corr_change` or `abs_corr_change`; any instrument may be chosen. Sort offers the non-caveat features; blank means the first condition.
+- Ruling: caveat text per row joins "N flagged bars", "N bars stale" and "provisional" with semicolons, and says "None" when there is nothing to report, so no cell is empty or colour-only. Missing values read "n/a".
+- Ruling: Cancel and Pause need no confirmation (a scan writes nothing until it completes). An interrupted or cancelled scan shows a plain sentence and no run.
+- Ruling: the keyboard e2e shows the skipped state on the seeded DEMO data (fewer than 60 bars at 30m); a result row's Open is covered by vitest.

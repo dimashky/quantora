@@ -9,9 +9,10 @@ def test_models_requires_token_and_host(client: TestClient, auth: dict[str, str]
     assert denied.status_code in {401, 403}
 
 
-def test_get_models_empty_catalog(client: TestClient, auth: dict[str, str]) -> None:
+def test_get_models_lists_kronos_base(client: TestClient, auth: dict[str, str]) -> None:
     body = client.get("/models", headers=auth).json()
-    assert body["models"] == []
+    assert [item["id"] for item in body["models"]] == ["kronos-base"]
+    assert body["models"][0]["state"] == "not_installed"
     assert body["pool"]["budget_mb"] == 3072
     assert body["pool"]["used_mb"] == 0
 

@@ -71,8 +71,16 @@ def test_status_exposes_pressure_thresholds_equal_to_pressure_constants(
 
 
 def _wire(profile: Profile) -> dict[str, Any]:
-    """The profile as the API shows it (the cache cap is engine-internal)."""
-    return {k: v for k, v in vars(profile).items() if k != "analysis_cache_mb"}
+    """The profile as `/system/status` shows it. Cache and model fields stay off that route."""
+    hidden = {
+        "analysis_cache_mb",
+        "model_budget_mb",
+        "model_slots",
+        "model_idle_unload_s",
+        "default_samples",
+        "sample_batch",
+    }
+    return {k: v for k, v in vars(profile).items() if k not in hidden}
 
 
 def _audit(ctx: EngineContext) -> list[tuple[str, str, dict[str, Any]]]:

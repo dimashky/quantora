@@ -444,8 +444,10 @@ describe("Scanner results states", () => {
     renderScreen();
     await user.click(await screen.findByRole("button", { name: /^Open run/ }));
     expect(
-      await screen.findByText(/Nothing matched: 0 of 40 instruments met/),
+      await screen.findByText(/0 of 40 instruments met every condition/),
     ).toBeTruthy();
+    // Said once, not as a title and again in the sentence.
+    expect(screen.getAllByText(/Nothing matched/)).toHaveLength(1);
     expect(screen.queryByRole("table", { name: "Scan results" })).toBeNull();
   });
 

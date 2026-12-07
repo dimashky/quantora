@@ -136,9 +136,8 @@ export function Scanner() {
             </p>
             {shown.hits.length === 0 ? (
               <EmptyState title="Nothing matched">
-                Nothing matched: {shown.run.matched} of {shown.run.scanned}{" "}
-                instruments met every condition. Loosen a threshold or try
-                another timeframe.
+                {shown.run.matched} of {shown.run.scanned} instruments met every
+                condition. Loosen a threshold or try another timeframe.
               </EmptyState>
             ) : (
               <>

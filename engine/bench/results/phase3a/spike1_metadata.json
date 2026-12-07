@@ -1,0 +1,73 @@
+{
+  "spike": 1,
+  "part": "metadata",
+  "machine": {
+    "system": "Darwin",
+    "machine": "arm64",
+    "release": "27.2.0",
+    "python": "3.12.4",
+    "platform": "macOS-27.2.1-arm64-arm-64bit"
+  },
+  "code": {
+    "repo": "shiyu-coder/Kronos",
+    "commit": "67b630e67f6a18c9e9be918d9b4337c960db1e9a"
+  },
+  "weights": [
+    {
+      "role": "model",
+      "repo_id": "NeoQuasar/Kronos-base",
+      "revision": "2b554741eca47781b64468546e77fef3e85130e6",
+      "files": [
+        {
+          "path": "config.json",
+          "sha256": "77ebc3038b647709b92be002f801d72e1a385f4c8c2c5aa1cc6cf21fcfe44eb2",
+          "bytes": 228,
+          "hosts": [
+            "huggingface.co"
+          ]
+        },
+        {
+          "path": "model.safetensors",
+          "sha256": "abff193acab6db1a0368e9773e75799d11403b6d054ee6d5f0a11aeabc5f4b83",
+          "bytes": 409264008,
+          "hosts": [
+            "huggingface.co",
+            "us.aws.cdn.hf.co"
+          ]
+        }
+      ]
+    },
+    {
+      "role": "tokenizer",
+      "repo_id": "NeoQuasar/Kronos-Tokenizer-base",
+      "revision": "0e0117387f39004a9016484a186a908917e22426",
+      "files": [
+        {
+          "path": "config.json",
+          "sha256": "2366e7ccfec76cbc19cf3c4c1b9c5d901be336ca1e83f2d2292c9bff381b77a2",
+          "bytes": 301,
+          "hosts": [
+            "huggingface.co"
+          ]
+        },
+        {
+          "path": "model.safetensors",
+          "sha256": "59d85f6af76a2c3b8240ea06cb21db4213b4eeca053f246b23e29cf832fc6bee",
+          "bytes": 15842368,
+          "hosts": [
+            "huggingface.co",
+            "us.aws.cdn.hf.co"
+          ]
+        }
+      ]
+    }
+  ],
+  "redirect_hosts": [
+    "huggingface.co",
+    "us.aws.cdn.hf.co"
+  ],
+  "weight_suffixes": [
+    ".json",
+    ".safetensors"
+  ]
+}

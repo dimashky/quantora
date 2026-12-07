@@ -327,6 +327,7 @@ class EngineContext:
             self.update_settings(SettingsPatch(profile_override=name))
             profile = self.effective_profile()
             self.rm.set_profile(profile)
+            await self.models.on_profile(profile)
             await self._apply_duckdb_limits(profile)
         log.info("Resource profile is now %s.", profile.name)
         return profile

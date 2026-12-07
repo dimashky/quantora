@@ -110,7 +110,7 @@ PARALLEL = 0.25  # a flag's width at its end differs from the start by at most t
 FLAT = 0.15  # an edge is flat when it moves at most this share of the start width
 COVER = 0.6  # each edge's pivots span at least this share of the shape
 SPAN_FLAG = (10, 30)
-SPAN_TREND = (31, 250)
+SPAN_TREND = (SPAN_FLAG[1] + 1, 250)  # 31 to 250: no gap and no overlap with the flags
 POLE_BARS, POLE_ATR, POLE_SHARE = (3, 30), 4.0, 0.5
 
 RULES: dict[str, str] = {
@@ -153,12 +153,14 @@ RULES: dict[str, str] = {
         "either parallel line, looked for during the 60 bars after the run ends."
     ),
     "ascending_triangle": (
-        "Lines fitted through the last three pivot highs and the last three pivot lows, every "
-        "pivot within 0.5 ATR of its line, over 31 to 250 bars, at least 2 ATR apart at the "
-        "start and at most 60% of that width at the last pivot. The upper line is flat (moves "
-        "at most 15% of the start width) and the lower line rises. Confirmed by the first "
-        "close above the upper line, looked for during the 60 bars after the last pivot is "
-        "known; a close below the lower line first, or the lines meeting, ends the search."
+        "Lines fitted through the last three pivot highs and the last three pivot lows (the "
+        "three of each side spanning at least 60% of the shape), every pivot within 0.5 ATR of "
+        "its line, over 31 to 250 bars, at least 2 ATR apart at the start and, at the last "
+        "pivot, more than 10% and at most 60% of that width apart. The upper line is flat "
+        "(moves at most 15% of the start width) and the lower line rises by more than 15%. "
+        "Confirmed by the first close above the upper line, looked for during the 60 bars "
+        "after the last pivot is known; a close below the lower line first, or the lines "
+        "meeting, ends the search."
     ),
     "descending_triangle": (
         "As an ascending triangle, with a flat lower line and a falling upper line. Confirmed "
@@ -184,18 +186,21 @@ RULES: dict[str, str] = {
         "known; a close below the lower line first, or the lines meeting, ends the search."
     ),
     "flag": (
-        "A run of 3 to 30 bars that moved the close at least 4 ATR (the pole), followed by "
-        "lines fitted as for a triangle over 10 to 30 bars, at most half the pole wide, "
-        "roughly parallel (the width at the last pivot within 25% of the start), and drifting "
-        "against the pole. Confirmed by the first close through the line on the pole's side "
-        "(above the upper line after a rise, below the lower line after a fall), looked for "
-        "during the 60 bars after the last pivot is known; a close through the other line "
-        "first ends the search."
+        "A pole: the largest move of the close, from a close 3 to 30 bars before the shape's "
+        "first pivot to the close at that pivot, at least 4 ATR. Then lines fitted as for a "
+        "triangle over 10 to 30 bars (each side's three pivots spanning at least 60% of the "
+        "shape), at most half the pole wide at the start, roughly parallel (the width at the "
+        "last pivot within 25% of the start) "
+        "and drifting against the pole (the two lines move on average at least 10% of the "
+        "start width the other way). Confirmed by the first close through the line on the "
+        "pole's side (above the upper line after a rise, below the lower line after a fall), "
+        "looked for during the 60 bars after the last pivot is known; a close through the "
+        "other line first, or the lines meeting, ends the search."
     ),
     "pennant": (
-        "As a flag, but the two lines meet: at the last pivot they are at most 60% of the "
-        "start width apart, with no condition on their slopes. Confirmed as a flag is, looked "
-        "for during the 60 bars after the last pivot is known."
+        "As a flag, but the two lines meet: at the last pivot they are more than 10% and at "
+        "most 60% of the start width apart, with no condition on their slopes. Confirmed as a "
+        "flag is, looked for during the 60 bars after the last pivot is known."
     ),
 }
 
@@ -240,6 +245,8 @@ class Detection(BaseModel):
     favourable_atr: float | None
     adverse_atr: float | None
     detail: dict[str, float | int | None]
+    # a close went through the other line before any close through the confirming one
+    broke_other_way: bool = False
 
 
 class HistoryRow(BaseModel):
@@ -250,6 +257,7 @@ class HistoryRow(BaseModel):
     opposed: int
     neither: int
     pending: int
+    broke_other_way: int  # detections that ended unconfirmed because the other line broke first
     median_favourable_atr: float | None
     median_adverse_atr: float | None
     small_sample: bool
@@ -279,8 +287,9 @@ class _Cand:
     detail: dict[str, float | int | None] = field(default_factory=dict)
     # side of a close through the pattern's edge at bar j: -1 down, +1 up, 0 none
     cross: Callable[[int], int] = field(default=lambda _j: 0)
-    # a close at bar j through the other side of the pattern: the search for a confirmation ends
-    against: Callable[[int], bool] = field(default=lambda _j: False)
+    # the search for a confirmation ends at bar j: "other" when a close went through the other
+    # line, "apex" when the lines have met, None otherwise
+    against: Callable[[int], str | None] = field(default=lambda _j: None)
 
 
 def _atr_at(atr: F64, i: int) -> float:
@@ -708,8 +717,8 @@ def _trend_cands(highs: list[Pivot], lows: list[Pivot], atr: F64, close: F64) ->
         def low_line(j: int, a: float = al, b: float = bl, s0: int = s0) -> float:
             return a + b * (j - s0)
 
-        gap = bl - bu
-        apex = s0 + w0 / gap if gap > 1e-12 else math.inf
+        gap = bl - bu  # the lines close by this much a bar; scale-free through w0
+        apex = s0 + w0 / gap if gap > 1e-12 * w0 else math.inf
 
         # every name a closure uses is bound here: the loop makes a new pair of lines per pattern
         def cross(
@@ -728,18 +737,20 @@ def _trend_cands(highs: list[Pivot], lows: list[Pivot], atr: F64, close: F64) ->
         def against(
             j: int, d: Direction = direction, apex: float = apex,
             up: Callable[[int], float] = at_line, lo: Callable[[int], float] = low_line,
-        ) -> bool:  # fmt: skip
+        ) -> str | None:  # fmt: skip
             if j >= apex:
-                return True
+                return "apex"
             c = float(close[j])
-            return (d == "up" and c < lo(j)) or (d == "down" and c > up(j))
+            if (d == "up" and c < lo(j)) or (d == "down" and c > up(j)):
+                return "other"
+            return None
 
         points = [
             (s0, at_line(s0), "upper_start"), (e0, at_line(e0), "upper_end"),
             (s0, low_line(s0), "lower_start"), (e0, low_line(e0), "lower_end"),
         ]  # fmt: skip
         detail: dict[str, float | int | None] = {
-            "n": span,
+            "n": span + 1,
             "start_width_atr": w0 / scale,
             "end_width_atr": w1 / scale,
             "upper_move_atr": bu * span / scale,
@@ -812,13 +823,16 @@ def _finish(c: _Cand, ts: NDArray[np.int64], close: F64, atr: F64, horizon: int)
     conf: int | None = None
     side = 0
     failed = False
+    broke_other = False
     for j in range(c.known + 1, min(n - 1, c.known + CONFIRM_WINDOW) + 1):
         side = c.cross(j)
         if side != 0:
             conf = j
             break
-        if c.against(j):
+        why = c.against(j)
+        if why is not None:
             failed = True
+            broke_other = why == "other"
             break
     status: Status
     if conf is not None:
@@ -867,6 +881,7 @@ def _finish(c: _Cand, ts: NDArray[np.int64], close: F64, atr: F64, horizon: int)
         favourable_atr=fav,
         adverse_atr=adv,
         detail=detail,
+        broke_other_way=broke_other,
     )
 
 
@@ -890,6 +905,7 @@ def _history(kind: Kind, dets: list[Detection]) -> HistoryRow:
         opposed=count_of["opposed"],
         neither=count_of["neither"],
         pending=count_of["pending"],
+        broke_other_way=sum(1 for d in dets if d.broke_other_way),
         median_favourable_atr=_median(fav),
         median_adverse_atr=_median(adv),
         small_sample=is_small_sample(len(classified)),

@@ -43,7 +43,7 @@ from quantora_engine.analysis.stats import StatBars
 from quantora_engine.core.errors import NotFound, _FixedCodeError
 from quantora_engine.data.flags import GAP_BIT, KIND_BITS, MISSING_VOLUME_BIT
 from quantora_engine.data.sync import SYNC_TASK
-from quantora_engine.resources.manager import ResourceEstimate
+from quantora_engine.resources.manager import HALVED_NOTE, ResourceEstimate
 from quantora_engine.tasks.model import CancelToken, TaskState
 from quantora_engine.tasks.queue import CHECKPOINT_PARAM, TaskContext, TaskHandler
 
@@ -54,6 +54,10 @@ log = logging.getLogger(__name__)
 
 SCAN_TASK = "scan_run"
 DEFAULT_BATCH = 8
+# The kept hits (up to about 0.4 MB of JSON) go to SQLite every this many batches, and at the
+# end; the batches between keep the state in memory, where pause, cancel and pressure holds
+# still take effect. An interruption writes the latest state, so only a crash redoes batches.
+SAVE_EVERY = 5
 MAX_HITS = scan.MAX_HITS
 # One batch's bars and numbers are far under this; the floor of every lease is 32 MB.
 ESTIMATE = ResourceEstimate(32, "io", "background")
@@ -315,9 +319,12 @@ async def run_scan(ectx: "EngineContext", tc: TaskContext, params: dict[str, Any
     skipped: list[dict[str, Any]] = list(ck.get("skipped", []))
     bench = await asyncio.to_thread(_load_benchmark, ectx, cfg) if cfg.benchmark_id else None
     total = len(ids)
+    batches = 0
+    reduced = False
     base_rows = max(1, ectx.rm.profile.batch_rows)
     while index < total:
         size = max(1, DEFAULT_BATCH * tc.lease.batch_rows // base_rows)
+        reduced = reduced or size < DEFAULT_BATCH
         chunk = ids[index : index + size]
         syncing = {
             (r.params.get("instrument_id"), r.params.get("tf"))
@@ -331,6 +338,7 @@ async def run_scan(ectx: "EngineContext", tc: TaskContext, params: dict[str, Any
         matched += len(batch.hits)
         skipped += batch.skipped
         hits = merge_hits(hits, batch.hits, cfg.sort, cfg.sort_dir != "asc")
+        batches += 1
         await tc.checkpoint(  # stops here when cancelled, sits out a pause or a pressure hold
             {
                 "next_index": index,
@@ -338,11 +346,14 @@ async def run_scan(ectx: "EngineContext", tc: TaskContext, params: dict[str, Any
                 "matched": matched,
                 "scanned": scanned,
                 "skipped": skipped,
-            }
+            },
+            save=batches % SAVE_EVERY == 0 or index >= total or batch.done == 0,
         )
         tc.progress(index / total, f"{index:,} of {total:,} instruments")
         if batch.done == 0:
             break  # nothing was processed (stopped); the checkpoint above has raised or paused
+    if not reduced:  # pressure may have been seen, but every batch ran at full size
+        tc.drop_note(HALVED_NOTE)
     all_skipped = [*params.get("skipped", []), *skipped]
     notes = list(NOTES)
     if matched > len(hits):

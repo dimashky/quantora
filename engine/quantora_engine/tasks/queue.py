@@ -162,12 +162,16 @@ class TaskContext:
     def token(self) -> CancelToken:
         return self._run.token
 
-    async def checkpoint(self, state: dict[str, Any]) -> None:
+    async def checkpoint(self, state: dict[str, Any], *, save: bool = True) -> None:
         """Save `state`; then stop if cancelled, sit out a pause or a memory-pressure hold.
+
+        With `save=False` the state is kept in memory only (the next state change, such as a
+        pause, an interruption or the end, writes it, and so does the next `save=True`
+        checkpoint): for handlers whose state is large and rewritten every page.
 
         Raises `TaskCancelled` when the task should stop. Returns once it may continue.
         """
-        await self._queue._checkpoint(self._run, state)
+        await self._queue._checkpoint(self._run, state, save)
 
     def progress(self, frac: float, msg: str = "") -> None:
         self._queue._progress(self._run, frac, msg)
@@ -188,6 +192,12 @@ class TaskContext:
     def note(self, text: str) -> None:
         if text not in self._run.notes:
             self._run.notes.append(text)
+
+    def drop_note(self, text: str) -> None:
+        """Take back a note (the task's own or its lease's) that turned out not to apply."""
+        for notes in (self._run.notes, self._run.lease.notes if self._run.lease else []):
+            while text in notes:
+                notes.remove(text)
 
 
 TaskHandler = Callable[[TaskContext, dict[str, Any]], Awaitable[None]]
@@ -561,10 +571,11 @@ class TaskQueue:
             self._set_state(run, TaskState.RUNNING)
             return
 
-    async def _checkpoint(self, run: _Run, state: dict[str, Any]) -> None:
+    async def _checkpoint(self, run: _Run, state: dict[str, Any], save: bool = True) -> None:
         run.checkpoint = dict(state)
         self._merge_lease_notes(run)
-        self._save(run)
+        if save:
+            self._save(run)
         while True:
             if run.token.cancelled:
                 raise TaskCancelled(run.token.reason)

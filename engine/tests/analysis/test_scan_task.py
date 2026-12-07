@@ -143,9 +143,9 @@ def states(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     saved: list[dict[str, Any]] = []
     real = TaskContext.checkpoint
 
-    async def checkpoint(self: TaskContext, state: dict[str, Any]) -> None:
+    async def checkpoint(self: TaskContext, state: dict[str, Any], **kw: Any) -> None:
         saved.append(json.loads(json.dumps(state)))
-        await real(self, state)
+        await real(self, state, **kw)
 
     monkeypatch.setattr(TaskContext, "checkpoint", checkpoint)
     return saved
@@ -285,6 +285,47 @@ async def test_scan_checkpoint_resume_gives_identical_hits(
     }
 
 
+async def test_scan_resumes_after_a_real_restart(
+    paths: DataPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A new context over the same data dir: the stopped scan is `interrupted`, `recover()`
+    marks it so, and resuming it walks only the rest and gives the uninterrupted hits."""
+    b = body([{"feature": "ret_5", "op": "between", "value": 0.2, "value2": 3.0}])
+    first = EngineContext.create(paths, SecretStore())
+    try:
+        await first.start()
+        reader = Reader(first, monkeypatch)
+        seed_universe(first, 30)
+        done = await finished(first, await start(first, b))
+        assert done.result is not None
+        full = first.scans.hits(done.result["run_id"])
+        assert 0 < len(full) < 30
+        reader.reads = 0
+        reader.sleep_s = 0.05
+        tid = await start(first, b)
+        async with asyncio.timeout(10):
+            while reader.reads < 10:  # past the first batch's checkpoint
+                await asyncio.sleep(0.01)
+        await first.stop()
+        assert first.queue.get(tid).state is TaskState.INTERRUPTED
+    finally:
+        first.close()
+    second = EngineContext.create(paths, SecretStore())
+    try:
+        await second.start()  # runs recover()
+        assert second.queue.get(tid).state is TaskState.INTERRUPTED
+        reader2 = Reader(second, monkeypatch)
+        second.queue.resume(tid)
+        rec = await finished(second, tid)
+        assert rec.state is TaskState.COMPLETED and rec.result is not None
+        assert 0 < reader2.reads < 30  # not from the start
+        assert second.scans.hits(rec.result["run_id"]) == full
+        assert rec.result["scanned"] == 30
+        await second.stop()
+    finally:
+        second.close()
+
+
 async def test_scan_cancel_leaves_no_completed_run(eng: EngineContext, reader: Reader) -> None:
     seed_universe(eng, 20)
     reader.block_at = 10
@@ -334,6 +375,43 @@ async def test_scan_shrinks_batch_under_pressure(
     eng.rm.on_pressure(PressureState.ELEVATED)
     await finished(eng, await start(eng, body()))
     assert [s["next_index"] for s in states] == [4, 8, 12]
+
+
+async def test_halved_note_only_when_a_batch_was_reduced(
+    eng: EngineContext, reader: Reader
+) -> None:
+    # pressure arrives while the only batch is running at full size: no batch was reduced
+    seed_universe(eng, 8)
+    reader.block_at = 3
+    tid = await start(eng, body())
+    await reader.reached_block()
+    eng.rm.on_pressure(PressureState.ELEVATED)
+    reader.go.set()
+    rec = await finished(eng, tid)
+    assert rec.state is TaskState.COMPLETED
+    assert not any("halved" in n for n in rec.notes)
+
+
+async def test_checkpoint_saves_the_hit_list_only_every_few_batches(
+    eng: EngineContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed_universe(eng, 30)  # four batches
+    monkeypatch.setattr(scan_task, "SAVE_EVERY", 3)
+    stored: list[int] = []
+    real = TaskContext.checkpoint
+
+    async def checkpoint(self: TaskContext, state: dict[str, Any], **kw: Any) -> None:
+        await real(self, state, **kw)
+        row = eng.app_db.execute(
+            "SELECT checkpoint FROM tasks WHERE id = ?", (self._run.id,)
+        )[0]["checkpoint"]
+        stored.append(json.loads(row)["next_index"] if row else 0)
+
+    monkeypatch.setattr(TaskContext, "checkpoint", checkpoint)
+    rec = await finished(eng, await start(eng, body()))
+    assert rec.state is TaskState.COMPLETED
+    # what is on disk after each of the four batches: the third and the last are saved
+    assert stored == [0, 0, 24, 30]
 
 
 async def test_scan_run_persists_hits_and_prunes_to_ten(eng: EngineContext) -> None:

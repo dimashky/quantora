@@ -264,3 +264,11 @@ The automated parts: `pnpm -C app test` and `pnpm -C app lint` (`useRelationship
 ## Phase 2F workload owner check (pending)
 - **16 GB Mac:** run `cd engine && uv run python bench/phase2_workload.py --profile economy` on a real 16 GB machine (about 2.5 min, tmp folder only, no network). Expect exit code 0 (peak footprint within the 2,560 MiB Economy budget; the 18 GB Mac measured at most 1,101 MiB) and note the scan time and the combined-run figures. Then run a scan on the real library while a chart with 8 indicators is open and check that the chart and the Stats and Levels panels stay responsive.
 
+## Phase 2D.3 fix wave and per-kind switches
+The automated parts: `make lint test` (engine: the other-line rule, threshold edges, k = 2 and k = 5 random-walk bounds, no-look-ahead), `pnpm -C app test` and `pnpm -C app lint` (the kind switches, the hook's request and stale-answer guard, the layout), and `make e2e` (`app/e2e/indicators.spec.ts` switches a kind with Space and a group with Enter).
+
+**Owner-run checks, with Patterns on and the Structure tab open:**
+- The Pattern kinds section shows four named groups (reversal patterns, triangles and wedges, flags and pennants, ranges and channels), every kind checked on a new instrument; unchecking a kind removes its lines and rows after a moment, checking it brings them back; None on a group clears the group, All restores it; with every kind off the tab says so and nothing is drawn.
+- Reload the app: the switches are as left, per instrument (another instrument still starts with all on).
+- VoiceOver: each switch reads as a checkbox with its state and its group name; the All and None buttons say which group they act on.
+- Wedges are drawn in the quiet colour (not red for a rising wedge); the table header reads "Side the rule watches"; the history table's last-but-one column counts the detections whose other line broke first.

@@ -101,6 +101,30 @@ def test_post_scan_error_shape(
     assert error({**scan_body(), "extra": 1}, 422)["code"] == "request.invalid"
 
 
+def test_post_scan_says_whether_it_reused_the_active_scan(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed(ctx, 4)
+    real = ctx.analysis.read_latest
+
+    def slow(*a: Any, **kw: Any) -> Any:
+        time.sleep(0.3)
+        return real(*a, **kw)
+
+    monkeypatch.setattr(ctx.analysis, "read_latest", slow)
+    r = post(client, auth, scan_body())
+    assert r.status_code == 202 and r.json()["reused"] is False and r.json()["resumed"] is False
+    first = r.json()["task_id"]
+    again = post(client, auth, scan_body())
+    assert again.status_code == 202
+    assert again.json() == {"task_id": first, "reused": True, "resumed": False}
+    other = post(client, auth, scan_body(conditions=[{"feature": "rsi", "op": ">=", "value": 1}]))
+    assert other.status_code == 409
+    assert other.json()["code"] == "scan.busy"
+    assert other.json()["message"] == "A scan is already running, so this one was not started."
+    assert wait(client, auth, first)["state"] == "completed"
+
+
 def test_get_scan_runs_and_run_detail(
     client: TestClient, auth: dict[str, str], ctx: EngineContext
 ) -> None:

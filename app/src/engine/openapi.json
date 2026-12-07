@@ -3761,6 +3761,29 @@
         "title": "ScanSkipped",
         "type": "object"
       },
+      "ScanStarted": {
+        "properties": {
+          "resumed": {
+            "title": "Resumed",
+            "type": "boolean"
+          },
+          "reused": {
+            "title": "Reused",
+            "type": "boolean"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "reused",
+          "resumed"
+        ],
+        "title": "ScanStarted",
+        "type": "object"
+      },
       "Segment": {
         "properties": {
           "bars": {
@@ -5750,7 +5773,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TaskStarted"
+                  "$ref": "#/components/schemas/ScanStarted"
                 }
               }
             },

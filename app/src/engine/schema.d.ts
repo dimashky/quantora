@@ -2121,6 +2121,15 @@ export interface components {
             /** Symbol */
             symbol: string;
         };
+        /** ScanStarted */
+        ScanStarted: {
+            /** Resumed */
+            resumed: boolean;
+            /** Reused */
+            reused: boolean;
+            /** Task Id */
+            task_id: string;
+        };
         /** Segment */
         Segment: {
             /** Bars */
@@ -2843,7 +2852,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TaskStarted"];
+                    "application/json": components["schemas"]["ScanStarted"];
                 };
             };
             /** @description Validation Error */

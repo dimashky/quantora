@@ -77,7 +77,7 @@ def body(
 
 async def start(ctx: EngineContext, b: ScanBody) -> str:
     params = await asyncio.to_thread(scan_task.prepare, ctx, b)
-    return scan_task.submit_scan(ctx, params)
+    return scan_task.submit_scan(ctx, params).task_id
 
 
 async def finished(ctx: EngineContext, task_id: str) -> TaskRecord:
@@ -469,24 +469,62 @@ def test_merge_keeps_the_most_extreme_500_of_many() -> None:
         assert values == (finite[::-1][:500] if desc else finite[:500])  # nulls never kept here
 
 
-async def test_second_scan_request_returns_active_task(eng: EngineContext, reader: Reader) -> None:
+async def submit(ctx: EngineContext, b: ScanBody) -> scan_task.ScanStarted:
+    params = await asyncio.to_thread(scan_task.prepare, ctx, b)
+    return scan_task.submit_scan(ctx, params)
+
+
+async def test_second_scan_request_reuses_only_the_same_question(
+    eng: EngineContext, reader: Reader
+) -> None:
     seed_universe(eng, 20)
     reader.block_at = 3
-    first = await start(eng, body())
+    first = await submit(eng, body())
+    assert (first.reused, first.resumed) == (False, False)
     await reader.reached_block()
+    # the same question once resolved (the default sort is the first condition's feature)
+    same = await submit(eng, body(sort="ret_5"))
+    assert (same.task_id, same.reused, same.resumed) == (first.task_id, True, False)
     other = body([{"feature": "rsi", "op": ">=", "value": 10}])
-    assert await start(eng, other) == first
-    assert await start(eng, body()) == first
+    with pytest.raises(scan_task.ScanBusy) as err:
+        await submit(eng, other)
+    assert err.value.message == "A scan is already running, so this one was not started."
+    assert err.value.status == 409 and err.value.code == "scan.busy" and err.value.hint
     assert len(eng.queue.active(scan_task.SCAN_TASK)) == 1
-    eng.queue.pause(first)  # a paused scan is still the active one, and asking resumes it
+    eng.queue.pause(first.task_id)  # a paused scan is still the active one
     reader.go.set()
-    await wait_state(eng, first, TaskState.PAUSED)
-    assert await start(eng, other) == first
-    rec = await finished(eng, first)
+    await wait_state(eng, first.task_id, TaskState.PAUSED)
+    with pytest.raises(scan_task.ScanBusy):  # not resumed for a different question
+        await submit(eng, other)
+    assert eng.queue.get(first.task_id).state is TaskState.PAUSED
+    again = await submit(eng, body())  # the same question resumes it
+    assert (again.task_id, again.reused, again.resumed) == (first.task_id, True, True)
+    rec = await finished(eng, first.task_id)
     assert rec.state is TaskState.COMPLETED
-    again = await start(eng, body())
-    assert again != first
-    await finished(eng, again)
+    fresh = await submit(eng, other)
+    assert fresh.task_id != first.task_id and not fresh.reused and not fresh.resumed
+    await finished(eng, fresh.task_id)
+
+
+async def test_resume_refused_while_another_scan_is_active(
+    eng: EngineContext, reader: Reader
+) -> None:
+    seed_universe(eng, 20)
+    reader.block_at = 2
+    first = await submit(eng, body())
+    await reader.reached_block()
+    params = await asyncio.to_thread(scan_task.prepare, eng, body())
+    # a second scan can only come from a restart (an interrupted one): made directly here
+    second = eng.queue.submit(scan_task.SCAN_TASK, params, "background", scan_task.ESTIMATE)
+    eng.queue.pause(second)
+    with pytest.raises(scan_task.ScanBusy):
+        scan_task.check_resumable(eng, second)
+    eng.queue.cancel(second)
+    scan_task.check_resumable(eng, first.task_id)  # the only active one itself is fine
+    scan_task.check_resumable(eng, "not-a-scan-id-is-left-to-the-queue")
+    reader.go.set()
+    await finished(eng, first.task_id)
+    scan_task.check_resumable(eng, second)  # nothing else active now
 
 
 async def test_scan_shutdown_within_budget(

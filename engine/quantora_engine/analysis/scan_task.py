@@ -18,6 +18,7 @@ A scan reads local data only; it never syncs and does not depend on the network 
 import asyncio
 import logging
 import time
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -39,7 +40,7 @@ from quantora_engine.analysis.scan import (
     sort_key,
 )
 from quantora_engine.analysis.stats import StatBars
-from quantora_engine.core.errors import NotFound
+from quantora_engine.core.errors import NotFound, _FixedCodeError
 from quantora_engine.data.flags import GAP_BIT, KIND_BITS, MISSING_VOLUME_BIT
 from quantora_engine.data.sync import SYNC_TASK
 from quantora_engine.resources.manager import ResourceEstimate
@@ -373,12 +374,50 @@ def scan_handler(ectx: "EngineContext") -> TaskHandler:
     return run
 
 
-def submit_scan(ectx: "EngineContext", params: dict[str, Any]) -> str:
-    """Start a scan, or return the id of the one already active (one runs at a time; a paused
-    one is resumed, since a new request means the result is wanted). Call on the event loop
-    thread."""
+class ScanBusy(_FixedCodeError):
+    status = 409
+    default_code = "scan.busy"
+
+
+BUSY = "A scan is already running, so this one was not started."
+_BUSY_HINT = "Wait for it to finish, or cancel it on the Scanner screen, then run this scan."
+
+
+@dataclass(frozen=True)
+class ScanStarted:
+    task_id: str
+    reused: bool  # the active scan asks the same question and was returned instead
+    resumed: bool  # that scan was paused and has been resumed
+
+
+def submit_scan(ectx: "EngineContext", params: dict[str, Any]) -> ScanStarted:
+    """Start a scan. One runs at a time: when one is active and asks the same question (the
+    same resolved config), it is returned instead, and resumed if paused, since a new request
+    means the result is wanted; when it asks another question the request is refused
+    (`ScanBusy`). Call on the event loop thread."""
     for rec in ectx.queue.active(SCAN_TASK):
-        if rec.state is TaskState.PAUSED:
+        if rec.params.get("config") != params["config"]:
+            raise ScanBusy(BUSY, _BUSY_HINT)
+        resumed = rec.state is TaskState.PAUSED
+        if resumed:
             ectx.queue.resume(rec.id)
-        return rec.id
-    return ectx.queue.submit(SCAN_TASK, params, "background", ESTIMATE)
+        return ScanStarted(rec.id, reused=True, resumed=resumed)
+    return ScanStarted(
+        ectx.queue.submit(SCAN_TASK, params, "background", ESTIMATE), reused=False, resumed=False
+    )
+
+
+def check_resumable(ectx: "EngineContext", task_id: str) -> None:
+    """Refuse to resume a scan while another scan is active, so one runs at a time also when
+    an interrupted scan is resumed from System Monitor. Other tasks are left to the queue."""
+    try:
+        rec = ectx.queue.get(task_id)
+    except NotFound:
+        return
+    if rec.type != SCAN_TASK:
+        return
+    if any(other.id != task_id for other in ectx.queue.active(SCAN_TASK)):
+        raise ScanBusy(
+            "Another scan is running, so this one was not resumed.",
+            "Wait for it to finish, or cancel it, then resume this scan.",
+        )

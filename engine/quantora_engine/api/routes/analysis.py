@@ -227,6 +227,11 @@ class TaskStarted(BaseModel):
     task_id: str
 
 
+class ScanStarted(TaskStarted):
+    reused: bool  # an active scan asking the same question was returned instead
+    resumed: bool  # that scan was paused and has been resumed
+
+
 class CacheCleared(BaseModel):
     cleared_bytes: int
 
@@ -841,13 +846,20 @@ def list_scan_features() -> Response:
     return _json(list(SCAN_FEATURES.values()))
 
 
-@router.post("/scan", status_code=202, response_model=TaskStarted)
+@router.post("/scan", status_code=202, response_model=ScanStarted)
 async def post_scan(body: ScanBody, ctx: Ctx) -> Response:
     """Start a research scan as a background task (202 with its id). Everything is checked
     first, in plain language; one scan runs at a time, so a request while one is active gets
     the active task's id."""
     params = await asyncio.to_thread(prepare_scan, ctx, body)
-    return _accepted(submit_scan(ctx, params))
+    started = submit_scan(ctx, params)
+    return Response(
+        ScanStarted(
+            task_id=started.task_id, reused=started.reused, resumed=started.resumed
+        ).model_dump_json(),
+        status_code=202,
+        media_type="application/json",
+    )
 
 
 @router.get("/scan/runs", response_model=list[ScanRun])

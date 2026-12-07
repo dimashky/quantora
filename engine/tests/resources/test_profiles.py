@@ -13,9 +13,50 @@ def test_suggest() -> None:
 
 def test_profiles_table() -> None:
     assert set(PROFILES) == {"economy", "balanced", "performance"}
-    assert PROFILES["economy"] == Profile("economy", 1024, 2, 2560, 50_000, 1, 5120)
-    assert PROFILES["balanced"] == Profile("balanced", 2048, 4, 3072, 100_000, 2, 5632, 1024)
-    assert PROFILES["performance"] == Profile("performance", 3072, 6, 4096, 250_000, 3, 7680, 2048)
+    assert PROFILES["economy"] == Profile(
+        "economy",
+        1024,
+        2,
+        2560,
+        50_000,
+        1,
+        5120,
+        model_budget_mb=3072,
+        model_slots=1,
+        model_idle_unload_s=0,
+        default_samples=10,
+        sample_batch=5,
+    )
+    assert PROFILES["balanced"] == Profile(
+        "balanced",
+        2048,
+        4,
+        3072,
+        100_000,
+        2,
+        5632,
+        1024,
+        model_budget_mb=4096,
+        model_slots=2,
+        model_idle_unload_s=120,
+        default_samples=20,
+        sample_batch=10,
+    )
+    assert PROFILES["performance"] == Profile(
+        "performance",
+        3072,
+        6,
+        4096,
+        250_000,
+        3,
+        7680,
+        2048,
+        model_budget_mb=6144,
+        model_slots=3,
+        model_idle_unload_s=600,
+        default_samples=50,
+        sample_batch=25,
+    )
 
 
 def test_analysis_cache_caps() -> None:

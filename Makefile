@@ -4,19 +4,33 @@ TAURI_MANIFEST := app/src-tauri/Cargo.toml
 # make execs simple commands with its own startup PATH, so resolve cargo explicitly.
 CARGO := $(firstword $(wildcard /opt/homebrew/opt/rustup/bin/cargo $(HOME)/.cargo/bin/cargo) cargo)
 
-.PHONY: setup test lint typegen typegen-check bench dev dev-web seed-dev e2e app-debug
+.PHONY: setup setup-models test lint typegen typegen-check bench dev dev-web seed-dev e2e app-debug
 
 setup:
 	cd engine && uv sync --frozen
 	cd app && pnpm install --frozen-lockfile
 
+# Worker environments are created here, in the terminal, not by the app.
+# The protocol package is not a model. No model folders yet: this exits 0.
+setup-models:
+	@found=0; \
+	for dir in engine/workers/*/; do \
+		base=$$(basename "$$dir"); \
+		if [ "$$base" = "protocol" ] || [ ! -f "$$dir/pyproject.toml" ]; then continue; fi; \
+		if [ ! -f "$$dir/uv.lock" ]; then echo "$$dir has no uv.lock"; exit 1; fi; \
+		found=1; \
+		(cd "$$dir" && uv sync --frozen); \
+		python3 -c "import hashlib, pathlib; root=pathlib.Path('$$dir'); lock=root/'uv.lock'; digest=hashlib.sha256(lock.read_bytes()).hexdigest(); stamp=root/'.venv'/'.quantora-lock-sha'; stamp.parent.mkdir(parents=True, exist_ok=True); stamp.write_text(digest)"; \
+	done; \
+	if [ "$$found" -eq 0 ]; then echo "No model workers to set up."; fi
+
 test:
-	cd engine && uv run pytest -q -m "not live"
+	cd engine && uv run pytest -q -m "not live and not model"
 	pnpm -C app test
 	CARGO_TARGET_DIR=app/src-tauri/target/test $(CARGO) test --locked --manifest-path $(TAURI_MANIFEST)
 
 lint: typegen-check
-	cd engine && uv run ruff check . && uv run ruff format --check . && uv run mypy quantora_engine
+	cd engine && uv run ruff check . && uv run ruff format --check . && uv run mypy quantora_engine workers/protocol/quantora_protocol
 	cd engine && uv run ruff check --config pyproject.toml ../app/scripts && uv run ruff format --check --config pyproject.toml ../app/scripts && uv run mypy ../app/scripts/*.py
 	pnpm -C app lint
 	$(CARGO) clippy --locked --manifest-path $(TAURI_MANIFEST) -- -D warnings

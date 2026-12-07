@@ -568,6 +568,7 @@ dependencies = [
     { name = "psutil" },
     { name = "pyarrow" },
     { name = "pydantic" },
+    { name = "quantora-protocol" },
     { name = "uvicorn" },
     { name = "websockets" },
 ]
@@ -592,6 +593,7 @@ requires-dist = [
     { name = "psutil" },
     { name = "pyarrow" },
     { name = "pydantic" },
+    { name = "quantora-protocol", editable = "workers/protocol" },
     { name = "uvicorn" },
     { name = "websockets", specifier = "==17.4" },
 ]
@@ -604,6 +606,23 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "respx" },
     { name = "ruff" },
+]
+
+[[package]]
+name = "quantora-protocol"
+version = "1.0.0"
+source = { editable = "workers/protocol" }
+dependencies = [
+    { name = "numpy" },
+    { name = "pyarrow" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "numpy", specifier = ">=2.5.5" },
+    { name = "pyarrow" },
+    { name = "pydantic" },
 ]
 
 [[package]]

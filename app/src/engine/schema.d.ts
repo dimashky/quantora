@@ -515,6 +515,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Models */
+        get: operations["list_models_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/{model_id}/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Install Model */
+        post: operations["install_model_models__model_id__install_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/{model_id}/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Load Model */
+        post: operations["load_model_models__model_id__load_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/{model_id}/unload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unload Model */
+        post: operations["unload_model_models__model_id__unload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/providers": {
         parameters: {
             query?: never;
@@ -1606,6 +1674,15 @@ export interface components {
             levels: components["schemas"]["Level"][];
             pivots: components["schemas"]["PivotCounts"];
         };
+        /** LoadBody */
+        LoadBody: {
+            /**
+             * Backend
+             * @default auto
+             * @enum {string}
+             */
+            backend: "auto" | "cpu";
+        };
         /** Metrics */
         Metrics: {
             /** App Footprint */
@@ -1637,6 +1714,78 @@ export interface components {
             ][];
             /** Wired Bytes */
             wired_bytes: number;
+        };
+        /** ModelPoolBody */
+        ModelPoolBody: {
+            /** Budget Mb */
+            budget_mb: number;
+            /** Resident */
+            resident: number;
+            /** Slots */
+            slots: number;
+            /** Used Mb */
+            used_mb: number;
+        };
+        /** ModelStatusBody */
+        ModelStatusBody: {
+            /** Backend */
+            backend?: string | null;
+            /** Backend Requested */
+            backend_requested?: string | null;
+            /** Bytes */
+            bytes: number;
+            /** Channels */
+            channels: string[];
+            /** Environment Ready */
+            environment_ready: boolean;
+            error?: components["schemas"]["_ModelProblem"] | null;
+            /** Family */
+            family: string;
+            /** Id */
+            id: string;
+            /** Idle Unload S */
+            idle_unload_s: number;
+            /** Install Task Id */
+            install_task_id?: string | null;
+            /** Installed */
+            installed: boolean;
+            /** Last Load Ms */
+            last_load_ms?: number | null;
+            /** Last Peak Mb */
+            last_peak_mb?: number | null;
+            /** Last Used At */
+            last_used_at?: number | null;
+            /** Licence */
+            licence: string;
+            /** Max Context */
+            max_context: number;
+            /** Max Horizon */
+            max_horizon: number;
+            /** Missing */
+            missing: string[];
+            /** Name */
+            name: string;
+            /**
+             * Outputs
+             * @enum {string}
+             */
+            outputs: "sample_paths" | "quantiles";
+            /** Pending Runs */
+            pending_runs: number;
+            /** Revision */
+            revision: string;
+            /** State */
+            state: string;
+            /** Uses Volume */
+            uses_volume: boolean;
+            /** Variant */
+            variant: string;
+        };
+        /** ModelsResponse */
+        ModelsResponse: {
+            /** Models */
+            models: components["schemas"]["ModelStatusBody"][];
+            pool: components["schemas"]["ModelPoolBody"];
         };
         /** MomentumNow */
         MomentumNow: {
@@ -2576,6 +2725,14 @@ export interface components {
              */
             kind: "watchlist" | "all";
         };
+        /** UnloadBody */
+        UnloadBody: {
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -2661,6 +2818,15 @@ export interface components {
             lo: number | null;
             /** N */
             n: number;
+        };
+        /** _ModelProblem */
+        _ModelProblem: {
+            /** Code */
+            code: string;
+            /** Hint */
+            hint?: string | null;
+            /** Message */
+            message: string;
         };
     };
     responses: never;
@@ -3548,6 +3714,133 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssuePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_models_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelsResponse"];
+                };
+            };
+        };
+    };
+    install_model_models__model_id__install_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    load_model_models__model_id__load_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoadBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unload_model_models__model_id__unload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnloadBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

@@ -53,3 +53,15 @@ Source: `engine/quantora_engine/analysis/scan_task.py`, [ANALYSIS.md](ANALYSIS.m
 - **Memory.** Within a batch the instruments are read and turned into numbers one at a time, so one instrument's latest 400 bars are resident, never the universe. What grows with the universe is the hit list only, capped at 500 rows during the run (best by the sort feature), so the checkpoint state (index, counts, the best hits, skipped reasons) stays small. A 2,000-instrument universe holds the same bars in memory as a 20-instrument one. Benchmarks: see [HARDWARE.md](HARDWARE.md). `engine/bench/phase2_workload.py` (500 instruments, 5 years of 1D) measured a full scan at 4.7 to 4.8 s on Economy with a peak footprint of 198 to 371 MiB, and the scan, a chart workload and interactive requests together at a peak of 612 to 1,101 MiB against the 2,560 MiB budget; interactive requests during the scan took a median of 1.04 to 1.28 times their solo time (numbers and caveats in HARDWARE.md).
 - **Checkpoint, pause, cancel, shutdown.** One checkpoint per batch saves `next_index`, `hits`, `matched`, `scanned` and `skipped`; pause, cancel and pressure holds take effect there. The cancel token is also checked between instruments, so cancel and shutdown stop within one instrument; an instrument interrupted by the stop is not counted, so a resumed scan reads it again. A resumed scan continues from the checkpoint over the same instrument list (resolved once, when the scan was requested) and gives the same hits as an uninterrupted one. Only a finished scan writes a run (in one transaction with the pruning to 10 runs and the audit row), so a stopped scan leaves no partial result. Offline mode does not matter: a scan never uses the network.
 
+
+## Model pool (phase 3A)
+
+| | Economy | Balanced | Performance |
+|---|---|---|---|
+| Model budget | 3072 MB | 4096 MB | 6144 MB |
+| Resident slots | 1 | 2 | 3 |
+| Idle unload | immediate | 120 s | 600 s |
+| Default samples | 10 | 20 | 50 |
+| Sample batch | 5 | 10 | 25 |
+
+A model lease is not counted against background concurrency. Elevated allows one resident model; Critical allows none new.

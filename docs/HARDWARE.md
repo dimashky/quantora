@@ -132,3 +132,7 @@ The first run (where the Asset screen was opened by hand) had the same picture w
 | Performance (>= 24 GB) | Unverified. Not tested on real hardware |
 
 The measurement: sync about 5 years of BTCUSDT 1m bars (about 2.6M rows) on Economy, with peak engine `phys_footprint` at or below 2.5 GB and DuckDB at or below 1 GB. Results are labelled "approximated" until run on a real 16 GB machine.
+
+## Phase 3A Kronos spike (partial)
+
+Throwaway venv, torch 2.15.0, MPS built and available. CPU reference context 400 horizon 48 one sample, seed 7: two processes bit-identical, forecast about 6.3 s, cached load about 1.1–1.5 s. Peak phys_footprint 945473504 bytes on the cold process and 643319320 bytes warm at context 512 horizon 12. Horizon 120 was not measured.

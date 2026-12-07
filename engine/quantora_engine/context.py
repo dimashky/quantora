@@ -46,7 +46,10 @@ from quantora_engine.hardware.monitor import (
     default_sample_fn,
     metrics_payload,
 )
-from quantora_engine.net.gateway import EGRESS_ALLOWLIST, EgressGateway, NetworkMode
+from quantora_engine.models.install import INSTALL_TASK, install_handler
+from quantora_engine.models.manager import ModelManager, sweep_run_dirs
+from quantora_engine.models.task import FORECAST_TASK, forecast_handler
+from quantora_engine.net.gateway import MODEL_HOSTS, PROVIDER_HOSTS, EgressGateway, NetworkMode
 from quantora_engine.resources.manager import ResourceManager
 from quantora_engine.resources.pressure import PressureMachine
 from quantora_engine.resources.profiles import PROFILES, Profile, suggest_profile
@@ -140,7 +143,10 @@ class EngineContext:
         self.pressure = PressureMachine()
         self.bus = EventBus()
         self.gateway = EgressGateway(
-            app_db, lambda: NetworkMode(self.settings_cache.network_mode), EGRESS_ALLOWLIST
+            app_db,
+            lambda: NetworkMode(self.settings_cache.network_mode),
+            PROVIDER_HOSTS,
+            model_hosts=MODEL_HOSTS,
         )
         # One adapter per provider for the engine's lifetime (they keep rate-limit state).
         self.providers: dict[str, Provider] = {
@@ -154,6 +160,9 @@ class EngineContext:
         self.queue.register(REFRESH_TASK, refresh_handler(self))
         self.queue.register(COMPUTE_TASK, compute_handler(self))
         self.queue.register(SCAN_TASK, scan_handler(self))
+        self.queue.register(INSTALL_TASK, install_handler(self))
+        self.models = ModelManager(self)
+        self.queue.register(FORECAST_TASK, forecast_handler(self), resumable=False)
         self.monitor = SystemMonitor(sample_fn)
         self.monitor.subscribe(self._on_sample)
 
@@ -196,6 +205,10 @@ class EngineContext:
         """Apply the profile's DuckDB limits, recover tasks, refresh watchlists if asked to,
         start the system monitor."""
         self._loop = asyncio.get_running_loop()
+        try:
+            await asyncio.to_thread(sweep_run_dirs, self.paths.model_tmp)
+        except Exception:
+            log.exception("Sweeping old forecast files failed.")
         await self._apply_duckdb_limits(self.rm.profile)
         await asyncio.to_thread(drop_orphan_staging, self.market_db)  # unfinished imports
         await asyncio.to_thread(self._prune_audit, self.settings_cache.audit_retention_days)
@@ -217,6 +230,10 @@ class EngineContext:
         """Tell running tasks to stop now. Safe from any thread (the control channel calls
         it as soon as shutdown is requested, while the HTTP server drains)."""
         loop = self._loop
+        try:
+            self.models.kill_all()
+        except Exception:
+            log.exception("Killing model workers failed.")
         if loop is None:
             return
         try:
@@ -232,6 +249,10 @@ class EngineContext:
         interrupted and new ones are refused, so `close()` doesn't wait on worker threads.
         Every step runs even if an earlier one fails; failures are logged.
         """
+        try:
+            await asyncio.wait_for(self.models.reap_all(), 0.2)
+        except Exception:
+            log.exception("Stopping model workers failed.")
         try:
             self.monitor.stop()
         except Exception:
@@ -312,6 +333,7 @@ class EngineContext:
             self.update_settings(SettingsPatch(profile_override=name))
             profile = self.effective_profile()
             self.rm.set_profile(profile)
+            await self.models.on_profile(profile)
             await self._apply_duckdb_limits(profile)
         log.info("Resource profile is now %s.", profile.name)
         return profile
@@ -342,6 +364,9 @@ class EngineContext:
         if state is not previous:
             log.info("Memory pressure is now %s.", state.value)
             self.rm.on_pressure(state)
+            loop = self._loop
+            if loop is not None:
+                loop.create_task(self.models.on_pressure(state))
             self.bus.publish("system.pressure", self.pressure_status())
         self.bus.publish(
             "system.metrics", {**metrics_payload(sample), "resources": self.rm.snapshot()}

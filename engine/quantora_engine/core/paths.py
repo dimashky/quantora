@@ -35,5 +35,14 @@ class DataPaths:
         return cls.from_root(Path.home() / "Library" / "Application Support" / "Quantora")
 
     def ensure(self) -> None:
-        for d in (self.root, self.tmp, self.logs, self.cache):
+        for d in (self.root, self.tmp, self.logs, self.cache, self.models, self.model_tmp):
             d.mkdir(parents=True, exist_ok=True)
+        (self.models / ".partial").mkdir(parents=True, exist_ok=True)
+
+    @property
+    def models(self) -> Path:
+        return self.root / "models"
+
+    @property
+    def model_tmp(self) -> Path:
+        return self.tmp / "models"

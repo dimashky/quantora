@@ -245,18 +245,20 @@ async def test_set_profile_wakes_waiter_and_keeps_lease_batch_rows() -> None:
 async def test_snapshot_shape_and_on_change() -> None:
     calls: list[int] = []
     rm = ResourceManager(PROFILES["economy"], on_change=lambda: calls.append(1))
-    async with rm.lease(est(256, "interactive", "model")):
+    async with rm.lease(est(256, "background", "model")):
         snap = rm.snapshot()
         json.dumps(snap)
         assert snap["state"] == "normal"
         assert snap["profile"] == "economy"
         assert snap["budget_mb"] == 2560
+        assert snap["model_budget_mb"] == 3072
+        assert snap["model_used_mb"] == 256
         assert snap["waiting"] == 0
         (a,) = snap["active"]
         assert (a["memory_mb"], a["kind"], a["priority"], a["held"]) == (
             256,
             "model",
-            "interactive",
+            "background",
             False,
         )
         assert len(a["id"]) == 32
@@ -287,6 +289,7 @@ async def _cancel_all(*tasks: "asyncio.Task[None]") -> None:
 def _assert_clean(rm: ResourceManager) -> None:
     snap = rm.snapshot()
     assert snap["used_mb"] == 0
+    assert snap["model_used_mb"] == 0
     assert snap["active"] == []
     assert snap["waiting"] == 0
 

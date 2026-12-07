@@ -24,3 +24,7 @@ Source: design §8.
 - **Integrity.** Downloaded checkpoints are checked against a pinned SHA-256.
 - **Kronos facts.** MIT code and weights, 409 MB F32 base weights, at most 512 bars of context (over-long context is rejected, not truncated), `sample_count` averages its samples, so forecast distributions come from looping single-sample runs.
 - **Orchestrator (Phase 4):** calls tools only through engine APIs, never the filesystem. All OpenAI traffic goes through the EgressGateway under the Cost Manager's budget.
+
+## Engine facade (phase 3A)
+
+The engine loads one worker process per model and holds one residency lease until that process exits. The wire protocol is JSON lines plus Arrow IPC files. `queued` means a request is waiting for a slot, the pool, or the lane. Kronos-base has no runner until plan 3B (`models.no_worker`).

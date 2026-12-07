@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { PATTERN_KINDS } from "./patternLines";
 import { StructurePanel } from "./StructurePanel";
 import type { LevelsResponse, UseLevels } from "./useLevels";
 import type { PatternsResponse, UsePatterns } from "./usePatterns";
@@ -152,6 +154,7 @@ const det = (over: Partial<Det> = {}): Det => ({
   favourable_atr: 2.34,
   adverse_atr: 0.5,
   detail: { height_atr: 2.5, neckline_price: 100 },
+  broke_other_way: false,
   ...over,
 });
 
@@ -470,5 +473,92 @@ describe("StructurePanel Patterns", () => {
       />,
     );
     expect(screen.getByText(/Structure is off/)).toBeTruthy();
+  });
+});
+
+describe("StructurePanel pattern kind switches", () => {
+  const kinds = (enabled = PATTERN_KINDS, onChange = vi.fn()) => ({
+    enabled,
+    onChange,
+  });
+
+  it("shows a switch per kind in the Patterns section, and none without the section", () => {
+    const { rerender } = render(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={{
+          ...withPatterns(patternsReady(patternsData())),
+          kinds: kinds(),
+        }}
+      />,
+    );
+    const section = screen.getByRole("heading", { name: "Pattern kinds" });
+    expect(section).toBeTruthy();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(13);
+    // Patterns off: the switches are not offered.
+    rerender(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={{
+          ...withPatterns(patternsReady(patternsData()), false),
+          kinds: kinds(),
+        }}
+      />,
+    );
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("calls back with the kinds left after a switch is turned off", async () => {
+    const onChange = vi.fn();
+    render(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={{
+          ...withPatterns(patternsReady(patternsData())),
+          kinds: kinds(PATTERN_KINDS, onChange),
+        }}
+      />,
+    );
+    await userEvent.click(screen.getByRole("checkbox", { name: "Channel" }));
+    expect(onChange).toHaveBeenCalledWith(
+      PATTERN_KINDS.filter((k) => k !== "channel"),
+    );
+  });
+
+  it("lists nothing for a kind that is off, even if the answer has it", () => {
+    render(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={{
+          ...withPatterns(patternsReady(patternsData())),
+          kinds: kinds(["double_top"]),
+        }}
+      />,
+    );
+    const table = screen.getByRole("table", { name: "Chart patterns found" });
+    // The answer carries a double top and a channel, but only the double top is on.
+    expect(within(table).queryByText("Channel")).toBeNull();
+    expect(within(table).getByText("Double top")).toBeTruthy();
+  });
+
+  it("says so when no kind is on, and does not show the old table", () => {
+    render(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={{
+          ...withPatterns({ state: "idle" }),
+          kinds: kinds([]),
+        }}
+      />,
+    );
+    expect(screen.getByText(/No pattern kinds are switched on/)).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+    // The switches stay, so a kind can be switched back on.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(13);
   });
 });

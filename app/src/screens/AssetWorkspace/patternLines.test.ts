@@ -6,6 +6,9 @@ import {
   lineSeriesData,
   patternLabel,
   patternLines,
+  KIND_NAMES,
+  PATTERN_GROUPS,
+  PATTERN_KINDS,
 } from "./patternLines";
 
 const HOUR = 3_600_000;
@@ -42,6 +45,7 @@ function doubleTop(over: Partial<Detection> = {}): Detection {
     favourable_atr: 2,
     adverse_atr: 0.5,
     detail: {},
+    broke_other_way: false,
     ...over,
   };
 }
@@ -68,8 +72,24 @@ function channel(): Detection {
     favourable_atr: null,
     adverse_atr: null,
     detail: { n: 61, r2: 0.7, slope_atr_per_bar: 0.2 },
+    broke_other_way: false,
   };
 }
+
+describe("pattern groups", () => {
+  it("every kind is in exactly one group", () => {
+    const grouped = PATTERN_GROUPS.flatMap((g) => g.kinds);
+    expect([...grouped].sort()).toEqual([...PATTERN_KINDS].sort());
+    expect(new Set(grouped).size).toBe(grouped.length);
+    expect(PATTERN_KINDS).toHaveLength(Object.keys(KIND_NAMES).length);
+    expect(PATTERN_GROUPS.map((g) => g.label)).toEqual([
+      "Reversal patterns",
+      "Triangles and wedges",
+      "Flags and pennants",
+      "Ranges and channels",
+    ]);
+  });
+});
 
 describe("patternLines", () => {
   it("patternLines polylines per detection", () => {

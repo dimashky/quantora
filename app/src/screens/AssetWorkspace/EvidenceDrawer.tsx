@@ -52,10 +52,9 @@ import { RegimesPanel } from "./RegimesPanel";
 import { chosenComparisons } from "./comparisons";
 import { RelationshipsPanel } from "./RelationshipsPanel";
 import { StatsPanel } from "./StatsPanel";
-import { StructurePanel } from "./StructurePanel";
+import { StructurePanel, type StructurePanelProps } from "./StructurePanel";
 import { TimeframesPanel } from "./TimeframesPanel";
 import type { UseLevels } from "./useLevels";
-import type { UsePatterns } from "./usePatterns";
 import { useMtf } from "./useMtf";
 import { useRegimes } from "./useRegimes";
 import { useRelationships } from "./useRelationships";
@@ -126,7 +125,7 @@ export interface EvidenceDrawerProps {
     levels: UseLevels;
     /** Decimal places for prices. */
     precision?: number;
-    patterns?: { on: boolean; result: UsePatterns; tf?: Timeframe };
+    patterns?: StructurePanelProps["patterns"];
   } | null;
   /**
    * The Relationships tab's picker: the instruments that can be chosen, the ids chosen to

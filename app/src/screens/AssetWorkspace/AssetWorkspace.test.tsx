@@ -2200,6 +2200,162 @@ describe("AssetWorkspace opened from Data at a dataset and time", () => {
       });
     });
 
+    describe("pattern kind switches", () => {
+      const DETECTION = {
+        id: "double_top:1",
+        kind: "double_top",
+        start_ts: T0,
+        end_ts: T0 + 30 * HOUR,
+        confirmed_ts: null,
+        status: "unconfirmed",
+        direction: "down",
+        points: [],
+        neckline: null,
+        outcome: null,
+        favourable_atr: null,
+        adverse_atr: null,
+        detail: {},
+        broke_other_way: false,
+      };
+      const patternCalls = () =>
+        apiCall.mock.calls.filter(([, path]) => path === "/analysis/patterns");
+      const lastKinds = () =>
+        (patternCalls().at(-1)?.[2] as { body: { kinds: string[] } }).body
+          .kinds;
+
+      async function open() {
+        engineAnswers({
+          instruments: [BTC],
+          coverage: { 2: [cov(2, "1h", "binance")] },
+          patterns: { ...EMPTY_PATTERNS, detections: [DETECTION] },
+        });
+        fetchBars.mockResolvedValue(page(100));
+        // A layout saved before the switches existed: no `patternKinds` at all.
+        useLayoutStore.getState().update(2, { patterns: ["1h:binance"] });
+        const user = userEvent.setup();
+        renderWorkspace();
+        await user.click(await screen.findByRole("tab", { name: "Structure" }));
+        return {
+          user,
+          panel: screen.getByRole("tabpanel", { name: "Structure" }),
+        };
+      }
+
+      it("every kind is on by default and the first request asks for all 13", async () => {
+        const { panel } = await open();
+        await waitFor(() => {
+          expect(patternCalls()).toHaveLength(1);
+        });
+        expect(lastKinds()).toHaveLength(13);
+        expect(
+          within(panel)
+            .getAllByRole("checkbox")
+            .every((b) => (b as HTMLInputElement).checked),
+        ).toBe(true);
+        expect(
+          useLayoutStore.getState().byInstrument[2]?.patternKinds,
+        ).toBeNull();
+      });
+
+      it("switching a kind off asks again without it, saves it, and stops drawing it", async () => {
+        const { user, panel } = await open();
+        await waitFor(() => {
+          expect(chartProps.current?.patterns?.items).toEqual([DETECTION]);
+        });
+        await user.click(within(panel).getByRole("checkbox", { name: "Flag" }));
+        await waitFor(() => {
+          expect(patternCalls()).toHaveLength(2);
+        });
+        expect(lastKinds()).toHaveLength(12);
+        expect(lastKinds()).not.toContain("flag");
+        expect(
+          useLayoutStore.getState().byInstrument[2]?.patternKinds,
+        ).not.toContain("flag");
+        // The answer still carries the double top; switch that kind off and it is gone from
+        // the chart and the list, whatever the answer holds.
+        await user.click(
+          within(panel).getByRole("checkbox", { name: "Double top" }),
+        );
+        await waitFor(() => {
+          expect(patternCalls()).toHaveLength(3);
+        });
+        expect(lastKinds()).not.toContain("double_top");
+        await waitFor(() => {
+          expect(chartProps.current?.patterns?.items ?? []).toEqual([]);
+        });
+        expect(
+          within(panel).queryByRole("table", { name: "Chart patterns found" }),
+        ).toBeNull();
+        // Back on: asked again, drawn again.
+        await user.click(
+          within(panel).getByRole("checkbox", { name: "Double top" }),
+        );
+        await waitFor(() => {
+          expect(chartProps.current?.patterns?.items).toEqual([DETECTION]);
+        });
+        expect(lastKinds()).toContain("double_top");
+      });
+
+      it("a group's None button switches its kinds off together; with every group off nothing is asked", async () => {
+        const { user, panel } = await open();
+        await waitFor(() => {
+          expect(patternCalls()).toHaveLength(1);
+        });
+        for (const name of [
+          "Reversal patterns",
+          "Triangles and wedges",
+          "Flags and pennants",
+        ])
+          await user.click(
+            within(panel).getByRole("button", {
+              name: `Switch off all: ${name}`,
+            }),
+          );
+        await waitFor(() => {
+          expect(lastKinds()).toEqual(["range", "channel"]);
+        });
+        const before = patternCalls().length;
+        await user.click(
+          within(panel).getByRole("button", {
+            name: "Switch off all: Ranges and channels",
+          }),
+        );
+        expect(await within(panel).findByText(/No pattern kinds/)).toBeTruthy();
+        expect(patternCalls()).toHaveLength(before);
+        expect(useLayoutStore.getState().byInstrument[2]?.patternKinds).toEqual(
+          [],
+        );
+        await waitFor(() => {
+          expect(chartProps.current?.patterns ?? null).toBeNull();
+        });
+        // One kind back on: asked for that kind alone.
+        await user.click(
+          within(panel).getByRole("checkbox", { name: "Pennant" }),
+        );
+        await waitFor(() => {
+          expect(lastKinds()).toEqual(["pennant"]);
+        });
+      });
+
+      it("the switches are saved per instrument and come back on a reload", async () => {
+        const { user, panel } = await open();
+        await user.click(
+          within(panel).getByRole("checkbox", { name: "Range" }),
+        );
+        await waitFor(() => {
+          expect(lastKinds()).not.toContain("range");
+        });
+        const raw = localStorage.getItem(LAYOUT_KEY) ?? "";
+        useLayoutStore.setState({ byInstrument: {} });
+        localStorage.setItem(LAYOUT_KEY, raw);
+        await useLayoutStore.persist.rehydrate();
+        const saved = useLayoutStore.getState().byInstrument[2]?.patternKinds;
+        expect(saved).toHaveLength(12);
+        expect(saved).not.toContain("range");
+        expect(useLayoutStore.getState().byInstrument[3]).toBeUndefined();
+      });
+    });
+
     describe("relationships and regimes", () => {
       const callsTo = (p: string) =>
         apiCall.mock.calls.filter(([, path]) => path === p);

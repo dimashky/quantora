@@ -68,6 +68,44 @@ const NEUTRAL_KINDS: ReadonlySet<Detection["kind"]> = new Set([
   "falling_wedge",
 ]);
 
+export type PatternKind = Detection["kind"];
+
+/** Every kind, in the engine's order. */
+export const PATTERN_KINDS: readonly PatternKind[] = Object.keys(
+  KIND_NAMES,
+) as PatternKind[];
+
+/** The kinds as the Patterns switches group them. Every kind is in exactly one group. */
+export const PATTERN_GROUPS: readonly {
+  id: string;
+  label: string;
+  kinds: readonly PatternKind[];
+}[] = [
+  {
+    id: "reversal",
+    label: "Reversal patterns",
+    kinds: [
+      "double_top",
+      "double_bottom",
+      "head_shoulders",
+      "inverse_head_shoulders",
+    ],
+  },
+  {
+    id: "triangles",
+    label: "Triangles and wedges",
+    kinds: [
+      "ascending_triangle",
+      "descending_triangle",
+      "symmetrical_triangle",
+      "rising_wedge",
+      "falling_wedge",
+    ],
+  },
+  { id: "flags", label: "Flags and pennants", kinds: ["flag", "pennant"] },
+  { id: "bands", label: "Ranges and channels", kinds: ["range", "channel"] },
+];
+
 /** `double top`, or `double top, unconfirmed` while it is not confirmed. */
 export function patternLabel(d: Pick<Detection, "kind" | "status">): string {
   const name = KIND_NAMES[d.kind];

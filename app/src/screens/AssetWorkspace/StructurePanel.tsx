@@ -19,6 +19,7 @@ import {
   formatPrice,
   plural,
 } from "./format";
+import { PatternKinds, type PatternKindsProps } from "./PatternKinds";
 import { KIND_NAMES } from "./patternLines";
 import type { LevelsResponse, UseLevels } from "./useLevels";
 import {
@@ -39,6 +40,8 @@ export interface StructurePanelProps {
     result: UsePatterns;
     /** The dataset's timeframe, for the times of intraday patterns. */
     tf?: Timeframe;
+    /** The kind switches. Without them every kind is looked for and no switches show. */
+    kinds?: PatternKindsProps;
   };
 }
 
@@ -281,9 +284,12 @@ function patternPlaces(detections: readonly Detection[]): number {
 function PatternsBlock({
   result,
   tf,
+  kinds,
 }: {
   result: UsePatterns;
   tf: Timeframe | undefined;
+  /** The kinds that are on: anything else in the answer is not listed. */
+  kinds: readonly string[] | undefined;
 }) {
   if (result.state === "idle")
     return <p className="q-ev-empty">No bars to look for patterns in.</p>;
@@ -305,7 +311,17 @@ function PatternsBlock({
       </div>
     );
   }
-  const d = result.data;
+  const on = kinds === undefined ? null : new Set(kinds);
+  const d = on
+    ? {
+        ...result.data,
+        detections: result.data.detections.filter((p) => on.has(p.kind)),
+        history: result.data.history.filter((h) => on.has(h.kind)),
+        rules: Object.fromEntries(
+          Object.entries(result.data.rules).filter(([k]) => on.has(k)),
+        ),
+      }
+    : result.data;
   const when = (ts: number | null | undefined) =>
     ts === null || ts === undefined || !Number.isFinite(ts)
       ? NA
@@ -490,8 +506,31 @@ export function StructurePanel({
   return (
     <div className="q-stats">
       {on ? <LevelsBlock levels={levels} precision={precision} /> : null}
+      {patterns && patternsOn && patterns.kinds ? (
+        <section className="q-stats-block" aria-labelledby="q-structure-kinds">
+          <h3 id="q-structure-kinds" className="q-stats-heading">
+            Pattern kinds
+          </h3>
+          <p className="q-ev-note">
+            Choose which kinds of chart pattern are looked for, listed and drawn
+            on this instrument.
+          </p>
+          <PatternKinds {...patterns.kinds} />
+        </section>
+      ) : null}
       {patterns && patternsOn ? (
-        <PatternsBlock result={patterns.result} tf={patterns.tf} />
+        patterns.kinds?.enabled.length === 0 ? (
+          <p className="q-ev-empty">
+            No pattern kinds are switched on. Switch one on above to look for
+            patterns.
+          </p>
+        ) : (
+          <PatternsBlock
+            result={patterns.result}
+            tf={patterns.tf}
+            kinds={patterns.kinds?.enabled}
+          />
+        )
       ) : null}
     </div>
   );

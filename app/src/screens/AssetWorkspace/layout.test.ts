@@ -10,6 +10,7 @@ import {
   useAssetLayout,
   useLayoutStore,
 } from "./layout";
+import { PATTERN_KINDS } from "./patternLines";
 
 beforeEach(() => {
   localStorage.clear();
@@ -69,6 +70,7 @@ describe("asset layout", () => {
       indicators: [],
       structure: [],
       patterns: [],
+      patternKinds: null,
       compare: [],
     });
 
@@ -297,6 +299,65 @@ describe("patterns toggle", () => {
     expect(one.result.current.patterns).toEqual(["1h:binance", "1D:alpaca"]);
     const two = renderHook(() => useAssetLayout(2));
     expect(two.result.current.patterns).toEqual([]);
+  });
+});
+
+describe("pattern kind switches", () => {
+  it("pattern_kinds_default_to_all_and_save_per_instrument", () => {
+    const one = renderHook(() => useAssetLayout(1));
+    expect(one.result.current.patternKinds).toBeNull();
+    act(() => {
+      one.result.current.set({ patternKinds: ["flag", "double_top"] });
+    });
+    // Kept in the engine's order.
+    expect(one.result.current.patternKinds).toEqual(["double_top", "flag"]);
+    const two = renderHook(() => useAssetLayout(2));
+    expect(two.result.current.patternKinds).toBeNull();
+    // None is an empty list, not the default.
+    act(() => {
+      one.result.current.set({ patternKinds: [] });
+    });
+    expect(one.result.current.patternKinds).toEqual([]);
+    // All of them is the default again, so a kind added later starts on.
+    act(() => {
+      one.result.current.set({ patternKinds: [...PATTERN_KINDS] });
+    });
+    expect(one.result.current.patternKinds).toBeNull();
+  });
+
+  it("a layout saved before the switches existed still loads, with every kind on", async () => {
+    await loadStored({
+      "1": {
+        drawerOpen: false,
+        drawerWidth: 300,
+        volumeRatio: 0.2,
+        indicators: [],
+        structure: ["1h:binance"],
+        patterns: ["1h:binance"],
+        compare: [4],
+      },
+    });
+    const one = renderHook(() => useAssetLayout(1));
+    expect(one.result.current.patterns).toEqual(["1h:binance"]);
+    expect(one.result.current.compare).toEqual([4]);
+    expect(one.result.current.patternKinds).toBeNull();
+  });
+
+  it("pattern_kinds_sanitize_keeps_known_ids_once_in_order", async () => {
+    await loadStored({
+      "1": { patternKinds: ["pennant", "nope", 5, null, "pennant", "range"] },
+      "2": { patternKinds: "flag" },
+      "3": { patternKinds: ["nope", "also nope"] },
+      "4": { patternKinds: [] },
+      "5": { patternKinds: [...PATTERN_KINDS, "nope"] },
+    });
+    const kinds = (id: number) =>
+      renderHook(() => useAssetLayout(id)).result.current.patternKinds;
+    expect(kinds(1)).toEqual(["range", "pennant"]);
+    expect(kinds(2)).toBeNull();
+    expect(kinds(3)).toBeNull();
+    expect(kinds(4)).toEqual([]);
+    expect(kinds(5)).toBeNull();
   });
 });
 

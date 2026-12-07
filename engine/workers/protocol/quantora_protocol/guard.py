@@ -22,7 +22,8 @@ def _host(address: Any) -> str | None:
 
 def _check(address: Any) -> None:
     host = _host(address)
-    if host is None or host in {"127.0.0.1", "::1", "localhost"}:
+    # Literal loopback only. "localhost" would resolve, which is a network attempt.
+    if host is None or host in {"127.0.0.1", "::1"}:
         return
     raise NetworkAttempt(f"Refusing a connection to {host or 'that address'}.")
 

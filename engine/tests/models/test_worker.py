@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -80,10 +81,14 @@ async def test_env_allowlist_excludes_secret_token_and_proxy(
     store = SecretStore()
     store.set("alpaca.secret_key", "alpaca-store-secret-value")
     env = build_worker_env(tmp_path, 2)
-    out = tmp_path / "child.json"
+    # The script is constant: secret values stay off the command line.
+    # The child writes its own environment into TMPDIR.
     code = (
         "import json, os, sys\n"
-        f"json.dump({{'env': dict(os.environ), 'argv': sys.argv}}, open({str(out)!r}, 'w'))\n"
+        "from pathlib import Path\n"
+        "Path(os.environ['TMPDIR'], 'child.json').write_text(\n"
+        "    json.dumps({'env': dict(os.environ), 'argv': sys.argv})\n"
+        ")\n"
     )
     proc = subprocess.run(
         [sys.executable, "-c", code],
@@ -93,7 +98,8 @@ async def test_env_allowlist_excludes_secret_token_and_proxy(
         text=True,
     )
     assert proc.returncode == 0, proc.stderr
-    blob = out.read_text(encoding="utf-8")
+    blob = (Path(env["TMPDIR"]) / "child.json").read_text(encoding="utf-8")
+    visible = blob + proc.stderr + " ".join(proc.args)
     for forbidden in (
         "secret-alpaca-value",
         "hf-token-value",
@@ -102,11 +108,33 @@ async def test_env_allowlist_excludes_secret_token_and_proxy(
         "ALPACA_SECRET",
         "HF_TOKEN",
         "HTTPS_PROXY",
-        store.get("alpaca.secret_key") or "",
+        "alpaca.secret_key",
     ):
-        assert forbidden not in blob
-    assert json.loads(blob)["env"]["PATH"] == "/usr/bin:/bin:/usr/sbin:/sbin"
-    assert json.loads(blob)["env"]["HF_HUB_OFFLINE"] == "1"
+        assert forbidden not in visible
+    assert store.get("alpaca.secret_key") == "alpaca-store-secret-value"
+    child_env = json.loads(blob)["env"]
+    assert child_env["PATH"] == "/usr/bin:/bin:/usr/sbin:/sbin"
+    assert child_env["LANG"] == "C.UTF-8"
+    assert child_env["HOME"] == env["HOME"]
+    assert child_env["TMPDIR"] == env["TMPDIR"]
+    assert child_env["HF_HUB_OFFLINE"] == "1"
+    assert child_env["TRANSFORMERS_OFFLINE"] == "1"
+    assert child_env["HF_HUB_DISABLE_TELEMETRY"] == "1"
+    assert child_env["DO_NOT_TRACK"] == "1"
+    assert child_env["PYTORCH_ENABLE_MPS_FALLBACK"] == "0"
+    for name in (
+        "OMP_NUM_THREADS",
+        "MKL_NUM_THREADS",
+        "OPENBLAS_NUM_THREADS",
+        "VECLIB_MAXIMUM_THREADS",
+        "NUMEXPR_NUM_THREADS",
+    ):
+        assert child_env[name] == "2"
+    # macOS inserts this after exec; it is not part of the allowlist we pass in.
+    extra = set(child_env) - set(env)
+    assert extra <= {"__CF_USER_TEXT_ENCODING"}
+    for key, value in env.items():
+        assert child_env[key] == value
 
 
 async def test_stderr_is_drained_and_capped(
@@ -122,6 +150,24 @@ async def test_stderr_is_drained_and_capped(
     assert logged
     assert all(len(line) <= 2048 for line in logged)
     await worker.reap()
+
+    # A line past the stream limit must still be drained, capped, and not block exit.
+    script = (
+        "import sys\n"
+        "sys.stderr.buffer.write(b'Q' * 1_200_000 + b'\\n')\n"
+        "sys.stderr.buffer.write(b'stderr-ok\\n')\n"
+        "sys.stderr.buffer.flush()\n"
+    )
+    big = WorkerProcess(Path(sys.executable), "big", tmp_path, 1, args=["-c", script])
+    caplog.set_level(logging.INFO, logger="quantora_engine.models.worker.big")
+    await big.spawn()
+    await asyncio.wait_for(big.reap(timeout=5), 6)
+    assert big._proc is not None
+    assert big._proc.returncode == 0
+    big_lines = [rec.getMessage() for rec in caplog.records if rec.name.endswith(".big")]
+    assert "stderr-ok" in big_lines
+    assert "Q" * 2048 in big_lines
+    assert all(len(line) <= 2048 for line in big_lines)
 
 
 async def test_stdout_garbage_kills_worker(tmp_path: Path) -> None:
@@ -148,6 +194,9 @@ async def test_kill_and_reap(tmp_path: Path) -> None:
     _scenario(weights, {"hang": True})
     worker = _worker(tmp_path)
     await worker.handshake(_init(weights))
+    assert worker.pid is not None
+    assert os.getpgid(worker.pid) == os.getpgrp()
+    assert not asyncio.iscoroutinefunction(worker.kill)
     task = asyncio.create_task(worker.exchange(_forecast(tmp_path / "out")))
     await asyncio.sleep(0.05)
     worker.kill()
@@ -158,7 +207,76 @@ async def test_kill_and_reap(tmp_path: Path) -> None:
     assert worker._proc.returncode is not None
 
 
+_GUARD_PROBE = """\
+import socket
+import tempfile
+from pathlib import Path
+
+from quantora_protocol.guard import NetworkAttempt, install
+
+install()
+
+
+def classify(fn):
+    try:
+        fn()
+    except NetworkAttempt:
+        return "refused"
+    except OSError:
+        return "allowed"
+    return "allowed"
+
+
+def attempt(family, address):
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    sock.settimeout(0.5)
+    try:
+        return classify(lambda: sock.connect(address))
+    finally:
+        sock.close()
+
+
+print("public", attempt(socket.AF_INET, ("8.8.8.8", 443)))
+print("localhost", attempt(socket.AF_INET, ("localhost", 9)))
+print("v4", attempt(socket.AF_INET, ("127.0.0.1", 1)))
+print("v6", attempt(socket.AF_INET6, ("::1", 1)))
+print("create", classify(lambda: socket.create_connection(("1.2.3.4", 9), timeout=0.5)))
+
+folder = Path(tempfile.mkdtemp())
+path = folder / "s.sock"
+server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+server.bind(str(path))
+server.listen(1)
+client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+try:
+    print("unix", classify(lambda: client.connect(str(path))))
+finally:
+    client.close()
+    server.close()
+"""
+
+
 async def test_socket_guard_refuses_connect(tmp_path: Path) -> None:
+    probe = tmp_path / "guard_probe.py"
+    probe.write_text(_GUARD_PROBE, encoding="utf-8")
+    checked = subprocess.run(
+        [sys.executable, str(probe)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert checked.returncode == 0, checked.stderr
+    verdict = dict(line.split() for line in checked.stdout.splitlines())
+    assert verdict == {
+        "public": "refused",
+        "localhost": "refused",
+        "v4": "allowed",
+        "v6": "allowed",
+        "create": "refused",
+        "unix": "allowed",
+    }
+
     weights = tmp_path / "weights"
     _scenario(weights, {"network_attempt": True})
     worker = _worker(tmp_path)

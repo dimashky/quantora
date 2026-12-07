@@ -193,14 +193,32 @@ class WorkerProcess:
         return self._proc
 
     async def _drain_stderr(self) -> None:
+        """Read stderr in small chunks so a huge line cannot fill the pipe."""
         proc = self._proc
         if proc is None or proc.stderr is None:
             return
+        stream = proc.stderr
+        pending = bytearray()
         while True:
-            line = await proc.stderr.readline()
-            if not line:
+            block = await stream.read(4096)
+            if not block:
+                self._log_stderr(pending)
                 return
-            text = line.decode(errors="replace")
-            if len(text) > _STDERR_CAP:
-                text = text[:_STDERR_CAP]
-            self._log.info("%s", text.rstrip("\n"))
+            while True:
+                newline = block.find(b"\n")
+                if newline < 0:
+                    self._append_stderr(pending, block)
+                    break
+                self._append_stderr(pending, block[:newline])
+                self._log_stderr(pending)
+                pending.clear()
+                block = block[newline + 1 :]
+
+    def _append_stderr(self, pending: bytearray, data: bytes) -> None:
+        room = _STDERR_CAP - len(pending)
+        if room > 0 and data:
+            pending.extend(data[:room])
+
+    def _log_stderr(self, pending: bytearray) -> None:
+        if pending:
+            self._log.info("%s", pending.decode(errors="replace"))

@@ -142,9 +142,13 @@ def dump_line(message: BaseModel) -> str:
 
 
 def parse_line(line: str) -> Message:
-    if len(line) > MAX_LINE:
+    payload = line[:-1] if line.endswith("\n") else line
+    if payload.endswith("\r"):
+        payload = payload[:-1]
+    # 1 MiB is a byte cap. A shorter character count can still exceed it.
+    if len(payload.encode()) > MAX_LINE:
         raise ProtocolError("The line is longer than 1 MiB.")
     try:
-        return _MESSAGES.validate_json(line)
+        return _MESSAGES.validate_json(payload)
     except ValidationError as exc:
         raise ProtocolError("The line is not a valid protocol message.") from exc

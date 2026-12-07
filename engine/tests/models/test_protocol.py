@@ -65,8 +65,14 @@ def test_parse_rejects_unknown_field_and_unknown_type() -> None:
 def test_parse_rejects_non_json_and_line_over_1mib() -> None:
     with pytest.raises(ProtocolError):
         parse_line("not json")
-    with pytest.raises(ProtocolError):
+    with pytest.raises(ProtocolError, match="1 MiB"):
         parse_line("{" + ("x" * (1024 * 1024)) + "}")
+    # 1 MiB is bytes. These characters are under the character cap and over the byte cap.
+    wide = "\u00ff" * 600_000
+    assert len(wide) < 1024 * 1024
+    assert len(wide.encode()) > 1024 * 1024
+    with pytest.raises(ProtocolError, match="1 MiB"):
+        parse_line(wide)
 
 
 def test_round_trip_each_message_type() -> None:

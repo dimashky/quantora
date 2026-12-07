@@ -109,3 +109,7 @@ Alpaca market data terms (account required) and Binance API terms. Personal rese
 
 ## Phase 3 (not installed now)
 Kronos at a pinned commit, torch, huggingface_hub (MIT/BSD), in a separate model-worker environment.
+
+## Model worker (phase 3A spike)
+
+The engine does not depend on torch. The throwaway Kronos venv used torch 2.15.0, numpy 2.5.5, pandas 2.2.2, einops 0.8.1, huggingface_hub 0.33.1 and safetensors 0.6.2. Official code pin: `shiyu-coder/Kronos` `67b630e67f6a18c9e9be918d9b4337c960db1e9a`.

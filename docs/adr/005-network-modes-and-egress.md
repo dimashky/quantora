@@ -19,3 +19,5 @@ Quantora is local-first and private. The user must be able to trust that nothing
 ## Alternatives
 - **Online by default:** less private, and it surprises users.
 - **An OS-level firewall:** needs elevated privileges and is out of scope for Phase 1.
+
+- Model weights use `download()` and `MODEL_HOSTS` (`huggingface.co`, `us.aws.cdn.hf.co`). `request()` is unchanged and does not follow redirects. See [ADR 008](008-model-platform.md).

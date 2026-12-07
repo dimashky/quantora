@@ -26,3 +26,7 @@ Source: design §2.
 - Modes: `offline` (default; the gateway refuses everything), `sync` (provider hosts only) and `hybrid` (same as `sync` in Phase 1). Switching to offline cancels in-flight requests.
 - Egress allowlist: `data.alpaca.markets`, `paper-api.alpaca.markets`, `api.alpaca.markets`, `data-api.binance.vision`, `api.binance.com`.
 - No telemetry and no update checks. See [ADR 005](adr/005-network-modes-and-egress.md).
+
+## Model workers
+
+Downloads go only to `huggingface.co` and `us.aws.cdn.hf.co`, with no Authorization header. A worker is spawned with an allowlist environment (`HF_HUB_OFFLINE=1`, no proxy variables, no secrets) and a socket guard that refuses anything but loopback and Unix sockets.

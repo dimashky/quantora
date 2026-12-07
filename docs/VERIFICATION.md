@@ -272,3 +272,10 @@ The automated parts: `make lint test` (engine: the other-line rule, threshold ed
 - Reload the app: the switches are as left, per instrument (another instrument still starts with all on).
 - VoiceOver: each switch reads as a checkbox with its state and its group name; the All and None buttons say which group they act on.
 - Wedges are drawn in the quiet colour (not red for a rising wedge); the table header reads "Side the rule watches"; the history table's last-but-one column counts the detections whose other line broke first.
+
+## Phase 3A owner checks
+
+- Install a model in Sync, and see the offline refusal with the placement hint.
+- `nettop` or `lsof` on a worker while it runs shows no network.
+- Memory returns after unload.
+- A 16 GB Economy run is still an owner check. The spike did not measure context 512 horizon 120.

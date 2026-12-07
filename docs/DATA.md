@@ -54,3 +54,7 @@ Binance is verified by `uv run pytest -m live` (no key needed). The Alpaca check
 | Alpaca 1Day volume vs the sum of 1Min volume (regular session, and all sessions) for 2024-07-01: do daily bars include extended hours? | **Yes, daily bars include extended hours.** 1Day volume 60,402,929 vs 60,369,010 for all 1Min sessions (gap 0.06%) and 52,098,435 for regular only (gap 13.7%). |
 
 Consequence: equity daily volume includes pre- and post-market trading, while locally derived 1h/4h bars are regular-session only. Summing derived bars therefore does not reproduce the daily bar's volume. The raw results are in `engine/tests/live/alpaca_live_results.json`.
+
+## Models (phase 3A)
+
+Weight files live under `<data>/models/<id>/<revision>/`. Migration `005_models.sql` stores the install row and per-backend stats. A missing-volume bar is omitted from a forecast; its stored zero is not sent as a measurement.

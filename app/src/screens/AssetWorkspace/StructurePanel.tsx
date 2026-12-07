@@ -258,6 +258,12 @@ function detail(d: Detection, places: number): string {
   if (r2 !== null) parts.push(`R² ${r2}`);
   const slope = number(x.slope_atr_per_bar, 2);
   if (slope !== null) parts.push(`slope ${slope} ATR per bar`);
+  const start = number(x.start_width_atr, 1);
+  const end = number(x.end_width_atr, 1);
+  if (start !== null && end !== null)
+    parts.push(`${start} ATR wide at the start, ${end} at the end`);
+  const pole = number(x.pole_atr, 1);
+  if (pole !== null) parts.push(`pole ${pole} ATR`);
   if (x.breakout === 1) parts.push("broke out up");
   else if (x.breakout === -1) parts.push("broke out down");
   return parts.length === 0 ? NA : parts.join("; ");
@@ -384,9 +390,9 @@ function PatternsBlock({
               Patterns of each kind in this range: followed / opposed / neither
               within {horizon} bars on this instrument (measured history, not a
               forecast). Followed means the close moved 1 ATR the way the rule
-              names (for ranges and channels, the breakout side) before it moved
-              1 ATR the other way, counted from the close that confirmed the
-              pattern.
+              names (for ranges, channels and symmetrical triangles, the
+              breakout side) before it moved 1 ATR the other way, counted from
+              the close that confirmed the pattern.
             </p>
             <div
               className="q-struct-scroll"
@@ -419,8 +425,9 @@ function PatternsBlock({
                         ) : null}
                         {h.kind === "channel" ? (
                           <span className="q-ev-note q-struct-warn">
-                            The channel rule fits most bars of a random walk, so
-                            read this row as a base rate, not as an edge.
+                            The channel rule still fits about 12% of the bars of
+                            a random walk, so read this row as a base rate, not
+                            as an edge.
                           </span>
                         ) : null}
                       </td>

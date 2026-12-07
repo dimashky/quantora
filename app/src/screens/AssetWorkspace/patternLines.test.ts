@@ -107,6 +107,39 @@ describe("patternLines", () => {
     ]);
   });
 
+  it("patternLines draws a flag as its two edges plus the pole, labelled once", () => {
+    const flag: Detection = {
+      ...channel(),
+      id: "flag:20",
+      kind: "flag",
+      status: "confirmed",
+      direction: "up",
+      points: [
+        pt(20, 120, "upper_start"),
+        pt(45, 112, "upper_end"),
+        pt(20, 108, "lower_start"),
+        pt(45, 100, "lower_end"),
+        pt(8, 70, "pole_start"),
+        pt(20, 112, "pole_end"),
+      ],
+      detail: { n: 25, pole_atr: 7 },
+    };
+    const lines = patternLines([flag], tokens);
+    expect(lines.map((l) => l.part)).toEqual(["upper", "lower", "pole"]);
+    expect(lines.map((l) => l.label)).toEqual(["flag", null, null]);
+    expect(lines.every((l) => l.color === "#rise" && !l.dashed)).toBe(true);
+    expect(lines[2]?.points.map((p) => p.price)).toEqual([70, 112]);
+  });
+
+  it("patternLabel names the triangles and wedges in plain words", () => {
+    expect(
+      patternLabel({ kind: "ascending_triangle", status: "confirmed" }),
+    ).toBe("ascending triangle");
+    expect(patternLabel({ kind: "rising_wedge", status: "unconfirmed" })).toBe(
+      "rising wedge, unconfirmed",
+    );
+  });
+
   it("patternLines colours up with the rise token", () => {
     const [outline] = patternLines(
       [doubleTop({ kind: "double_bottom", direction: "up" })],

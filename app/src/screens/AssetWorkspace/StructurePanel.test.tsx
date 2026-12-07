@@ -251,7 +251,9 @@ describe("StructurePanel Patterns", () => {
     ).toBeTruthy();
     // Range and channel name no side: followed means the breakout side.
     expect(
-      screen.getByText(/for ranges and channels, the breakout side/),
+      screen.getByText(
+        /for ranges, channels and symmetrical triangles, the breakout side/,
+      ),
     ).toBeTruthy();
     const hist = screen.getByRole("table", {
       name: "Pattern history on this instrument",
@@ -308,10 +310,12 @@ describe("StructurePanel Patterns", () => {
     });
     const rows = within(hist).getAllByRole("row");
     expect(within(at(rows, 1)).queryByText(/small sample/i)).toBeNull();
-    // The channel row says its rule fits most of a random walk: the history is a base rate.
+    // The channel row says its rule still fits some of a random walk: the history is a base rate.
     expect(within(at(rows, 1)).queryByText(/base rate/i)).toBeNull();
     expect(
-      within(at(rows, 2)).getByText(/most bars of a random walk.*base rate/),
+      within(at(rows, 2)).getByText(
+        /12% of the bars of a random walk.*base rate/,
+      ),
     ).toBeTruthy();
     expect(
       within(at(rows, 2)).getByText(
@@ -386,6 +390,38 @@ describe("StructurePanel Patterns", () => {
     );
     expect(
       screen.getByText("40 bars; height 3.5 ATR; broke out up"),
+    ).toBeTruthy();
+  });
+
+  it("shows the width and pole of a triangle or flag in words", () => {
+    const data = patternsData({
+      detections: [
+        det({
+          kind: "flag",
+          direction: "up",
+          neckline: null,
+          detail: {
+            n: 25,
+            start_width_atr: 2.25,
+            end_width_atr: 2.2,
+            pole_atr: 7,
+          },
+        }),
+      ],
+      history: [],
+    });
+    render(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={withPatterns(patternsReady(data))}
+      />,
+    );
+    expect(screen.getByText("Flag")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "25 bars; 2.3 ATR wide at the start, 2.2 at the end; pole 7.0 ATR",
+      ),
     ).toBeTruthy();
   });
 

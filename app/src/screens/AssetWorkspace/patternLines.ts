@@ -1,7 +1,8 @@
 /**
  * Chart patterns as lines on the candles: each detection becomes a polyline through its
  * defining points, plus its neckline (double tops and bottoms, head and shoulders) or its
- * parallel edges (ranges and channels). A confirmed pattern is solid and an unconfirmed or
+ * parallel or converging edges (ranges, channels, triangles, wedges, flags and pennants, the
+ * last two with their pole as a short extra line). A confirmed pattern is solid and an unconfirmed or
  * pending one is dashed; the colour follows the direction the pattern implies (fall for
  * down, rise for up, the quiet colour for either side). The label at the end of the outline
  * says the kind (and "unconfirmed" or "pending") in words, so neither colour nor dash is the
@@ -23,7 +24,8 @@ export interface PatternTokens {
   mist: string;
 }
 
-export type LinePart = "outline" | "neckline" | "upper" | "lower" | "middle";
+export type LinePart =
+  "outline" | "neckline" | "upper" | "lower" | "middle" | "pole";
 
 /** One line of a drawing, in the engine's own times (UTC milliseconds) and prices. */
 export interface LineSpec {
@@ -49,6 +51,13 @@ export const KIND_NAMES: Readonly<Record<Detection["kind"], string>> = {
   inverse_head_shoulders: "inverse head and shoulders",
   range: "range",
   channel: "channel",
+  ascending_triangle: "ascending triangle",
+  descending_triangle: "descending triangle",
+  symmetrical_triangle: "symmetrical triangle",
+  rising_wedge: "rising wedge",
+  falling_wedge: "falling wedge",
+  flag: "flag",
+  pennant: "pennant",
 };
 
 /** `double top`, or `double top, unconfirmed` while it is not confirmed. */
@@ -64,9 +73,12 @@ interface Pt {
 
 const byTime = (a: Pt, b: Pt) => a.ts - b.ts;
 
-const EDGE_ROLE = /^(upper|lower|middle)_(start|end)$/;
+const EDGE_ROLE = /^(upper|lower|middle|pole)_(start|end)$/;
 
-/** The points of a range or channel grouped by edge, in the order they first appear. */
+/**
+ * The points of a range, channel, triangle, wedge, flag or pennant grouped by edge (and the
+ * pole of a flag or pennant), in the order they first appear.
+ */
 function edges(points: Detection["points"]): [LinePart, Pt[]][] | null {
   const out = new Map<LinePart, Pt[]>();
   for (const p of points) {

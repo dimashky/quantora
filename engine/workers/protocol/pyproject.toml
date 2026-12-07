@@ -1,0 +1,13 @@
+[project]
+name = "quantora-protocol"
+version = "1.0.0"
+description = "Stdio protocol shared by the Quantora engine and model workers"
+requires-python = ">=3.12,<3.13"
+dependencies = ["numpy>=2.5.5", "pyarrow", "pydantic"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["quantora_protocol"]

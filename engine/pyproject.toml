@@ -14,7 +14,11 @@ dependencies = [
     "psutil",
     "exchange_calendars",
     "numpy>=2.5.5",
+    "quantora-protocol",
 ]
+
+[tool.uv.sources]
+quantora-protocol = { path = "workers/protocol", editable = true }
 
 [project.scripts]
 quantora-engine = "quantora_engine.__main__:main"

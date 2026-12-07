@@ -11,6 +11,7 @@ const SCREENS = [
   "Dashboard",
   "Asset",
   "Watchlists",
+  "Scanner",
   "Data",
   "System",
   "Settings",
@@ -83,6 +84,7 @@ test("every screen reachable by keyboard only", async ({ page }) => {
     Dashboard: main.locator(":is(button, [tabindex='0'], a[href])").first(),
     Asset: page.getByRole("button", { name: /^Instrument: / }),
     Watchlists: page.getByRole("button", { name: "New list" }),
+    Scanner: page.getByLabel("Preset"),
     Data: page.getByRole("tab", { name: "Providers" }),
     System: page.getByRole("button", { name: /^Profile: / }),
     Settings: page.getByRole("radio", { name: "Dark" }),
@@ -325,4 +327,28 @@ test("the chart attribution link has a name", async ({ page }) => {
   await expect(
     page.getByRole("link", { name: "TradingView Lightweight Charts" }),
   ).toHaveCount(1);
+});
+
+test("the scanner runs a preset on the seeded data and says why DEMO was skipped", async ({
+  page,
+}) => {
+  const rail = page.getByRole("toolbar", { name: "Screens" });
+  await rail.getByRole("button", { name: "Scanner" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Scanner");
+
+  await page.getByLabel("Preset").selectOption({ label: "Unusual volume" });
+  await expect(
+    page.getByRole("group", { name: "Condition 1" }).getByLabel("Value"),
+  ).toHaveValue("2");
+  await page.getByLabel("Timeframe").selectOption("30m");
+  await page.getByRole("button", { name: "Run scan" }).click();
+
+  // The seeded DEMO 30m dataset has fewer than the 60 bars a scan needs, so the run
+  // finishes with no rows and says which instrument was skipped and why. (A result row's
+  // Open button is covered in the screen's unit tests: no seeded dataset is long enough.)
+  await expect(page.getByText(/values are as of then/)).toBeVisible();
+  await expect(page.getByText("Nothing matched")).toBeVisible();
+  await page.getByText(/\d+ skipped/).click();
+  await expect(page.getByText(/DEMO: .*fewer than 60 bars/)).toBeVisible();
 });

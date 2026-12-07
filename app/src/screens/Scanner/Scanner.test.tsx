@@ -32,6 +32,7 @@ import {
   TOO_FEW_BARS_TEMPLATE,
   tooFewBars,
 } from "./fixtures";
+import { caveatText } from "./describe";
 import { INTERRUPTED, Scanner } from "./index";
 
 type Call = [method: string, path: string, opts: Record<string, unknown>];
@@ -283,6 +284,22 @@ describe("Scanner form", () => {
 });
 
 describe("Scanner run", () => {
+  it("marks single-venue and unknown volume on the row, and says nothing for consolidated", () => {
+    const base = { flagged_bars: 0, stale_bars: 0, provisional: false };
+    expect(caveatText({ ...base, volume_scope: "consolidated" })).toBe("None");
+    expect(caveatText({ ...base, volume_scope: "single_venue" })).toBe(
+      "single-venue volume",
+    );
+    expect(
+      caveatText({
+        flagged_bars: 1,
+        stale_bars: 2,
+        provisional: true,
+        volume_scope: "unknown",
+      }),
+    ).toBe("1 flagged bar; 2 bars stale; provisional; volume scope unknown");
+  });
+
   it("posts the request and shows the finished run's table with caveats as text and Open buttons", async () => {
     const user = userEvent.setup();
     install({

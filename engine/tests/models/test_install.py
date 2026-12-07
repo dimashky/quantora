@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import json
 import shutil
 
 import httpx
@@ -80,7 +81,13 @@ async def test_install_existing_files_work_offline(ctx: EngineContext, spec: Mod
     started = submit_model_install(ctx, spec.id)
     record = await _wait(ctx, started.task_id)
     assert record.state is TaskState.COMPLETED
-    assert ctx.app_db.execute("SELECT model_id FROM model_installs")[0]["model_id"] == spec.id
+    row = ctx.app_db.execute("SELECT model_id, files FROM model_installs")[0]
+    assert row["model_id"] == spec.id
+    stored = json.loads(row["files"])
+    entry = stored[f"{spec.weights[0].repo_id}/{spec.weights[0].path}"]
+    assert entry["revision"] == spec.weights[0].revision
+    assert entry["sha256"] == spec.weights[0].sha256
+    assert entry["bytes"] == spec.weights[0].bytes
 
 
 async def test_install_disk_space_refused(

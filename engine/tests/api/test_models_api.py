@@ -12,9 +12,36 @@ def test_models_requires_token_and_host(client: TestClient, auth: dict[str, str]
 def test_get_models_lists_kronos_base(client: TestClient, auth: dict[str, str]) -> None:
     body = client.get("/models", headers=auth).json()
     assert [item["id"] for item in body["models"]] == ["kronos-base"]
-    assert body["models"][0]["state"] == "not_installed"
+    item = body["models"][0]
+    assert item["state"] == "not_installed"
+    assert item["installed"] is False
+    assert item["family"] == "kronos"
+    assert item["environment_ready"] is False
+    assert "weights" in item["missing"]
+    for key in (
+        "variant",
+        "licence",
+        "revision",
+        "bytes",
+        "outputs",
+        "channels",
+        "uses_volume",
+        "max_context",
+        "max_horizon",
+        "backend",
+        "backend_requested",
+        "pending_runs",
+        "last_used_at",
+        "last_peak_mb",
+        "last_load_ms",
+        "idle_unload_s",
+        "error",
+        "install_task_id",
+    ):
+        assert key in item
     assert body["pool"]["budget_mb"] == 3072
     assert body["pool"]["used_mb"] == 0
+    assert "slots" in body["pool"] and "resident" in body["pool"]
 
 
 def test_install_unknown_404(client: TestClient, auth: dict[str, str]) -> None:

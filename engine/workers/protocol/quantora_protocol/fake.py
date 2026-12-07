@@ -20,6 +20,7 @@ from quantora_protocol.messages import (
     Batch,
     Cancelled,
     Done,
+    Fallback,
     ForecastCmd,
     Init,
     Ready,
@@ -46,10 +47,19 @@ class FakeAdapter:
     def __init__(self) -> None:
         self.scenario: dict[str, Any] = {}
         self.backend = "cpu"
+        self.weights_dir = ""
 
     def load(self, init: Init) -> Ready:
         self.scenario = _scenario(init.weights_dir)
         self.backend = init.backend
+        self.weights_dir = init.weights_dir
+        root = Path(init.weights_dir)
+        with (root / "backends.txt").open("a", encoding="utf-8") as handle:
+            handle.write(init.backend + "\n")
+        (root / "init.json").write_text(
+            json.dumps({"backend": init.backend, "threads": init.threads}),
+            encoding="utf-8",
+        )
         if self.scenario.get("garbage"):
             sys.stdout.write("NOTJSON\n")
             sys.stdout.flush()
@@ -61,16 +71,27 @@ class FakeAdapter:
                 socket.create_connection(("8.8.8.8", 53), timeout=1)
             except NetworkAttempt as exc:
                 raise AdapterError("network_attempt", str(exc), retryable=False) from exc
+        if self.scenario.get("hang_ready"):
+            time.sleep(30)
         if self.scenario.get("mps_unsupported") and init.backend == "mps":
             raise AdapterError(
                 "mps_unsupported_op", "This op is not supported on MPS.", retryable=True
             )
+        device = "cpu" if init.backend == "cpu" else "mps"
+        backend = init.backend
+        fallback = None
+        if self.scenario.get("ready_fallback") and init.backend == "mps":
+            device = "cpu"
+            backend = "cpu"
+            fallback = Fallback.model_validate(
+                {"from": "mps", "to": "cpu", "reason_code": "mps_unavailable"}
+            )
         return Ready(
             protocol=PROTOCOL_VERSION,
             model_id=init.model_id,
-            backend=init.backend,
-            device="cpu" if init.backend == "cpu" else "mps",
-            fallback=None,
+            backend=backend,
+            device=device,
+            fallback=fallback,
             versions=Versions(python="3.12", torch="none", adapter="fake"),
             load_ms=1,
             footprint_bytes=1024,
@@ -92,9 +113,19 @@ class FakeAdapter:
             _emit(Cancelled(run_id=cmd.run_id, completed_samples=0))
             return
         params = cmd.params
+        if self.weights_dir:
+            with (Path(self.weights_dir) / "batches.txt").open("a", encoding="utf-8") as handle:
+                handle.write(f"{params.samples},{params.sample_batch}\n")
         first = 0
         index = 0
         while first < params.samples:
+            if self.scenario.get("mps_error_at_batch") == index and self.backend == "mps":
+                raise AdapterError(
+                    "mps_unsupported_op",
+                    "This op is not supported on MPS.",
+                    retryable=True,
+                    run_id=cmd.run_id,
+                )
             if cancel.is_set() and not scenario.get("ignore_cancel"):
                 _emit(Cancelled(run_id=cmd.run_id, completed_samples=first))
                 return
@@ -111,6 +142,8 @@ class FakeAdapter:
                     values[row, step, :] = params.seed + (first + row) + step
             if scenario.get("non_finite"):
                 values[0, 0, 0] = np.nan
+            if scenario.get("short_batch") and values.shape[0] > 0:
+                values = values[:-1]
             name = f"batch-{index}.arrow"
             if scenario.get("outside_path"):
                 escaped = Path(cmd.out_dir).resolve().parent / "escaped.arrow"
@@ -134,7 +167,8 @@ class FakeAdapter:
         _emit(Done(run_id=cmd.run_id, ms_total=index, samples=params.samples))
 
     def release(self) -> None:
-        return None
+        if self.scenario.get("ignore_unload"):
+            time.sleep(30)
 
 
 def main() -> None:

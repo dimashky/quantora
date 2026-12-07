@@ -47,7 +47,8 @@ from quantora_engine.hardware.monitor import (
     metrics_payload,
 )
 from quantora_engine.models.install import INSTALL_TASK, install_handler
-from quantora_engine.models.manager import ModelManager
+from quantora_engine.models.manager import ModelManager, sweep_run_dirs
+from quantora_engine.models.task import FORECAST_TASK, forecast_handler
 from quantora_engine.net.gateway import MODEL_HOSTS, PROVIDER_HOSTS, EgressGateway, NetworkMode
 from quantora_engine.resources.manager import ResourceManager
 from quantora_engine.resources.pressure import PressureMachine
@@ -161,6 +162,7 @@ class EngineContext:
         self.queue.register(SCAN_TASK, scan_handler(self))
         self.queue.register(INSTALL_TASK, install_handler(self))
         self.models = ModelManager(self)
+        self.queue.register(FORECAST_TASK, forecast_handler(self), resumable=False)
         self.monitor = SystemMonitor(sample_fn)
         self.monitor.subscribe(self._on_sample)
 
@@ -203,6 +205,10 @@ class EngineContext:
         """Apply the profile's DuckDB limits, recover tasks, refresh watchlists if asked to,
         start the system monitor."""
         self._loop = asyncio.get_running_loop()
+        try:
+            await asyncio.to_thread(sweep_run_dirs, self.paths.model_tmp)
+        except Exception:
+            log.exception("Sweeping old forecast files failed.")
         await self._apply_duckdb_limits(self.rm.profile)
         await asyncio.to_thread(drop_orphan_staging, self.market_db)  # unfinished imports
         await asyncio.to_thread(self._prune_audit, self.settings_cache.audit_retention_days)
@@ -358,6 +364,9 @@ class EngineContext:
         if state is not previous:
             log.info("Memory pressure is now %s.", state.value)
             self.rm.on_pressure(state)
+            loop = self._loop
+            if loop is not None:
+                loop.create_task(self.models.on_pressure(state))
             self.bus.publish("system.pressure", self.pressure_status())
         self.bus.publish(
             "system.metrics", {**metrics_payload(sample), "resources": self.rm.snapshot()}

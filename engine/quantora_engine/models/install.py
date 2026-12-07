@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import shutil
@@ -36,11 +37,19 @@ def weight_path(root: Path, spec: ModelSpec, weight: WeightFile) -> Path:
     return root / spec.id / weight.revision / weight.path
 
 
+def hash_file(path: Path) -> str:
+    """SHA-256 of `path` in 1 MB chunks. The file is never held whole in memory."""
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def matching(path: Path, weight: WeightFile) -> bool:
     if not path.is_file():
         return False
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    return digest == weight.sha256 and path.stat().st_size == weight.bytes
+    return hash_file(path) == weight.sha256 and path.stat().st_size == weight.bytes
 
 
 def split_files(models_root: Path, spec: ModelSpec) -> tuple[list[WeightFile], list[WeightFile]]:
@@ -93,7 +102,7 @@ def install_handler(
 async def _install(
     ectx: EngineContext, task: TaskContext, spec: ModelSpec, partial_root: Path
 ) -> None:
-    _, missing = split_files(ectx.paths.models, spec)
+    _, missing = await asyncio.to_thread(split_files, ectx.paths.models, spec)
     total = sum(weight.bytes for weight in spec.weights) or 1
     done = total - sum(weight.bytes for weight in missing)
     for index, weight in enumerate(missing):
@@ -140,7 +149,11 @@ def _delete_partials(root: Path) -> None:
 
 def _record(ectx: EngineContext, spec: ModelSpec) -> None:
     files = {
-        f"{weight.repo_id}/{weight.path}": {"sha256": weight.sha256, "bytes": weight.bytes}
+        f"{weight.repo_id}/{weight.path}": {
+            "sha256": weight.sha256,
+            "bytes": weight.bytes,
+            "revision": weight.revision,
+        }
         for weight in spec.weights
     }
     total = sum(weight.bytes for weight in spec.weights)

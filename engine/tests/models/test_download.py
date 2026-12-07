@@ -146,9 +146,29 @@ async def test_download_audit_has_host_bytes_hop_and_no_query(db: AppDB, tmp_pat
     blob = " ".join(row["detail"] for row in rows)
     assert "huggingface.co" in blob and "us.aws.cdn.hf.co" in blob
     assert '"hop"' in blob and '"bytes"' in blob
+    import json
+
+    hops = [json.loads(row["detail"]) for row in rows]
+    written = [hop["bytes"] for hop in hops if hop["status"] == 200]
+    assert written == [len(BODY)]
     assert "secret-token" not in blob
     assert "unused" not in blob
     assert "location" not in blob.lower()
+
+
+@respx.mock
+async def test_download_stops_when_body_exceeds_the_pin(db: AppDB, tmp_path: Path) -> None:
+    from quantora_engine.models.errors import ChecksumMismatch
+
+    body = b"0123456789abcdef"
+    digest = hashlib.sha256(body).hexdigest()
+    respx.get(URL).mock(return_value=httpx.Response(200, content=body))
+    dest = tmp_path / "model.safetensors"
+    with pytest.raises(ChecksumMismatch):
+        await _gateway(db).download(
+            URL, dest, expected_sha256=digest, expected_bytes=4, provider="huggingface"
+        )
+    assert not dest.exists()
 
 
 async def test_download_offline_is_blocked(db: AppDB, tmp_path: Path) -> None:

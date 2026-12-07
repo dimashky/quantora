@@ -29,8 +29,23 @@ def test_lab_defaults_match_locked_table() -> None:
 
 def test_context_above_512_refused_not_truncated() -> None:
     with pytest.raises(ModelError) as caught:
-        check_request_limits(513, 12, 10, 512, 120)
+        check_request_limits(513, 12, 10, 512, 120, min_context=1)
     assert caught.value.code == "models.context_too_long"
+
+
+def test_context_below_min_context_is_refused() -> None:
+    with pytest.raises(ModelError) as caught:
+        check_request_limits(4, 12, 10, 512, 120, min_context=8)
+    assert caught.value.code == "models.not_enough_bars"
+
+
+def test_sample_count_outside_1_to_100_is_a_request_error() -> None:
+    for samples in (0, 101):
+        with pytest.raises(ModelError) as caught:
+            check_request_limits(8, 12, samples, 512, 120, min_context=1)
+        assert caught.value.code == "request.invalid"
+        assert caught.value.status == 422
+        assert "1 to 100" in caught.value.message
 
 
 def test_calibrated_requires_evaluation_id() -> None:

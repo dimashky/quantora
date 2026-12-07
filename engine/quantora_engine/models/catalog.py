@@ -95,9 +95,6 @@ def _kronos_base() -> ModelSpec:
     )
 
 
-CATALOG: dict[str, ModelSpec] = {"kronos-base": _kronos_base()}
-
-
 def resolve_url(weight: WeightFile) -> str:
     return f"https://huggingface.co/{weight.repo_id}/resolve/{weight.revision}/{weight.path}"
 
@@ -134,6 +131,16 @@ def validate_spec(spec: ModelSpec) -> None:
                 f"{host} is not a model host Quantora is allowed to use.",
                 "Add the host in a reviewed change, or place the file yourself.",
             )
+
+
+def build_catalog(specs: dict[str, ModelSpec]) -> dict[str, ModelSpec]:
+    """Validate every pin. Import fails when a catalog entry is not safe to load."""
+    for spec in specs.values():
+        validate_spec(spec)
+    return dict(specs)
+
+
+CATALOG: dict[str, ModelSpec] = build_catalog({"kronos-base": _kronos_base()})
 
 
 def get_spec(model_id: str) -> ModelSpec:

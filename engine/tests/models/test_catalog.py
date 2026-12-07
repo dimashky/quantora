@@ -67,6 +67,13 @@ def test_kronos_base_pin_matches_spike_json() -> None:
             assert pinned[(repo["repo_id"], item["path"])] == (item["sha256"], item["bytes"])
 
 
+def test_bad_pin_fails_when_the_catalog_is_built() -> None:
+    from quantora_engine.models.catalog import build_catalog
+
+    with pytest.raises(ModelError, match="safetensors|pickle"):
+        build_catalog({"bad": _spec(_weight(path="model.bin"))})
+
+
 def test_catalog_ids_do_not_include_kronos_mlx() -> None:
     assert "kronos-mlx" not in CATALOG
     assert set(CATALOG) <= {"kronos-base"}

@@ -107,6 +107,7 @@ class ForecastEvidence(_Strict):
     requested_id: str
     used_id: str
     backend_used: str
+    seed: int | None = None
     fallback: dict[str, str | int] | None = None
 
     @model_validator(mode="after")
@@ -123,8 +124,21 @@ def effective_max_context(max_context: int) -> int:
 
 
 def check_request_limits(
-    context_bars: int, horizon: int, samples: int, max_context: int, max_horizon: int
+    context_bars: int,
+    horizon: int,
+    samples: int,
+    max_context: int,
+    max_horizon: int,
+    *,
+    min_context: int,
 ) -> None:
+    if context_bars < min_context:
+        raise ModelError(
+            "models.not_enough_bars",
+            f"This model needs at least {min_context} bars.",
+            "Choose a longer context. Quantora does not pad it.",
+            status=422,
+        )
     if context_bars > effective_max_context(max_context):
         raise ModelError(
             "models.context_too_long",
@@ -141,9 +155,9 @@ def check_request_limits(
         )
     if samples < 1 or samples > PLATFORM_MAX_SAMPLES:
         raise ModelError(
-            "models.bad_output",
-            f"Samples must be from 1 to {PLATFORM_MAX_SAMPLES}.",
-            "Change the sample count.",
+            "request.invalid",
+            f"The count must be from 1 to {PLATFORM_MAX_SAMPLES}.",
+            "Choose a count in that range.",
             status=422,
         )
 

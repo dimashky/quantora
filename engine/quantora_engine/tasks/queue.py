@@ -215,12 +215,17 @@ class TaskQueue:
         self._rm = rm
         self._bus = bus
         self._handlers = dict(handlers)
+        self._not_resumable: set[str] = set()
         self._runs: dict[str, _Run] = {}
         self._tasks: set[asyncio.Task[None]] = set()
         self._closing = False
 
-    def register(self, type_: str, handler: TaskHandler) -> None:
+    def register(self, type_: str, handler: TaskHandler, *, resumable: bool = True) -> None:
         self._handlers[type_] = handler
+        if resumable:
+            self._not_resumable.discard(type_)
+        else:
+            self._not_resumable.add(type_)
 
     # -- public API --------------------------------------------------------
 
@@ -381,6 +386,11 @@ class TaskQueue:
         stored = self._load(task_id)
         if stored.state not in _RESTARTABLE:
             raise self._invalid(stored.state, "resumed")
+        if stored.type in self._not_resumable:
+            raise InvalidTaskState(
+                "This task stopped, so it can't be resumed.",
+                "Run it again.",
+            )
         return self._restart(stored)
 
     def cancel(self, task_id: str) -> TaskRecord:

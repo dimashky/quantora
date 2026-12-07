@@ -153,7 +153,8 @@ async def test_second_model_queues_while_first_runs(
     queued = await ctx.models.load(second.id, "cpu")
     assert queued["state"] == "queued"
     ctx.models.request_cancel(first.id)
-    await running
+    with pytest.raises(ModelError):
+        await running
     await _until(lambda: ctx.models.status(second.id)["state"] == "ready")
     await ctx.models.unload(second.id)
     assert ctx.rm.snapshot()["model_used_mb"] == 0

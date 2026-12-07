@@ -402,9 +402,9 @@ async def test_checkpoint_saves_the_hit_list_only_every_few_batches(
 
     async def checkpoint(self: TaskContext, state: dict[str, Any], **kw: Any) -> None:
         await real(self, state, **kw)
-        row = eng.app_db.execute(
-            "SELECT checkpoint FROM tasks WHERE id = ?", (self._run.id,)
-        )[0]["checkpoint"]
+        row = eng.app_db.execute("SELECT checkpoint FROM tasks WHERE id = ?", (self._run.id,))[0][
+            "checkpoint"
+        ]
         stored.append(json.loads(row)["next_index"] if row else 0)
 
     monkeypatch.setattr(TaskContext, "checkpoint", checkpoint)

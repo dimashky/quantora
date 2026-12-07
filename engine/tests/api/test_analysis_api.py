@@ -667,13 +667,13 @@ def test_post_patterns_returns_detections_history_and_evidence(
     assert set(d["rules"]) == {"double_top", "range"}
     assert set(d["history"][0]) == {
         "kind", "count", "classified", "followed", "opposed", "neither", "pending",
-        "median_favourable_atr", "median_adverse_atr", "small_sample",
+        "broke_other_way", "median_favourable_atr", "median_adverse_atr", "small_sample",
     }  # fmt: skip
     assert d["detections"], "the seeded zigzag is a range"
     first = d["detections"][0]
     assert set(first) == {
         "id", "kind", "start_ts", "end_ts", "confirmed_ts", "status", "direction", "points",
-        "neckline", "outcome", "favourable_atr", "adverse_atr", "detail",
+        "neckline", "outcome", "favourable_atr", "adverse_atr", "detail", "broke_other_way",
     }  # fmt: skip
     ev = d["evidence"]
     assert ev["kind"] == "calculated" and ev["source"] == "alpaca"

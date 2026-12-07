@@ -26,7 +26,7 @@ A candidate needs all of:
 ## 3. Confirmation, direction, invalidation
 Confirmation is the first close strictly through a fitted line (extended to that bar), looked for during the 60 bars after the pattern is known, as for a neckline. The side watched, recorded as `direction`: ascending triangle up (above the upper line), descending down, rising wedge down (below the lower line), falling wedge up, flag and pennant the pole's direction, symmetrical triangle `either` (the side taken is `detail.breakout`). `direction` is the side the rule watches, never a prediction.
 
-New for these kinds: a close through the other line first, or reaching the bar where the two lines meet, ends the search; the detection stays `unconfirmed` (it never becomes `confirmed` later). The 2D.2 kinds keep their old rule (no invalidation).
+New for these kinds: a close through the other line first, or reaching the bar where the two lines meet, ends the search; the detection stays `unconfirmed` (it never becomes `confirmed` later, as far as the search looks: the search starts at the bar after the last pivot is known, so a break between the last pivot and that bar is not seen). The history counts the detections whose other line broke first (`broke_other_way`). The 2D.2 kinds keep their old rule (no invalidation).
 
 Points: `upper_start`, `upper_end`, `lower_start`, `lower_end` (so the app's existing edge drawing applies), plus `pole_start` and `pole_end` for flags and pennants. `detail`: `n`, `start_width_atr`, `end_width_atr`, `upper_move_atr`, `lower_move_atr`, and `pole_atr` for flags and pennants. A bar belongs to at most one detection of a kind (greedy, as before).
 

@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { PATTERN_KINDS } from "./patternLines";
 import { StructurePanel } from "./StructurePanel";
 import type { LevelsResponse, UseLevels } from "./useLevels";
 import type { PatternsResponse, UsePatterns } from "./usePatterns";
@@ -152,6 +154,7 @@ const det = (over: Partial<Det> = {}): Det => ({
   favourable_atr: 2.34,
   adverse_atr: 0.5,
   detail: { height_atr: 2.5, neckline_price: 100 },
+  broke_other_way: false,
   ...over,
 });
 
@@ -163,6 +166,7 @@ const row = (over: Partial<Row> = {}): Row => ({
   opposed: 5,
   neither: 3,
   pending: 5,
+  broke_other_way: 3,
   median_favourable_atr: 1.8,
   median_adverse_atr: 0.9,
   small_sample: false,
@@ -251,7 +255,9 @@ describe("StructurePanel Patterns", () => {
     ).toBeTruthy();
     // Range and channel name no side: followed means the breakout side.
     expect(
-      screen.getByText(/for ranges and channels, the breakout side/),
+      screen.getByText(
+        /for ranges, channels and symmetrical triangles, the breakout side/,
+      ),
     ).toBeTruthy();
     const hist = screen.getByRole("table", {
       name: "Pattern history on this instrument",
@@ -263,6 +269,8 @@ describe("StructurePanel Patterns", () => {
       h.getByText("followed 12, opposed 5, neither 3 (of 20 classified)"),
     ).toBeTruthy();
     expect(h.getByText("5 pending")).toBeTruthy();
+    // Detections whose other line broke first are counted, not hidden.
+    expect(h.getByText("3 broke the other line first")).toBeTruthy();
     expect(h.getByText("favourable 1.8 ATR, adverse 0.9 ATR")).toBeTruthy();
     // No wording that says what will happen.
     expect(screen.queryByText(/\bwill\b/i)).toBeNull();
@@ -308,10 +316,12 @@ describe("StructurePanel Patterns", () => {
     });
     const rows = within(hist).getAllByRole("row");
     expect(within(at(rows, 1)).queryByText(/small sample/i)).toBeNull();
-    // The channel row says its rule fits most of a random walk: the history is a base rate.
+    // The channel row says its rule still fits some of a random walk: the history is a base rate.
     expect(within(at(rows, 1)).queryByText(/base rate/i)).toBeNull();
     expect(
-      within(at(rows, 2)).getByText(/most bars of a random walk.*base rate/),
+      within(at(rows, 2)).getByText(
+        /12% of the bars at k=5 and 23% at k=2.*base rate/,
+      ),
     ).toBeTruthy();
     expect(
       within(at(rows, 2)).getByText(
@@ -389,6 +399,38 @@ describe("StructurePanel Patterns", () => {
     ).toBeTruthy();
   });
 
+  it("shows the width and pole of a triangle or flag in words", () => {
+    const data = patternsData({
+      detections: [
+        det({
+          kind: "flag",
+          direction: "up",
+          neckline: null,
+          detail: {
+            n: 25,
+            start_width_atr: 2.25,
+            end_width_atr: 2.2,
+            pole_atr: 7,
+          },
+        }),
+      ],
+      history: [],
+    });
+    render(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={withPatterns(patternsReady(data))}
+      />,
+    );
+    expect(screen.getByText("Flag")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "25 bars; 2.3 ATR wide at the start, 2.2 at the end; pole 7.0 ATR",
+      ),
+    ).toBeTruthy();
+  });
+
   it("says when patterns are loading or failed, and shows levels beside them", () => {
     const retry = vi.fn();
     const { rerender } = render(
@@ -431,5 +473,92 @@ describe("StructurePanel Patterns", () => {
       />,
     );
     expect(screen.getByText(/Structure is off/)).toBeTruthy();
+  });
+});
+
+describe("StructurePanel pattern kind switches", () => {
+  const kinds = (enabled = PATTERN_KINDS, onChange = vi.fn()) => ({
+    enabled,
+    onChange,
+  });
+
+  it("shows a switch per kind in the Patterns section, and none without the section", () => {
+    const { rerender } = render(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={{
+          ...withPatterns(patternsReady(patternsData())),
+          kinds: kinds(),
+        }}
+      />,
+    );
+    const section = screen.getByRole("heading", { name: "Pattern kinds" });
+    expect(section).toBeTruthy();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(13);
+    // Patterns off: the switches are not offered.
+    rerender(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={{
+          ...withPatterns(patternsReady(patternsData()), false),
+          kinds: kinds(),
+        }}
+      />,
+    );
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("calls back with the kinds left after a switch is turned off", async () => {
+    const onChange = vi.fn();
+    render(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={{
+          ...withPatterns(patternsReady(patternsData())),
+          kinds: kinds(PATTERN_KINDS, onChange),
+        }}
+      />,
+    );
+    await userEvent.click(screen.getByRole("checkbox", { name: "Channel" }));
+    expect(onChange).toHaveBeenCalledWith(
+      PATTERN_KINDS.filter((k) => k !== "channel"),
+    );
+  });
+
+  it("lists nothing for a kind that is off, even if the answer has it", () => {
+    render(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={{
+          ...withPatterns(patternsReady(patternsData())),
+          kinds: kinds(["double_top"]),
+        }}
+      />,
+    );
+    const table = screen.getByRole("table", { name: "Chart patterns found" });
+    // The answer carries a double top and a channel, but only the double top is on.
+    expect(within(table).queryByText("Channel")).toBeNull();
+    expect(within(table).getByText("Double top")).toBeTruthy();
+  });
+
+  it("says so when no kind is on, and does not show the old table", () => {
+    render(
+      <StructurePanel
+        on={false}
+        levels={{ state: "idle" }}
+        patterns={{
+          ...withPatterns({ state: "idle" }),
+          kinds: kinds([]),
+        }}
+      />,
+    );
+    expect(screen.getByText(/No pattern kinds are switched on/)).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+    // The switches stay, so a kind can be switched back on.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(13);
   });
 });

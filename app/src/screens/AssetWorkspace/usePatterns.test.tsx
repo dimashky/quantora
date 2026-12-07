@@ -8,7 +8,10 @@ import {
   type UsePatternsArgs,
   usePatterns,
 } from "./usePatterns";
+import { PATTERN_KINDS } from "./patternLines";
 import type { BarWindow } from "./window";
+
+const ALL_KINDS = PATTERN_KINDS;
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock("../../engine/client", () => ({ api }));
@@ -49,6 +52,7 @@ const answer = (count: number): PatternsResponse =>
   ({
     detections: Array.from({ length: count }, (_, i) => ({
       id: `d${String(i)}`,
+      kind: "double_top",
     })),
     history: [],
     rules: {},
@@ -56,7 +60,13 @@ const answer = (count: number): PatternsResponse =>
 
 interface Call {
   path: string;
-  body: { start: number; end: number; k: number; horizon: number };
+  body: {
+    start: number;
+    end: number;
+    k: number;
+    horizon: number;
+    kinds: string[];
+  };
   signal: AbortSignal;
   resolve: (s: PatternsResponse) => void;
 }
@@ -82,6 +92,7 @@ const args = (over: Partial<UsePatternsArgs> = {}): UsePatternsArgs => ({
   win: win(10),
   enabled: true,
   k: 5,
+  kinds: ALL_KINDS,
   ...over,
 });
 
@@ -185,6 +196,116 @@ describe("usePatterns", () => {
     });
     await waitFor(() => {
       expect(result.current.state).toBe("ready");
+    });
+  });
+
+  describe("kinds", () => {
+    const NO_FLAG = PATTERN_KINDS.filter((k) => k !== "flag");
+    const ONLY_FLAG = ["flag" as const];
+
+    it("asks the engine only for the kinds that are on, in the engine's order", () => {
+      const calls = deferred();
+      setup({ kinds: ["flag", "range"] });
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.body.kinds).toEqual(["flag", "range"]);
+    });
+
+    it("asks for nothing while no kind is on", () => {
+      const calls = deferred();
+      const { result, rerender } = setup({ kinds: [] });
+      expect(result.current.state).toBe("idle");
+      expect(calls).toHaveLength(0);
+      rerender(args({ kinds: ONLY_FLAG }));
+      expect(result.current.state).toBe("loading");
+      expect(calls).toHaveLength(1);
+      rerender(args({ kinds: [] }));
+      expect(result.current.state).toBe("idle");
+      expect(calls[0]?.signal.aborted).toBe(true);
+    });
+
+    it("asks again when the kinds change, and loads rather than showing the old kinds", async () => {
+      const calls = deferred();
+      const { result, rerender } = setup();
+      act(() => calls[0]?.resolve(answer(3)));
+      await waitFor(() => {
+        expect(result.current.state).toBe("ready");
+      });
+      rerender(args({ kinds: NO_FLAG }));
+      expect(calls).toHaveLength(2);
+      expect(calls[1]?.body.kinds).toEqual(NO_FLAG);
+      expect(result.current.state).toBe("loading");
+    });
+
+    it("ignores the answer for another set of kinds, including a return to the first set", async () => {
+      const calls = deferred();
+      const { result, rerender } = setup();
+      rerender(args({ kinds: NO_FLAG }));
+      expect(calls).toHaveLength(2);
+      expect(calls[0]?.signal.aborted).toBe(true);
+      // Back on the first set: a new request, waiting for its own answer.
+      rerender(args());
+      expect(calls).toHaveLength(3);
+      expect(calls[1]?.signal.aborted).toBe(true);
+      expect(result.current.state).toBe("loading");
+      // The first request was aborted, but its answer lands now that the key is the first
+      // key again: it is not this request's answer, so it is dropped.
+      await act(async () => {
+        calls[0]?.resolve(answer(9));
+        await Promise.resolve();
+      });
+      expect(result.current.state).toBe("loading");
+      // So is the answer for the set without the flag.
+      await act(async () => {
+        calls[1]?.resolve(answer(5));
+        await Promise.resolve();
+      });
+      expect(result.current.state).toBe("loading");
+      act(() => calls[2]?.resolve(answer(3)));
+      await waitFor(() => {
+        expect(result.current.state).toBe("ready");
+      });
+      expect(dataOf(result)?.detections).toHaveLength(3);
+    });
+
+    it("drops an answer that lands after the kinds changed", async () => {
+      const calls = deferred();
+      const { result, rerender } = setup();
+      rerender(args({ kinds: NO_FLAG }));
+      await act(async () => {
+        calls[0]?.resolve(answer(1));
+        await Promise.resolve();
+      });
+      expect(result.current.state).toBe("loading");
+      act(() => calls[1]?.resolve(answer(2)));
+      await waitFor(() => {
+        expect(result.current.state).toBe("ready");
+      });
+      expect(dataOf(result)?.detections).toHaveLength(2);
+    });
+
+    it("never hands on a detection, history row or rule of a kind that is off", async () => {
+      const calls = deferred();
+      const { result } = setup({ kinds: ["flag"] });
+      act(() =>
+        calls[0]?.resolve({
+          detections: [
+            { id: "f", kind: "flag" },
+            { id: "d", kind: "double_top" },
+          ],
+          history: [
+            { kind: "flag", count: 1 },
+            { kind: "double_top", count: 2 },
+          ],
+          rules: { flag: "a", double_top: "b" },
+        } as unknown as PatternsResponse),
+      );
+      await waitFor(() => {
+        expect(result.current.state).toBe("ready");
+      });
+      const data = dataOf(result);
+      expect(data?.detections.map((d) => d.id)).toEqual(["f"]);
+      expect(data?.history.map((h) => h.kind)).toEqual(["flag"]);
+      expect(Object.keys(data?.rules ?? {})).toEqual(["flag"]);
     });
   });
 });

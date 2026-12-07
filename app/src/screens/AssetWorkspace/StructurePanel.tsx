@@ -19,6 +19,7 @@ import {
   formatPrice,
   plural,
 } from "./format";
+import { PatternKinds, type PatternKindsProps } from "./PatternKinds";
 import { KIND_NAMES } from "./patternLines";
 import type { LevelsResponse, UseLevels } from "./useLevels";
 import {
@@ -39,6 +40,8 @@ export interface StructurePanelProps {
     result: UsePatterns;
     /** The dataset's timeframe, for the times of intraday patterns. */
     tf?: Timeframe;
+    /** The kind switches. Without them every kind is looked for and no switches show. */
+    kinds?: PatternKindsProps;
   };
 }
 
@@ -205,7 +208,7 @@ const STATUS: Record<string, string> = {
   pending: "Pending",
 };
 
-/** What the rule names, never what will happen. */
+/** The side whose line the rule watches for a close, never what will happen. */
 const DIRECTION: Record<string, string> = {
   down: "Down",
   up: "Up",
@@ -258,6 +261,12 @@ function detail(d: Detection, places: number): string {
   if (r2 !== null) parts.push(`R² ${r2}`);
   const slope = number(x.slope_atr_per_bar, 2);
   if (slope !== null) parts.push(`slope ${slope} ATR per bar`);
+  const start = number(x.start_width_atr, 1);
+  const end = number(x.end_width_atr, 1);
+  if (start !== null && end !== null)
+    parts.push(`${start} ATR wide at the start, ${end} at the end`);
+  const pole = number(x.pole_atr, 1);
+  if (pole !== null) parts.push(`pole ${pole} ATR`);
   if (x.breakout === 1) parts.push("broke out up");
   else if (x.breakout === -1) parts.push("broke out down");
   return parts.length === 0 ? NA : parts.join("; ");
@@ -275,9 +284,12 @@ function patternPlaces(detections: readonly Detection[]): number {
 function PatternsBlock({
   result,
   tf,
+  kinds,
 }: {
   result: UsePatterns;
   tf: Timeframe | undefined;
+  /** The kinds that are on: anything else in the answer is not listed. */
+  kinds: readonly string[] | undefined;
 }) {
   if (result.state === "idle")
     return <p className="q-ev-empty">No bars to look for patterns in.</p>;
@@ -299,7 +311,17 @@ function PatternsBlock({
       </div>
     );
   }
-  const d = result.data;
+  const on = kinds === undefined ? null : new Set(kinds);
+  const d = on
+    ? {
+        ...result.data,
+        detections: result.data.detections.filter((p) => on.has(p.kind)),
+        history: result.data.history.filter((h) => on.has(h.kind)),
+        rules: Object.fromEntries(
+          Object.entries(result.data.rules).filter(([k]) => on.has(k)),
+        ),
+      }
+    : result.data;
   const when = (ts: number | null | undefined) =>
     ts === null || ts === undefined || !Number.isFinite(ts)
       ? NA
@@ -332,7 +354,8 @@ function PatternsBlock({
               {plural(d.detections.length, "pattern")} in this range, most
               recent first
               {d.detections.length >= 40 ? " (the 40 most recent)" : ""}. The
-              direction is the one each rule names; it is not a forecast.
+              side is the one each rule watches for a close through its line; it
+              is not a forecast.
             </p>
             <div
               className="q-struct-scroll"
@@ -348,7 +371,7 @@ function PatternsBlock({
                   <tr>
                     <th scope="col">Pattern</th>
                     <th scope="col">Status</th>
-                    <th scope="col">Direction named by the rule</th>
+                    <th scope="col">Side the rule watches</th>
                     <th scope="col">From</th>
                     <th scope="col">To</th>
                     <th scope="col">Confirmed</th>
@@ -384,9 +407,11 @@ function PatternsBlock({
               Patterns of each kind in this range: followed / opposed / neither
               within {horizon} bars on this instrument (measured history, not a
               forecast). Followed means the close moved 1 ATR the way the rule
-              names (for ranges and channels, the breakout side) before it moved
-              1 ATR the other way, counted from the close that confirmed the
-              pattern.
+              names (for ranges, channels and symmetrical triangles, the
+              breakout side) before it moved 1 ATR the other way, counted from
+              the close that confirmed the pattern. A triangle, wedge, flag or
+              pennant whose other line broke first is never confirmed; it is
+              counted in the last column, not in the outcomes.
             </p>
             <div
               className="q-struct-scroll"
@@ -404,6 +429,7 @@ function PatternsBlock({
                     <th scope="col">Seen</th>
                     <th scope="col">{`Outcome within ${horizon} bars`}</th>
                     <th scope="col">Pending</th>
+                    <th scope="col">Broke the other way</th>
                     <th scope="col">Median moves</th>
                   </tr>
                 </thead>
@@ -419,14 +445,16 @@ function PatternsBlock({
                         ) : null}
                         {h.kind === "channel" ? (
                           <span className="q-ev-note q-struct-warn">
-                            The channel rule fits most bars of a random walk, so
-                            read this row as a base rate, not as an edge.
+                            On a random walk the channel rule still fits about
+                            12% of the bars at k=5 and 23% at k=2, so read this
+                            row as a base rate, not as an edge.
                           </span>
                         ) : null}
                       </td>
                       <td>{count(h.count)}</td>
                       <td className="q-struct-history">{`followed ${count(h.followed)}, opposed ${count(h.opposed)}, neither ${count(h.neither)} (of ${count(h.classified)} classified)`}</td>
                       <td>{`${count(h.pending)} pending`}</td>
+                      <td>{`${count(h.broke_other_way)} broke the other line first`}</td>
                       <td className="q-struct-history">{`favourable ${atr(h.median_favourable_atr)}, adverse ${atr(h.median_adverse_atr)}`}</td>
                     </tr>
                   ))}
@@ -478,8 +506,31 @@ export function StructurePanel({
   return (
     <div className="q-stats">
       {on ? <LevelsBlock levels={levels} precision={precision} /> : null}
+      {patterns && patternsOn && patterns.kinds ? (
+        <section className="q-stats-block" aria-labelledby="q-structure-kinds">
+          <h3 id="q-structure-kinds" className="q-stats-heading">
+            Pattern kinds
+          </h3>
+          <p className="q-ev-note">
+            Choose which kinds of chart pattern are looked for, listed and drawn
+            on this instrument.
+          </p>
+          <PatternKinds {...patterns.kinds} />
+        </section>
+      ) : null}
       {patterns && patternsOn ? (
-        <PatternsBlock result={patterns.result} tf={patterns.tf} />
+        patterns.kinds?.enabled.length === 0 ? (
+          <p className="q-ev-empty">
+            No pattern kinds are switched on. Switch one on above to look for
+            patterns.
+          </p>
+        ) : (
+          <PatternsBlock
+            result={patterns.result}
+            tf={patterns.tf}
+            kinds={patterns.kinds?.enabled}
+          />
+        )
       ) : null}
     </div>
   );

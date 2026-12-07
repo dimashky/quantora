@@ -1363,3 +1363,37 @@
   max-height: 12em;
   overflow-y: auto;
 }
+
+/* The Patterns kind switches in the Structure tab */
+.q-kinds {
+  display: grid;
+  gap: var(--q-space-3);
+}
+
+.q-kinds-group {
+  margin: 0;
+  padding: var(--q-space-2) var(--q-space-3);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-control);
+  display: grid;
+  gap: var(--q-space-1);
+  font-size: var(--q-text-12);
+}
+
+.q-kinds-group legend {
+  padding: 0 var(--q-space-1);
+  font-weight: 500;
+}
+
+.q-kinds-all {
+  display: flex;
+  align-items: center;
+  gap: var(--q-space-2);
+}
+
+.q-kinds-item {
+  display: flex;
+  align-items: center;
+  gap: var(--q-space-2);
+  min-height: 24px;
+}

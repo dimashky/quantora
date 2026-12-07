@@ -236,6 +236,43 @@ test("indicators: add, read, remove and restore by keyboard", async ({
   await expect(
     structurePanel.getByRole("heading", { name: "How patterns are found" }),
   ).toBeVisible();
+  // One switch per kind, in named groups, all on until the user turns some off; each is a
+  // checkbox reached with Tab and switched with Space, and the next request leaves it out.
+  await expect(
+    structurePanel.getByRole("heading", { name: "Pattern kinds" }),
+  ).toBeVisible();
+  await expect(structurePanel.getByRole("checkbox")).toHaveCount(13);
+  const flag = structurePanel.getByRole("checkbox", { name: "Flag" });
+  await expect(flag).toBeChecked();
+  await structureTab.focus();
+  await tabTo(page, flag, 80);
+  await expectRing(flag);
+  const withoutFlag = page.waitForRequest((r) => {
+    const body = r.postDataJSON() as { kinds?: string[] } | null;
+    return (
+      r.url().includes("/analysis/patterns") &&
+      Array.isArray(body?.kinds) &&
+      body.kinds.length === 12 &&
+      !body.kinds.includes("flag")
+    );
+  });
+  await page.keyboard.press("Space");
+  await expect(flag).not.toBeChecked();
+  await withoutFlag;
+  // A group's None button, from the keyboard, switches its kinds off together.
+  const noneFlags = structurePanel.getByRole("button", {
+    name: "Switch off all: Flags and pennants",
+  });
+  await page.keyboard.press("Shift+Tab"); // the group's None sits just before its checkboxes
+  await expect(noneFlags).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    structurePanel
+      .getByRole("group", { name: "Flags and pennants" })
+      .getByRole("checkbox", { checked: true }),
+  ).toHaveCount(0);
+  await expect(structurePanel.getByRole("checkbox")).toHaveCount(13);
+  await structureTab.focus();
   await page.keyboard.press("ArrowRight");
   const timeframesTab = page.getByRole("tab", { name: "Timeframes" });
   await expect(timeframesTab).toBeFocused();

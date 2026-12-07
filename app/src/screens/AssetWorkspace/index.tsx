@@ -62,6 +62,7 @@ import { useUi } from "../../state/ui";
 import { EvidenceDrawer } from "./EvidenceDrawer";
 import { pricePrecision } from "./format";
 import { useAssetLayout } from "./layout";
+import { PATTERN_KINDS, type PatternKind } from "./patternLines";
 import { IndicatorStatusLine } from "./IndicatorStates";
 import { useIndicators } from "./useIndicators";
 import { useLevels } from "./useLevels";
@@ -283,13 +284,22 @@ export function AssetWorkspace() {
   // Patterns: chart patterns, per dataset, with their own toggle, same pivot distance.
   const patternsOn =
     structureKey !== null && layout.patterns.includes(structureKey);
+  // The kinds switched on for this instrument (all of them until the user turns some off).
+  const patternKinds: readonly PatternKind[] =
+    layout.patternKinds === null
+      ? PATTERN_KINDS
+      : PATTERN_KINDS.filter((kind) => layout.patternKinds?.includes(kind));
   const patterns = usePatterns({
     dataset,
     sessions: current?.sessions ?? sessions,
     win: shown,
     enabled: patternsOn && current !== undefined && shown?.key === key,
     k: pivotK,
+    kinds: patternKinds,
   });
+  const setPatternKinds = (next: readonly PatternKind[]) => {
+    layout.set({ patternKinds: [...next] });
+  };
   const setPatterns = (on: boolean) => {
     if (structureKey === null) return;
     const rest = layout.patterns.filter((k) => k !== structureKey);
@@ -566,7 +576,12 @@ export function AssetWorkspace() {
             structure={{
               on: structureOn,
               levels,
-              patterns: { on: patternsOn, result: patterns, tf },
+              patterns: {
+                on: patternsOn,
+                result: patterns,
+                tf,
+                kinds: { enabled: patternKinds, onChange: setPatternKinds },
+              },
               ...(instrument?.price_precision != null
                 ? { precision: pricePrecision(instrument, undefined) }
                 : {}),

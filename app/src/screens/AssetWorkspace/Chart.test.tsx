@@ -1657,6 +1657,7 @@ describe("Chart pattern lines", () => {
     favourable_atr: null,
     adverse_atr: null,
     detail: {},
+    broke_other_way: false,
     ...over,
   });
   const patternProps = (

@@ -1,11 +1,14 @@
 /**
  * Chart patterns as lines on the candles: each detection becomes a polyline through its
  * defining points, plus its neckline (double tops and bottoms, head and shoulders) or its
- * parallel edges (ranges and channels). A confirmed pattern is solid and an unconfirmed or
- * pending one is dashed; the colour follows the direction the pattern implies (fall for
- * down, rise for up, the quiet colour for either side). The label at the end of the outline
- * says the kind (and "unconfirmed" or "pending") in words, so neither colour nor dash is the
- * only cue.
+ * parallel or converging edges (ranges, channels, triangles, wedges, flags and pennants, the
+ * last two with their pole as a short extra line). A confirmed pattern is solid and an unconfirmed or
+ * pending one is dashed; the colour follows the side the rule watches for a close through
+ * the line (fall colour for down, rise colour for up, the quiet colour for either side), which
+ * is not a forecast. Wedges are always drawn in the quiet colour: a rising wedge watches the
+ * down side by rule, and a fall colour on a rising shape would read as a call. The label at
+ * the end of the outline says the kind (and "unconfirmed" or "pending") in words, so neither
+ * colour nor dash is the only cue.
  */
 
 import type { components } from "../../engine/schema";
@@ -23,7 +26,8 @@ export interface PatternTokens {
   mist: string;
 }
 
-export type LinePart = "outline" | "neckline" | "upper" | "lower" | "middle";
+export type LinePart =
+  "outline" | "neckline" | "upper" | "lower" | "middle" | "pole";
 
 /** One line of a drawing, in the engine's own times (UTC milliseconds) and prices. */
 export interface LineSpec {
@@ -49,7 +53,58 @@ export const KIND_NAMES: Readonly<Record<Detection["kind"], string>> = {
   inverse_head_shoulders: "inverse head and shoulders",
   range: "range",
   channel: "channel",
+  ascending_triangle: "ascending triangle",
+  descending_triangle: "descending triangle",
+  symmetrical_triangle: "symmetrical triangle",
+  rising_wedge: "rising wedge",
+  falling_wedge: "falling wedge",
+  flag: "flag",
+  pennant: "pennant",
 };
+
+/** Kinds drawn in the quiet colour whatever side their rule watches (see the file header). */
+const NEUTRAL_KINDS: ReadonlySet<Detection["kind"]> = new Set([
+  "rising_wedge",
+  "falling_wedge",
+]);
+
+export type PatternKind = Detection["kind"];
+
+/** Every kind, in the engine's order. */
+export const PATTERN_KINDS: readonly PatternKind[] = Object.keys(
+  KIND_NAMES,
+) as PatternKind[];
+
+/** The kinds as the Patterns switches group them. Every kind is in exactly one group. */
+export const PATTERN_GROUPS: readonly {
+  id: string;
+  label: string;
+  kinds: readonly PatternKind[];
+}[] = [
+  {
+    id: "reversal",
+    label: "Reversal patterns",
+    kinds: [
+      "double_top",
+      "double_bottom",
+      "head_shoulders",
+      "inverse_head_shoulders",
+    ],
+  },
+  {
+    id: "triangles",
+    label: "Triangles and wedges",
+    kinds: [
+      "ascending_triangle",
+      "descending_triangle",
+      "symmetrical_triangle",
+      "rising_wedge",
+      "falling_wedge",
+    ],
+  },
+  { id: "flags", label: "Flags and pennants", kinds: ["flag", "pennant"] },
+  { id: "bands", label: "Ranges and channels", kinds: ["range", "channel"] },
+];
 
 /** `double top`, or `double top, unconfirmed` while it is not confirmed. */
 export function patternLabel(d: Pick<Detection, "kind" | "status">): string {
@@ -64,9 +119,12 @@ interface Pt {
 
 const byTime = (a: Pt, b: Pt) => a.ts - b.ts;
 
-const EDGE_ROLE = /^(upper|lower|middle)_(start|end)$/;
+const EDGE_ROLE = /^(upper|lower|middle|pole)_(start|end)$/;
 
-/** The points of a range or channel grouped by edge, in the order they first appear. */
+/**
+ * The points of a range, channel, triangle, wedge, flag or pennant grouped by edge (and the
+ * pole of a flag or pennant), in the order they first appear.
+ */
 function edges(points: Detection["points"]): [LinePart, Pt[]][] | null {
   const out = new Map<LinePart, Pt[]>();
   for (const p of points) {
@@ -87,11 +145,11 @@ export function patternLines(
   const out: LineSpec[] = [];
   for (const d of detections.slice(0, MAX_PATTERN_LINES)) {
     const color =
-      d.direction === "down"
-        ? tokens.fall
-        : d.direction === "up"
-          ? tokens.rise
-          : tokens.mist;
+      NEUTRAL_KINDS.has(d.kind) || d.direction === "either"
+        ? tokens.mist
+        : d.direction === "down"
+          ? tokens.fall
+          : tokens.rise;
     const dashed = d.status !== "confirmed";
     const labelAbove = d.direction !== "up";
     const parts: [LinePart, Pt[]][] = edges(d.points) ?? [

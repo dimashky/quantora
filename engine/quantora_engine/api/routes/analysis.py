@@ -165,7 +165,9 @@ class PatternsBody(BaseModel):
     start: int
     end: int
     k: int = Field(default=5, ge=2, le=50)  # pivot window
-    kinds: list[Kind] = Field(default_factory=lambda: list(PATTERN_KINDS), max_length=6)
+    kinds: list[Kind] = Field(
+        default_factory=lambda: list(PATTERN_KINDS), max_length=len(PATTERN_KINDS)
+    )
     horizon: int = Field(default=20, ge=1, le=100)  # bars of the outcome window
 
 

@@ -49,11 +49,23 @@ from quantora_engine.analysis.registry import Spec, validate_specs
 from quantora_engine.analysis.stats import StatBars, kernel_input
 
 F64 = NDArray[np.float64]
-DEFINITIONS_VERSION = "2d.2"
+DEFINITIONS_VERSION = "2d.3"
 ATR_PERIOD = 14
 
 Kind = Literal[
-    "double_top", "double_bottom", "head_shoulders", "inverse_head_shoulders", "range", "channel"
+    "double_top",
+    "double_bottom",
+    "head_shoulders",
+    "inverse_head_shoulders",
+    "range",
+    "channel",
+    "ascending_triangle",
+    "descending_triangle",
+    "symmetrical_triangle",
+    "rising_wedge",
+    "falling_wedge",
+    "flag",
+    "pennant",
 ]
 KINDS: tuple[Kind, ...] = (
     "double_top",
@@ -62,7 +74,15 @@ KINDS: tuple[Kind, ...] = (
     "inverse_head_shoulders",
     "range",
     "channel",
+    "ascending_triangle",
+    "descending_triangle",
+    "symmetrical_triangle",
+    "rising_wedge",
+    "falling_wedge",
+    "flag",
+    "pennant",
 )
+TREND_KINDS: tuple[Kind, ...] = KINDS[6:]  # fitted on the last three pivot highs and lows
 Status = Literal["confirmed", "unconfirmed", "pending"]
 Direction = Literal["down", "up", "either"]
 Outcome = Literal["followed", "opposed", "neither", "pending"]
@@ -78,7 +98,20 @@ CONFIRM_WINDOW = 60  # bars after a pattern is known in which a confirmation is 
 MOVE_ATR = 1.0  # the move that settles a breakout or an outcome
 RANGE_MIN_N, RANGE_MAX_N, RANGE_ATR, EDGE_ATR, RANGE_STRIDE = 20, 200, 4.0, 0.5, 5
 CHANNEL_NS = tuple(range(30, 201, 10))
-CHANNEL_R2, CHANNEL_STRIDE = 0.6, 10
+CHANNEL_R2, CHANNEL_STRIDE = 0.85, 10
+CHANNEL_CROSS = 0.1  # the closes cross the fitted line at least this often per bar
+CHANNEL_TOUCH = 0.12  # a touch is a swing of the closes within this share of the band width
+CHANNEL_TOUCHES, CHANNEL_HALF = 3, 0.6  # per edge; each half spans this share of the band
+# triangles, wedges, flags and pennants (2D.3)
+FIT_ATR = 0.5  # each of the three pivots of an edge within this many ATR of its fitted line
+MIN_WIDTH_ATR = 2.0  # the shape is at least this wide (ATR) at its start
+CONVERGE = 0.6  # at its last pivot the shape is at most this share of its starting width
+PARALLEL = 0.25  # a flag's width at its end differs from the start by at most this share
+FLAT = 0.15  # an edge is flat when it moves at most this share of the start width
+COVER = 0.6  # each edge's pivots span at least this share of the shape
+SPAN_FLAG = (10, 30)
+SPAN_TREND = (SPAN_FLAG[1] + 1, 250)  # 31 to 250: no gap and no overlap with the flags
+POLE_BARS, POLE_ATR, POLE_SHARE = (3, 30), 4.0, 0.5
 
 RULES: dict[str, str] = {
     "double_top": (
@@ -113,9 +146,61 @@ RULES: dict[str, str] = {
     ),
     "channel": (
         "A least-squares line through the closes of the last 30 to 200 bars (the longest that "
-        "passes) with R-squared of at least 0.6, and parallel lines through the highest and "
-        "lowest residual. Confirmed by the first close 1 ATR beyond either parallel line, "
-        "looked for during the 60 bars after the run ends."
+        "passes) with R-squared of at least 0.85, the closes crossing the line at least once "
+        "per 10 bars, at least three swings of the closes within 12% of the band width of each "
+        "of the parallel lines through the highest and lowest residual, and each half of the "
+        "run spanning at least 60% of the band. Confirmed by the first close 1 ATR beyond "
+        "either parallel line, looked for during the 60 bars after the run ends."
+    ),
+    "ascending_triangle": (
+        "Lines fitted through the last three pivot highs and the last three pivot lows (the "
+        "three of each side spanning at least 60% of the shape), every pivot within 0.5 ATR of "
+        "its line, over 31 to 250 bars, at least 2 ATR apart at the start and, at the last "
+        "pivot, more than 10% and at most 60% of that width apart. The upper line is flat "
+        "(moves at most 15% of the start width) and the lower line rises by more than 15%. "
+        "Confirmed by the first close above the upper line, looked for during the 60 bars "
+        "after the last pivot is known; a close below the lower line first, or the lines "
+        "meeting, ends the search."
+    ),
+    "descending_triangle": (
+        "As an ascending triangle, with a flat lower line and a falling upper line. Confirmed "
+        "by the first close below the lower line, looked for during the 60 bars after the last "
+        "pivot is known; a close above the upper line first, or the lines meeting, ends the "
+        "search."
+    ),
+    "symmetrical_triangle": (
+        "As an ascending triangle, with the upper line falling and the lower line rising "
+        "(each by more than 15% of the start width). Confirmed by the first close through "
+        "either line, looked for during the 60 bars after the last pivot is known; the lines "
+        "meeting ends the search. The side is recorded, not assumed."
+    ),
+    "rising_wedge": (
+        "As an ascending triangle, with both lines rising (each by more than 15% of the start "
+        "width) and meeting. Confirmed by the first close below the lower line, looked for during "
+        "the 60 bars after the last pivot is known; a close above the upper line first, or the "
+        "lines meeting, ends the search."
+    ),
+    "falling_wedge": (
+        "As an ascending triangle, with both lines falling and meeting. Confirmed by the "
+        "first close above the upper line, looked for during the 60 bars after the last pivot is "
+        "known; a close below the lower line first, or the lines meeting, ends the search."
+    ),
+    "flag": (
+        "A pole: the largest move of the close, from a close 3 to 30 bars before the shape's "
+        "first pivot to the close at that pivot, at least 4 ATR. Then lines fitted as for a "
+        "triangle over 10 to 30 bars (each side's three pivots spanning at least 60% of the "
+        "shape), at most half the pole wide at the start, roughly parallel (the width at the "
+        "last pivot within 25% of the start) "
+        "and drifting against the pole (the two lines move on average at least 10% of the "
+        "start width the other way). Confirmed by the first close through the line on the "
+        "pole's side (above the upper line after a rise, below the lower line after a fall), "
+        "looked for during the 60 bars after the last pivot is known; a close through the "
+        "other line first, or the lines meeting, ends the search."
+    ),
+    "pennant": (
+        "As a flag, but the two lines meet: at the last pivot they are more than 10% and at "
+        "most 60% of the start width apart, with no condition on their slopes. Confirmed as a "
+        "flag is, looked for during the 60 bars after the last pivot is known."
     ),
 }
 
@@ -126,6 +211,9 @@ NOTES = [
     "History counts earlier detections of the same kind in this window: whether the close moved "
     "1 ATR with the pattern's direction before moving 1 ATR against it within the horizon. "
     "Small counts are weak evidence.",
+    "Triangles, wedges, flags and pennants are shape matches on the last three pivot highs "
+    "and lows: they say that price had this shape, not what comes next. Their direction is the "
+    "side the rule watches for a close through the line, not a forecast.",
     "Results depend on the chosen source, adjustment and sessions.",
 ]
 
@@ -157,6 +245,8 @@ class Detection(BaseModel):
     favourable_atr: float | None
     adverse_atr: float | None
     detail: dict[str, float | int | None]
+    # a close went through the other line before any close through the confirming one
+    broke_other_way: bool = False
 
 
 class HistoryRow(BaseModel):
@@ -167,6 +257,7 @@ class HistoryRow(BaseModel):
     opposed: int
     neither: int
     pending: int
+    broke_other_way: int  # detections that ended unconfirmed because the other line broke first
     median_favourable_atr: float | None
     median_adverse_atr: float | None
     small_sample: bool
@@ -196,6 +287,9 @@ class _Cand:
     detail: dict[str, float | int | None] = field(default_factory=dict)
     # side of a close through the pattern's edge at bar j: -1 down, +1 up, 0 none
     cross: Callable[[int], int] = field(default=lambda _j: 0)
+    # the search for a confirmation ends at bar j: "other" when a close went through the other
+    # line, "apex" when the lines have met, None otherwise
+    against: Callable[[int], str | None] = field(default=lambda _j: None)
 
 
 def _atr_at(atr: F64, i: int) -> float:
@@ -419,14 +513,55 @@ def _fit(pp: _Prep, s: int, e: int) -> tuple[float, float] | None:
     return (cov * cov) / (vx * vy), cov / vx
 
 
-def _channel_at(pp: _Prep, e: int, wmax: int) -> tuple[int, float, float] | None:
-    """(N, R^2, slope) of the longest passing channel ending at bar e, or None."""
+@dataclass(frozen=True)
+class _Chan:
+    r2: float
+    slope: float  # per bar
+    icpt: float  # fitted close at the first bar of the run
+    up: float  # highest residual of the closes
+    dn: float  # lowest residual
+
+
+def _channel_shape(pp: _Prep, s: int, e: int) -> _Chan | None:
+    """The channel rule on the closes s..e, or None. R^2 is checked first (closed form); the
+    rest looks at the residuals of the closes around the fitted line."""
+    fit = _fit(pp, s, e)
+    if fit is None or fit[0] < CHANNEL_R2:
+        return None
+    r2, slope = fit
+    y = pp.close[s : e + 1]
+    n_ = len(y)
+    icpt = float(y.mean()) - slope * (n_ - 1) / 2.0
+    res = y - (icpt + slope * np.arange(n_))
+    if np.count_nonzero((res[1:] > 0.0) != (res[:-1] > 0.0)) < CHANNEL_CROSS * n_:
+        return None
+    up, dn = float(res.max()), float(res.min())
+    width = up - dn
+    if not width > 0.0:
+        return None
+    half = n_ // 2
+    for part in (res[:half], res[half:]):
+        if float(part.max() - part.min()) < CHANNEL_HALF * width:
+            return None
+    k = pp.k
+    if n_ < 2 * k + 1:
+        return None
+    win = np.lib.stride_tricks.sliding_window_view(res, 2 * k + 1)
+    mid = res[k : n_ - k]
+    tops = int(np.count_nonzero((win.max(axis=1) == mid) & (mid >= up - CHANNEL_TOUCH * width)))
+    bottoms = int(np.count_nonzero((win.min(axis=1) == mid) & (mid <= dn + CHANNEL_TOUCH * width)))
+    if tops < CHANNEL_TOUCHES or bottoms < CHANNEL_TOUCHES:
+        return None
+    return _Chan(r2, slope, icpt, up, dn)
+
+
+def _channel_at(pp: _Prep, e: int, wmax: int) -> int | None:
+    """N of the longest passing channel ending at bar e, or None."""
     for n_ in reversed(CHANNEL_NS):
         if n_ > wmax or n_ > e + 1:
             continue
-        fit = _fit(pp, e - n_ + 1, e)
-        if fit is not None and fit[0] >= CHANNEL_R2:
-            return n_, fit[0], fit[1]
+        if _channel_shape(pp, e - n_ + 1, e) is not None:
+            return n_
     return None
 
 
@@ -492,23 +627,16 @@ def _range_at_span(pp: _Prep, s: int, e: int) -> tuple[float, float, float] | No
 
 
 def _channel_cand(pp: _Prep, s: int, e: int) -> _Cand | None:
-    fit = _fit(pp, s, e)
-    if fit is None or fit[0] < CHANNEL_R2:
+    shape = _channel_shape(pp, s, e)
+    if shape is None:
         return None
-    r2, slope = fit
-    xs = np.arange(s, e + 1, dtype=np.float64)
-    ys = pp.close[s : e + 1]
-    line = np.polyfit(xs, ys, 1)
-    resid = ys - np.polyval(line, xs)
-    up, dn = float(resid.max()), float(resid.min())
-    icpt = float(line[1])
-    slope = float(line[0])
+    r2, slope, up, dn = shape.r2, shape.slope, shape.up, shape.dn
     atr_e = _atr_at(pp.atr, e)
     if not math.isfinite(atr_e):
         return None
 
     def at(j: int, off: float) -> float:
-        return slope * j + icpt + off
+        return slope * (j - s) + shape.icpt + off
 
     def cross(j: int) -> int:
         a = _atr_at(pp.atr, j)
@@ -532,6 +660,161 @@ def _channel_cand(pp: _Prep, s: int, e: int) -> _Cand | None:
     )  # fmt: skip
 
 
+# --- triangles, wedges, flags and pennants ---------------------------------------------------
+
+
+def _line(bars: list[int], prices: list[float], s: int) -> tuple[float, float, float]:
+    """Least-squares (intercept at bar s, slope per bar, largest absolute miss) of three points."""
+    x = np.array(bars, dtype=np.float64) - s
+    y = np.array(prices, dtype=np.float64)
+    xm, ym = x.mean(), y.mean()
+    vx = float(((x - xm) ** 2).sum())
+    slope = float(((x - xm) * (y - ym)).sum() / vx) if vx > 0.0 else 0.0
+    icpt = float(ym - slope * xm)
+    return icpt, slope, float(np.abs(y - (icpt + slope * x)).max())
+
+
+def _trend_cands(highs: list[Pivot], lows: list[Pivot], atr: F64, close: F64) -> list[_Cand]:
+    """Every triangle, wedge, flag and pennant, at the pivot that completes it: lines through
+    the last three pivot highs and the last three pivot lows known by then. Which kind it is
+    follows from the two slopes (as shares of the start width) and the span."""
+    events = sorted([(p.conf, 1, p) for p in highs] + [(p.conf, 0, p) for p in lows],
+                    key=lambda r: (r[0], r[1]))  # fmt: skip
+    seen: tuple[list[Pivot], list[Pivot]] = ([], [])
+    out: list[_Cand] = []
+    for conf, side, p in events:
+        seen[side].append(p)
+        if len(seen[0]) < 3 or len(seen[1]) < 3:
+            continue
+        hs, ls = seen[1][-3:], seen[0][-3:]
+        s0 = min(hs[0].bar, ls[0].bar)
+        e0 = max(hs[2].bar, ls[2].bar)
+        span = e0 - s0
+        if not SPAN_FLAG[0] <= span <= SPAN_TREND[1]:
+            continue
+        if min(hs[2].bar - hs[0].bar, ls[2].bar - ls[0].bar) < COVER * span:
+            continue
+        scale = _atr_at(atr, conf)
+        if not math.isfinite(scale):
+            continue
+        au, bu, mu_ = _line([q.bar for q in hs], [q.price for q in hs], s0)
+        al, bl, ml_ = _line([q.bar for q in ls], [q.price for q in ls], s0)
+        if max(mu_, ml_) > FIT_ATR * scale:
+            continue
+        w0 = au - al
+        w1 = (au + bu * span) - (al + bl * span)
+        if w0 < MIN_WIDTH_ATR * scale or w1 <= 0.1 * w0:
+            continue
+        mu, ml = bu * span / w0, bl * span / w0  # the move of each line, in start widths
+        found = _classify(span, w0, w1, mu, ml, s0, scale, close)
+        if found is None:
+            continue
+        kind, direction, pole = found
+
+        def at_line(j: int, a: float = au, b: float = bu, s0: int = s0) -> float:
+            return a + b * (j - s0)
+
+        def low_line(j: int, a: float = al, b: float = bl, s0: int = s0) -> float:
+            return a + b * (j - s0)
+
+        gap = bl - bu  # the lines close by this much a bar; scale-free through w0
+        apex = s0 + w0 / gap if gap > 1e-12 * w0 else math.inf
+
+        # every name a closure uses is bound here: the loop makes a new pair of lines per pattern
+        def cross(
+            j: int, d: Direction = direction, apex: float = apex,
+            up: Callable[[int], float] = at_line, lo: Callable[[int], float] = low_line,
+        ) -> int:  # fmt: skip
+            if j >= apex:
+                return 0
+            c = float(close[j])
+            if d != "down" and c > up(j):
+                return 1
+            if d != "up" and c < lo(j):
+                return -1
+            return 0
+
+        def against(
+            j: int, d: Direction = direction, apex: float = apex,
+            up: Callable[[int], float] = at_line, lo: Callable[[int], float] = low_line,
+        ) -> str | None:  # fmt: skip
+            if j >= apex:
+                return "apex"
+            c = float(close[j])
+            if (d == "up" and c < lo(j)) or (d == "down" and c > up(j)):
+                return "other"
+            return None
+
+        points = [
+            (s0, at_line(s0), "upper_start"), (e0, at_line(e0), "upper_end"),
+            (s0, low_line(s0), "lower_start"), (e0, low_line(e0), "lower_end"),
+        ]  # fmt: skip
+        detail: dict[str, float | int | None] = {
+            "n": span + 1,
+            "start_width_atr": w0 / scale,
+            "end_width_atr": w1 / scale,
+            "upper_move_atr": bu * span / scale,
+            "lower_move_atr": bl * span / scale,
+        }
+        if pole is not None:
+            points += [(pole[0], float(close[pole[0]]), "pole_start"),
+                       (s0, float(close[s0]), "pole_end")]  # fmt: skip
+            detail["pole_atr"] = abs(float(close[s0]) - float(close[pole[0]])) / scale
+        out.append(
+            _Cand(
+                kind=kind,
+                start_bar=s0,
+                end_bar=e0,
+                known=conf,
+                direction=direction,
+                points=points,
+                neckline=None,
+                detail=detail,
+                cross=cross,
+                against=against,
+            )  # fmt: skip
+        )
+    return out
+
+
+def _classify(
+    span: int, w0: float, w1: float, mu: float, ml: float, s0: int, scale: float, close: F64
+) -> tuple[Kind, Direction, tuple[int, int] | None] | None:
+    """(kind, the side watched for a close through the line, pole) or None."""
+    converging = w1 <= CONVERGE * w0
+    if span >= SPAN_TREND[0]:
+        if not converging:
+            return None
+        if abs(mu) <= FLAT and ml > FLAT:
+            return "ascending_triangle", "up", None
+        if abs(ml) <= FLAT and mu < -FLAT:
+            return "descending_triangle", "down", None
+        if mu < -FLAT and ml > FLAT:
+            return "symmetrical_triangle", "either", None
+        if mu > FLAT and ml > FLAT:
+            return "rising_wedge", "down", None
+        if mu < -FLAT and ml < -FLAT:
+            return "falling_wedge", "up", None
+        return None
+    # a flag or pennant: a sharp run into the first pivot, then a tight shape
+    best: tuple[float, int] | None = None
+    for p in range(POLE_BARS[0], POLE_BARS[1] + 1):
+        if s0 - p < 0:
+            break
+        move = float(close[s0] - close[s0 - p])
+        if best is None or abs(move) > abs(best[0]):
+            best = (move, s0 - p)
+    if best is None or abs(best[0]) < POLE_ATR * scale or w0 > POLE_SHARE * abs(best[0]):
+        return None
+    direction: Direction = "up" if best[0] > 0 else "down"
+    sign = 1.0 if best[0] > 0 else -1.0
+    if converging:
+        return "pennant", direction, (best[1], s0)
+    if abs(w1 / w0 - 1.0) <= PARALLEL and sign * (mu + ml) / 2.0 <= -0.1:
+        return "flag", direction, (best[1], s0)
+    return None
+
+
 # --- confirmation, outcome, history ----------------------------------------------------------
 
 
@@ -539,18 +822,25 @@ def _finish(c: _Cand, ts: NDArray[np.int64], close: F64, atr: F64, horizon: int)
     n = len(close)
     conf: int | None = None
     side = 0
+    failed = False
+    broke_other = False
     for j in range(c.known + 1, min(n - 1, c.known + CONFIRM_WINDOW) + 1):
         side = c.cross(j)
         if side != 0:
             conf = j
             break
+        why = c.against(j)
+        if why is not None:
+            failed = True
+            broke_other = why == "other"
+            break
     status: Status
     if conf is not None:
         status = "confirmed"
-    elif c.known + CONFIRM_WINDOW > n - 1:
-        status = "pending"
-    else:
+    elif failed or c.known + CONFIRM_WINDOW <= n - 1:
         status = "unconfirmed"
+    else:
+        status = "pending"
     outcome: Outcome | None = None
     fav: float | None = None
     adv: float | None = None
@@ -575,7 +865,7 @@ def _finish(c: _Cand, ts: NDArray[np.int64], close: F64, atr: F64, horizon: int)
         b0, p0, b1, p1 = c.neckline
         neck = Neckline(ts0=int(ts[b0]), price0=p0, ts1=int(ts[b1]), price1=p1)
     detail = dict(c.detail)
-    if c.kind in ("range", "channel"):
+    if c.direction == "either":
         detail["breakout"] = side if conf is not None else None
     return Detection(
         id=f"{c.kind}:{start_ts}:{end_ts}",
@@ -591,6 +881,7 @@ def _finish(c: _Cand, ts: NDArray[np.int64], close: F64, atr: F64, horizon: int)
         favourable_atr=fav,
         adverse_atr=adv,
         detail=detail,
+        broke_other_way=broke_other,
     )
 
 
@@ -614,6 +905,7 @@ def _history(kind: Kind, dets: list[Detection]) -> HistoryRow:
         opposed=count_of["opposed"],
         neither=count_of["neither"],
         pending=count_of["pending"],
+        broke_other_way=sum(1 for d in dets if d.broke_other_way),
         median_favourable_atr=_median(fav),
         median_adverse_atr=_median(adv),
         small_sample=is_small_sample(len(classified)),
@@ -623,10 +915,25 @@ def _history(kind: Kind, dets: list[Detection]) -> HistoryRow:
 def compute_patterns(
     bars: StatBars, *, tf: str, k: int, kinds: list[Kind], horizon: int
 ) -> PatternsCore:
+    wanted = [kd for kd in KINDS if kd in kinds]
+    found = detect_all(bars, tf=tf, k=k, kinds=wanted, horizon=horizon)
+    if found is None:
+        return PatternsCore([], [])
+    every, shown = found
+    shown.sort(key=lambda d: (d.end_ts, d.start_ts), reverse=True)
+    return PatternsCore(
+        detections=shown[:MAX_DETECTIONS], history=[_history(kd, every[kd]) for kd in wanted]
+    )
+
+
+def detect_all(
+    bars: StatBars, *, tf: str, k: int, kinds: list[Kind], horizon: int
+) -> tuple[dict[Kind, list[Detection]], list[Detection]] | None:
+    """(every detection per kind, the ones shown) or None for an empty answer."""
     count = len(bars.close)
     wanted = [kd for kd in KINDS if kd in kinds]
     if count < 2 * k + 1 or not wanted:
-        return PatternsCore([], [])
+        return None
     x = kernel_input(bars)
     rs = validate_specs(
         [Spec(id="swing", params={"k": k}), Spec(id="atr", params={"n": ATR_PERIOD})], tf=tf
@@ -635,7 +942,7 @@ def compute_patterns(
     atr = run_kernel(rs[1], x, None)[0]["value"].copy()
     atr[~(atr > 0.0)] = np.nan  # undefined or zero: no scale to measure in
     if not np.isfinite(atr).any():
-        return PatternsCore([], [])
+        return None
     pivots: dict[str, list[Pivot]] = {}
     for name in ("high", "low"):
         idx = np.flatnonzero(np.isfinite(swing_out[name]))
@@ -645,6 +952,7 @@ def compute_patterns(
 
     every: dict[Kind, list[Detection]] = {}  # all detections (the history)
     shown: list[Detection] = []
+    trend: list[_Cand] | None = None
     for kind in wanted:
         if kind in ("range", "channel"):
             pp = _prep(bars, atr, highs, lows, k)
@@ -653,7 +961,11 @@ def compute_patterns(
             shown += current
             continue
         cands: list[_Cand] = []
-        if kind == "double_top":
+        if kind in TREND_KINDS:
+            if trend is None:
+                trend = _trend_cands(highs, lows, atr, close)
+            cands = [c for c in trend if c.kind == kind]
+        elif kind == "double_top":
             cands = _double(kind, highs, lows, 1.0, atr, close)
         elif kind == "double_bottom":
             cands = _double(kind, lows, highs, -1.0, atr, close)
@@ -663,10 +975,7 @@ def compute_patterns(
             cands = _head_shoulders(kind, highs, lows, -1.0, atr, close)
         every[kind] = [_finish(c, ts, close, atr, horizon) for c in _non_overlapping(cands)]
         shown += every[kind]
-    shown.sort(key=lambda d: (d.end_ts, d.start_ts), reverse=True)
-    return PatternsCore(
-        detections=shown[:MAX_DETECTIONS], history=[_history(kd, every[kd]) for kd in wanted]
-    )
+    return every, shown
 
 
 def _scan_kind(
@@ -683,12 +992,11 @@ def _scan_kind(
         return _range_at_span(pp, s, e) is not None
 
     def channel_start(e: int, w: int) -> int | None:
-        r = _channel_at(pp, e, w)
-        return None if r is None else e - r[0] + 1
+        n_ = _channel_at(pp, e, w)
+        return None if n_ is None else e - n_ + 1
 
     def channel_holds(s: int, e: int) -> bool:
-        fit = _fit(pp, s, e)
-        return fit is not None and fit[0] >= CHANNEL_R2
+        return _channel_shape(pp, s, e) is not None
 
     def build(s: int, e: int) -> _Cand | None:
         return _range_cand(pp, s, e) if kind == "range" else _channel_cand(pp, s, e)

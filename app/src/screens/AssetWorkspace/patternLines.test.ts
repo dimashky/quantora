@@ -6,6 +6,9 @@ import {
   lineSeriesData,
   patternLabel,
   patternLines,
+  KIND_NAMES,
+  PATTERN_GROUPS,
+  PATTERN_KINDS,
 } from "./patternLines";
 
 const HOUR = 3_600_000;
@@ -42,6 +45,7 @@ function doubleTop(over: Partial<Detection> = {}): Detection {
     favourable_atr: 2,
     adverse_atr: 0.5,
     detail: {},
+    broke_other_way: false,
     ...over,
   };
 }
@@ -68,8 +72,24 @@ function channel(): Detection {
     favourable_atr: null,
     adverse_atr: null,
     detail: { n: 61, r2: 0.7, slope_atr_per_bar: 0.2 },
+    broke_other_way: false,
   };
 }
+
+describe("pattern groups", () => {
+  it("every kind is in exactly one group", () => {
+    const grouped = PATTERN_GROUPS.flatMap((g) => g.kinds);
+    expect([...grouped].sort()).toEqual([...PATTERN_KINDS].sort());
+    expect(new Set(grouped).size).toBe(grouped.length);
+    expect(PATTERN_KINDS).toHaveLength(Object.keys(KIND_NAMES).length);
+    expect(PATTERN_GROUPS.map((g) => g.label)).toEqual([
+      "Reversal patterns",
+      "Triangles and wedges",
+      "Flags and pennants",
+      "Ranges and channels",
+    ]);
+  });
+});
 
 describe("patternLines", () => {
   it("patternLines polylines per detection", () => {
@@ -105,6 +125,66 @@ describe("patternLines", () => {
       null,
       null,
     ]);
+  });
+
+  it("patternLines draws a flag as its two edges plus the pole, labelled once", () => {
+    const flag: Detection = {
+      ...channel(),
+      id: "flag:20",
+      kind: "flag",
+      status: "confirmed",
+      direction: "up",
+      points: [
+        pt(20, 120, "upper_start"),
+        pt(45, 112, "upper_end"),
+        pt(20, 108, "lower_start"),
+        pt(45, 100, "lower_end"),
+        pt(8, 70, "pole_start"),
+        pt(20, 112, "pole_end"),
+      ],
+      detail: { n: 25, pole_atr: 7 },
+    };
+    const lines = patternLines([flag], tokens);
+    expect(lines.map((l) => l.part)).toEqual(["upper", "lower", "pole"]);
+    expect(lines.map((l) => l.label)).toEqual(["flag", null, null]);
+    expect(lines.every((l) => l.color === "#rise" && !l.dashed)).toBe(true);
+    expect(lines[2]?.points.map((p) => p.price)).toEqual([70, 112]);
+  });
+
+  it("patternLabel names the triangles and wedges in plain words", () => {
+    expect(
+      patternLabel({ kind: "ascending_triangle", status: "confirmed" }),
+    ).toBe("ascending triangle");
+    expect(patternLabel({ kind: "rising_wedge", status: "unconfirmed" })).toBe(
+      "rising wedge, unconfirmed",
+    );
+  });
+
+  it("patternLines draws wedges in the quiet colour whatever side the rule watches", () => {
+    for (const [kind, direction] of [
+      ["rising_wedge", "down"],
+      ["falling_wedge", "up"],
+    ] as const) {
+      const lines = patternLines(
+        [{ ...channel(), id: `${kind}:1`, kind, direction }],
+        tokens,
+      );
+      expect(lines.length).toBeGreaterThan(0);
+      expect(lines.every((l) => l.color === "#mist")).toBe(true);
+    }
+    // a triangle still takes the colour of the side its rule watches
+    const tri = patternLines(
+      [
+        {
+          ...channel(),
+          id: "ascending_triangle:1",
+          kind: "ascending_triangle",
+          direction: "up",
+        },
+      ],
+      tokens,
+    );
+    expect(tri.every((l) => l.color === "#rise")).toBe(true);
   });
 
   it("patternLines colours up with the rise token", () => {

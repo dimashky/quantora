@@ -2,8 +2,8 @@
   "levels": {
     "default (k=5, tolerance 0.5 ATR, min_touches 2)": {
       "min_s": 0.026,
-      "median_s": 0.038,
-      "max_s": 0.089,
+      "median_s": 0.033,
+      "max_s": 0.092,
       "runs": 5,
       "last": {
         "levels": 12,
@@ -17,7 +17,7 @@
     },
     "k=2, tolerance 0.5 ATR": {
       "min_s": 0.03,
-      "median_s": 0.031,
+      "median_s": 0.03,
       "max_s": 0.048,
       "runs": 5,
       "last": {
@@ -33,7 +33,7 @@
     "k=2, tolerance 0.1 ATR (many small clusters)": {
       "min_s": 0.029,
       "median_s": 0.029,
-      "max_s": 0.03,
+      "max_s": 0.029,
       "runs": 5,
       "last": {
         "levels": 12,
@@ -47,9 +47,9 @@
     }
   },
   "mtf": {
-    "min_s": 0.03,
-    "median_s": 0.031,
-    "max_s": 0.033,
+    "min_s": 0.029,
+    "median_s": 0.03,
+    "max_s": 0.031,
     "runs": 5,
     "last": {
       "timeframes": [
@@ -61,9 +61,9 @@
   },
   "patterns": {
     "default (k=5, all kinds, horizon 20)": {
-      "min_s": 0.149,
-      "median_s": 0.15,
-      "max_s": 0.166,
+      "min_s": 0.234,
+      "median_s": 0.236,
+      "max_s": 0.251,
       "runs": 5,
       "last": {
         "detections_returned": 40,
@@ -73,14 +73,21 @@
           "head_shoulders": 11,
           "inverse_head_shoulders": 21,
           "range": 66,
-          "channel": 206
+          "channel": 24,
+          "ascending_triangle": 1,
+          "descending_triangle": 5,
+          "symmetrical_triangle": 8,
+          "rising_wedge": 8,
+          "falling_wedge": 9,
+          "flag": 5,
+          "pennant": 2
         }
       }
     },
     "k=2, all kinds, horizon 20": {
-      "min_s": 0.131,
-      "median_s": 0.132,
-      "max_s": 0.165,
+      "min_s": 0.23,
+      "median_s": 0.235,
+      "max_s": 0.261,
       "runs": 5,
       "last": {
         "detections_returned": 40,
@@ -90,7 +97,14 @@
           "head_shoulders": 20,
           "inverse_head_shoulders": 14,
           "range": 212,
-          "channel": 206
+          "channel": 45,
+          "ascending_triangle": 0,
+          "descending_triangle": 1,
+          "symmetrical_triangle": 1,
+          "rising_wedge": 2,
+          "falling_wedge": 0,
+          "flag": 27,
+          "pennant": 39
         }
       }
     }
@@ -103,7 +117,7 @@
   ],
   "machine": "Apple M3 Pro, 18 GB",
   "macos": "27.2.1",
-  "commit": "bfafd76",
+  "commit": "75e0d33",
   "dirty": false,
-  "finished_at": "2026-12-06T19:02:52+00:00"
+  "finished_at": "2026-12-07T05:52:31+00:00"
 }

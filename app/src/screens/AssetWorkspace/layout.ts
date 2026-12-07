@@ -2,12 +2,13 @@
  * The Asset workspace's layout, remembered per instrument: whether the Evidence drawer is
  * open, how wide it is, how much of the chart the volume pane takes, and which indicators
  * are on the chart (each an id plus numeric params), the datasets whose Structure
- * and Patterns toggles are on, and the instruments chosen to compare it with.
+ * and Patterns toggles are on, which kinds of chart pattern are switched on, and the
+ * instruments chosen to compare it with.
  *
  * Persisted to `localStorage` under `quantora.layout.v1`, keyed by instrument id. Only layout
- * numbers, booleans, indicator specs and the Structure and Patterns toggle keys (dataset keys such as
- * `1h:binance`: a timeframe and a source name, no prices or credentials) and the ids of the
- * comparison instruments are stored: nothing else goes into localStorage. Whatever is
+ * numbers, booleans, indicator specs, the Structure and Patterns toggle keys (dataset keys such as
+ * `1h:binance`: a timeframe and a source name, no prices or credentials), the pattern kind ids
+ * and the ids of the comparison instruments are stored: nothing else goes into localStorage. Whatever is
  * read back is validated and clamped, so a hand-edited value cannot break the layout.
  */
 
@@ -16,6 +17,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 import type { IndicatorSpec } from "../../engine/indicators";
+import { PATTERN_KINDS } from "./patternLines";
 
 export const LAYOUT_KEY = "quantora.layout.v1";
 
@@ -109,6 +111,12 @@ export interface Layout {
   structure: string[];
   /** The datasets whose toolbar "Patterns" toggle is on, so chart patterns show. Off by default. */
   patterns: string[];
+  /**
+   * The kinds of chart pattern switched on for this instrument (engine kind ids, in the
+   * engine's order), or null for the default: all of them. An empty list is every kind off.
+   * A layout saved before the switches existed has no such field and reads as null.
+   */
+  patternKinds: string[] | null;
   /** The ids of the instruments chosen to compare this one with (Relationships tab). */
   compare: number[];
 }
@@ -120,8 +128,23 @@ export const LAYOUT_DEFAULTS: Readonly<Layout> = {
   indicators: [],
   structure: [],
   patterns: [],
+  patternKinds: null,
   compare: [],
 };
+
+/**
+ * The pattern kinds switched on, from anything: known ids only, once each, in the engine's
+ * order. All kinds is stored as null (the default) so a kind added later starts switched
+ * on. A non-empty list of unknown ids is read as the default, not as "none".
+ */
+function sanitizePatternKinds(raw: unknown): string[] | null {
+  if (!Array.isArray(raw)) return null;
+  const items = raw as unknown[];
+  const kept = PATTERN_KINDS.filter((k) => items.includes(k));
+  if (kept.length === PATTERN_KINDS.length) return null;
+  if (kept.length === 0 && items.length > 0) return null;
+  return kept;
+}
 
 function sanitizeCompare(raw: unknown): number[] {
   if (!Array.isArray(raw)) return [];
@@ -173,6 +196,7 @@ function sanitize(raw: unknown): Layout {
     indicators: sanitizeIndicators(v.indicators),
     structure: sanitizeStructure(v.structure),
     patterns: sanitizeStructure(v.patterns),
+    patternKinds: sanitizePatternKinds(v.patternKinds),
     compare: sanitizeCompare(v.compare),
   };
 }

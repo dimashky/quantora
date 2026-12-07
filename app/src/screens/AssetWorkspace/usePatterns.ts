@@ -1,9 +1,10 @@
 /**
  * The chart patterns for the bars window on screen: one `POST /analysis/patterns`, asked for
- * only while the toolbar's Patterns toggle is on.
+ * only while the toolbar's Patterns toggle is on and at least one kind is switched on, and
+ * only for the kinds that are on.
  *
- * Keyed like `useStats` and `useIndicators`: by the window (its request key, range and size) and the
- * sessions. A key change aborts the request in flight, and an answer for any other key is
+ * Keyed like `useStats` and `useIndicators`: by the window (its request key, range and size),
+ * the sessions, the pivot distance and the kinds asked for. A key change aborts the request in flight, and an answer for any other key is
  * dropped, even one that arrives after the key changed. While the answer for the current
  * key has not arrived the state is `loading` (never an old answer against new bars). The
  * request is skipped (`idle`) when the toolbar's Patterns toggle is off. A data update to the dataset
@@ -14,6 +15,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -22,6 +24,7 @@ import { api } from "../../engine/client";
 import { onDataUpdated } from "../../engine/events";
 import type { components } from "../../engine/schema";
 import type { DatasetSel, Sessions } from "./data";
+import type { PatternKind } from "./patternLines";
 import type { BarWindow } from "./window";
 
 export type PatternsResponse = components["schemas"]["PatternsResponse"];
@@ -34,6 +37,8 @@ export interface UsePatternsArgs {
   enabled: boolean;
   /** The pivot confirmation distance in bars (the swing indicator's `k`). */
   k: number;
+  /** The kinds to look for, in the engine's order. None: nothing is requested (`idle`). */
+  kinds: readonly PatternKind[];
 }
 
 export type UsePatterns =
@@ -53,23 +58,48 @@ function isAbort(err: unknown): boolean {
   return err instanceof DOMException && err.name === "AbortError";
 }
 
+/**
+ * The answer cut to the kinds asked for. The engine only returns those, so this changes
+ * nothing today; it keeps a kind that was switched off from being drawn or listed whatever
+ * the answer holds.
+ */
+function onlyKinds(data: PatternsResponse, kinds: ReadonlySet<string>) {
+  return {
+    ...data,
+    detections: data.detections.filter((d) => kinds.has(d.kind)),
+    history: data.history.filter((h) => kinds.has(h.kind)),
+    rules: Object.fromEntries(
+      Object.entries(data.rules).filter(([kind]) => kinds.has(kind)),
+    ),
+  };
+}
+
 export function usePatterns(args: UsePatternsArgs): UsePatterns {
-  const { dataset, sessions, win, enabled, k: pivotK } = args;
+  const { dataset, sessions, win, enabled, k: pivotK, kinds } = args;
   const first = win?.ts[0];
   const last = win?.ts[win.ts.length - 1];
   const key =
     enabled &&
+    kinds.length > 0 &&
     dataset !== null &&
     win !== null &&
     first !== undefined &&
     last !== undefined
-      ? [win.key, first, last, win.ts.length, sessions, pivotK].join("|")
+      ? [
+          win.key,
+          first,
+          last,
+          win.ts.length,
+          sessions,
+          pivotK,
+          kinds.join(","),
+        ].join("|")
       : null;
 
   const [held, setHeld] = useState<Held | null>(null);
-  const latest = useRef({ key, win, sessions, k: pivotK });
+  const latest = useRef({ key, win, sessions, k: pivotK, kinds });
   useLayoutEffect(() => {
-    latest.current = { key, win, sessions, k: pivotK };
+    latest.current = { key, win, sessions, k: pivotK, kinds };
   });
   const flight = useRef<AbortController | null>(null);
 
@@ -94,6 +124,7 @@ export function usePatterns(args: UsePatternsArgs): UsePatterns {
         start: f,
         end: l,
         k: a.k,
+        kinds: [...a.kinds],
         horizon: PATTERN_HORIZON,
       },
       signal: ctrl.signal,
@@ -141,8 +172,18 @@ export function usePatterns(args: UsePatternsArgs): UsePatterns {
     run();
   }, [run]);
 
+  const kindsKey = kinds.join(",");
+  const heldData = held?.data ?? null;
+  const cut = useMemo(
+    () =>
+      heldData === null
+        ? null
+        : onlyKinds(heldData, new Set(kindsKey.split(","))),
+    [heldData, kindsKey],
+  );
+
   if (key === null) return { state: "idle" };
   if (held?.key !== key) return { state: "loading" };
   if (held.error) return { state: "error", error: held.error, retry };
-  return { state: "ready", data: held.data };
+  return { state: "ready", data: cut ?? held.data };
 }

@@ -81,6 +81,25 @@ def _primary_datasets(ectx: "EngineContext", tf: str) -> dict[int, int]:
     return {int(r[0]): _ms(r[1]) for r in rows}
 
 
+def _newest_regular(ectx: "EngineContext", tf: str, ids: list[int]) -> int | None:
+    """The open time of the newest regular-session (or 24/7) bar among `ids`' primary datasets
+    at `tf`: the reference for `stale_bars` when a scan reads regular sessions only, so that
+    stored pre- and post-market bars do not make every row look behind. The last week before
+    each dataset's end is searched first (the usual case), then all of it."""
+    base = (
+        "SELECT max(b.ts) FROM bars b JOIN coverage c ON b.instrument_id = c.instrument_id "
+        "AND b.timeframe = c.timeframe AND b.source = c.source "
+        "WHERE c.timeframe = ? AND c.is_primary AND b.session IN ('regular', 'na') "
+        "AND b.instrument_id IN (SELECT unnest(?::BIGINT[]))"
+    )
+    with ectx.market_db.cursor() as cur:
+        for extra in (" AND b.ts >= c.end_ts - INTERVAL 7 DAY", ""):
+            row = cur.execute(base + extra, [tf, ids]).fetchone()
+            if row is not None and row[0] is not None:
+                return _ms(row[0])
+    return None
+
+
 def _members(ectx: "EngineContext", universe: Universe, with_data: set[int]) -> list[int]:
     """The universe's instrument ids in the order they are scanned."""
     if universe.kind == "all":
@@ -128,11 +147,14 @@ def prepare(ectx: "EngineContext", body: ScanBody) -> dict[str, Any]:
     ]
     config = body.model_dump(mode="json")
     config["sort"] = scan.effective_sort(body.sort, body.conditions)
+    newest: int | None = max(datasets[i] for i in ids)
+    if body.sessions == "regular":
+        newest = _newest_regular(ectx, tf, ids)
     return {
         "config": config,
         "instrument_ids": ids,
         "skipped": skipped,
-        "newest_last_ts": max(datasets[i] for i in ids),
+        "newest_last_ts": newest,
     }
 
 

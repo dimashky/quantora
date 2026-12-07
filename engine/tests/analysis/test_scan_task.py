@@ -21,7 +21,7 @@ from quantora_engine.resources.pressure import PressureState
 from quantora_engine.resources.profiles import PROFILES
 from quantora_engine.tasks.model import TaskRecord, TaskState
 from quantora_engine.tasks.queue import TaskContext
-from tests.api.seed import DAY, T0, add_instrument, seed_bars
+from tests.api.seed import DAY, HOUR, T0, add_instrument, seed_bars
 
 _DONE = ("completed", "failed", "cancelled", "interrupted")
 
@@ -374,6 +374,31 @@ async def test_scan_run_persists_hits_and_prunes_to_ten(eng: EngineContext) -> N
     assert set(detail) == {"run_id", "matched", "scanned", "skipped"} and detail["matched"] == 4
     assert all(i not in json.dumps(detail) for i in ("S000", "LATE"))
     assert len(ids) == 3
+
+
+async def test_stale_bars_follow_the_session_filter(eng: EngineContext) -> None:
+    """A regular-session scan measures staleness against the newest *regular* bar, so the
+    post-market bars stored for one instrument do not make every row look stale."""
+    half_hour = HOUR // 2
+    plain = add_instrument(eng, "PLAIN")
+    ext = add_instrument(eng, "EXT")
+    for iid in (plain, ext):
+        seed_bars(eng, iid, "30m", "alpaca", 100, step=half_hour, t0=T0)
+    seed_bars(  # 8 post-market bars after the last regular one
+        eng, ext, "30m", "alpaca", 8, step=half_hour, t0=T0 + 100 * half_hour, session="post"
+    )
+    cond = [{"feature": "rsi", "op": ">=", "value": 0}]
+
+    async def stale(sessions: str) -> dict[str, Any]:
+        b = body(cond, tf="30m", sessions=sessions)
+        rec = await finished(eng, await start(eng, b))
+        assert rec.state is TaskState.COMPLETED and rec.result is not None
+        return {
+            h["symbol"]: h["caveats"]["stale_bars"] for h in eng.scans.hits(rec.result["run_id"])
+        }
+
+    assert await stale("regular") == {"PLAIN": 0, "EXT": 0}
+    assert await stale("all") == {"PLAIN": 8, "EXT": 0}  # with every session, PLAIN is behind
 
 
 async def test_results_capped_at_500_sorted_nulls_last(

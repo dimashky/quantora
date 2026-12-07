@@ -26,8 +26,9 @@ Feature definitions (every undefined number is null, and a null never satisfies 
   than 120 aligned returns. `abs_corr_change` is its absolute value.
 - `flagged_bars`: bars of the window carrying a data-quality flag. `last_ts`: the open time of
   the last bar (epoch ms). `stale_bars`: whole bars of this timeframe between the last bar and
-  the newest last bar in the universe (calendar time over the nominal bar length, so it is
-  approximate for equity daily bars across weekends and holidays).
+  the newest last bar in the universe, read under the same session filter as the features
+  (calendar time over the nominal bar length, so it is approximate for equity daily bars
+  across weekends and holidays).
 """
 
 import math

@@ -147,6 +147,7 @@ def prepare(ectx: "EngineContext", body: ScanBody) -> dict[str, Any]:
     ]
     config = body.model_dump(mode="json")
     config["sort"] = scan.effective_sort(body.sort, body.conditions)
+    config["sort_dir"] = scan.effective_sort_dir(body.sort_dir, config["sort"], body.conditions)
     newest: int | None = max(datasets[i] for i in ids)
     if body.sessions == "regular":
         newest = _newest_regular(ectx, tf, ids)
@@ -288,11 +289,15 @@ def _scan_batch(
     return out
 
 
-def merge_hits(hits: list[Hit], new: list[Hit], sort: str | None) -> list[Hit]:
-    """The best `MAX_HITS` of both lists: highest `sort` value first, nulls last, then by
-    symbol and id."""
+def merge_hits(
+    hits: list[Hit], new: list[Hit], sort: str | None, descending: bool = True
+) -> list[Hit]:
+    """The best `MAX_HITS` of both lists: highest (or lowest) `sort` value first, nulls last,
+    then by symbol and id."""
     merged = [*hits, *new]
-    merged.sort(key=lambda h: sort_key(h["features"], h["symbol"], h["instrument_id"], sort))
+    merged.sort(
+        key=lambda h: sort_key(h["features"], h["symbol"], h["instrument_id"], sort, descending)
+    )
     return merged[:MAX_HITS]
 
 
@@ -324,7 +329,7 @@ async def run_scan(ectx: "EngineContext", tc: TaskContext, params: dict[str, Any
         scanned += batch.scanned
         matched += len(batch.hits)
         skipped += batch.skipped
-        hits = merge_hits(hits, batch.hits, cfg.sort)
+        hits = merge_hits(hits, batch.hits, cfg.sort, cfg.sort_dir != "asc")
         await tc.checkpoint(  # stops here when cancelled, sits out a pause or a pressure hold
             {
                 "next_index": index,

@@ -40,3 +40,8 @@ Decisions made while building the research scanner (plan `docs/superpowers/plans
 - Ruling: synthetic equity bars use a weekdays-only calendar; about 10% of instruments carry volume 0 with a `missing_volume` issue; the pass criterion (peak footprint) covers the whole run including library synthesis; the smallest scan batch is reported excluding the final remainder batch.
 - Ruling: results from runs made while an app test run was active were discarded; the committed runs were made with none active (checked before and after each).
 
+
+## Rulings made in the fix wave (after the final review)
+
+- Ruling (amends (e), review I2): the sort direction follows the question. `ScanBody.sort_dir` (`asc` or `desc`) is optional; when absent it is ascending if the first condition on the effective sort feature is `<` or `<=`, and descending otherwise (`>`, `>=`, `between`, or no condition on that feature). Nulls stay last and ties go by symbol and id. The resolved direction is stored in `config.sort_dir`, so the 500 rows kept are the most extreme matches in the direction asked (the lowest 500 for *RSI low* and *Near 250-bar low*). Runs stored before this change have no `sort_dir` and read as descending, which is how they were ordered.
+- Ruling (review I1): when `sessions` is `regular`, the `stale_bars` reference (`newest_last_ts`) is the newest regular-session (or 24/7 `na`) bar among the universe's primary datasets, found with one DuckDB aggregate when the scan is requested (the last 7 days before each dataset's end first, then the whole dataset if that finds nothing). With `sessions` `all` it stays the coverage end.

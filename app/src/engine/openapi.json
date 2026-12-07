@@ -3535,6 +3535,21 @@
             ],
             "title": "Sort"
           },
+          "sort_dir": {
+            "anyOf": [
+              {
+                "enum": [
+                  "asc",
+                  "desc"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Dir"
+          },
           "tf": {
             "enum": [
               "1m",

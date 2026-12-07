@@ -327,3 +327,28 @@ def test_default_sort_skips_caveat_fields() -> None:
     assert scan.effective_sort(None, [cond("rsi", ">=", 70)]) == "rsi"
     assert scan.effective_sort(None, [cond("last_ts", ">=", 1)]) is None
     assert scan.effective_sort("ret_5", [cond("rsi", ">=", 70)]) == "ret_5"
+
+
+def test_sort_direction_follows_the_sort_features_condition() -> None:
+    low = [cond("rsi", "<=", 30)]
+    assert scan.effective_sort_dir(None, "rsi", low) == "asc"
+    assert scan.effective_sort_dir(None, "rsi", [cond("rsi", "<", 30)]) == "asc"
+    assert scan.effective_sort_dir(None, "rsi", [cond("rsi", ">=", 70)]) == "desc"
+    assert scan.effective_sort_dir(None, "rsi", [cond("rsi", ">", 70)]) == "desc"
+    assert scan.effective_sort_dir(None, "rsi", [cond("rsi", "between", 30, 70)]) == "desc"
+    # the sort feature's first condition decides, not a caveat condition before it
+    mixed = [cond("stale_bars", "<=", 2), cond("dist_low_250_pct", "<=", 2)]
+    assert scan.effective_sort_dir(None, "dist_low_250_pct", mixed) == "asc"
+    # a sort feature with no condition of its own, or no sort at all: highest first
+    assert scan.effective_sort_dir(None, "ret_5", low) == "desc"
+    assert scan.effective_sort_dir(None, None, low) == "desc"
+    # an explicit direction wins
+    assert scan.effective_sort_dir("desc", "rsi", low) == "desc"
+    assert scan.effective_sort_dir("asc", "ret_5", [cond("ret_5", ">", 0)]) == "asc"
+
+
+def test_sort_key_ascending_keeps_nulls_last() -> None:
+    rows = [("A", 3.0), ("B", None), ("C", 1.0), ("D", 2.0)]
+    for desc, want in ((True, ["A", "D", "C", "B"]), (False, ["C", "D", "A", "B"])):
+        got = sorted(rows, key=lambda r: scan.sort_key({"x": r[1]}, r[0], 0, "x", desc))
+        assert [r[0] for r in got] == want

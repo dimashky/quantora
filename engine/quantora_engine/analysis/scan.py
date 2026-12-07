@@ -68,7 +68,8 @@ NOTES = [
     "instruments with fewer than 60 bars are skipped and listed with the reason.",
     "Conditions are combined with AND; a missing (null) value never matches.",
     "Nothing is scored or ranked across features; rows are ordered by one chosen feature, "
-    "highest first, and at most 500 rows are kept.",
+    "lowest first when its condition is < or <=, otherwise highest first, and at most 500 "
+    "rows are kept.",
     "A scan reads local data only and never syncs; the values are as of the run time shown.",
 ]
 
@@ -160,6 +161,8 @@ class ScanBody(BaseModel):
     sessions: Literal["regular", "all"] = "all"
     conditions: list[Condition]
     sort: str | None = None
+    # None: follows the sort feature's condition (see `effective_sort_dir`); stored resolved.
+    sort_dir: Literal["asc", "desc"] | None = None
     benchmark_id: int | None = None
 
 
@@ -252,6 +255,20 @@ def effective_sort(sort: str | None, conditions: list[Condition]) -> str | None:
     return None
 
 
+def effective_sort_dir(
+    sort_dir: Literal["asc", "desc"] | None, sort: str | None, conditions: list[Condition]
+) -> Literal["asc", "desc"]:
+    """The chosen direction, else the one the question implies: ascending (most extreme
+    first) when the first condition on the sort feature is `<` or `<=`, else descending. So
+    the 500 rows kept are the most extreme matches either way."""
+    if sort_dir is not None:
+        return sort_dir
+    for c in conditions:
+        if c.feature == sort:
+            return "asc" if c.op in ("<", "<=") else "desc"
+    return "desc"
+
+
 # -- evaluation ---------------------------------------------------------------------------
 
 
@@ -277,13 +294,18 @@ def evaluate(features: dict[str, FeatureValue], conditions: list[Condition]) -> 
 
 
 def sort_key(
-    features: dict[str, FeatureValue], symbol: str, instrument_id: int, sort: str | None
+    features: dict[str, FeatureValue],
+    symbol: str,
+    instrument_id: int,
+    sort: str | None,
+    descending: bool = True,
 ) -> tuple[int, float, str, int]:
-    """Highest first, nulls last, then symbol and id (so the order is deterministic)."""
+    """Highest (or lowest) first, nulls last, then symbol and id (so the order is
+    deterministic)."""
     v = features.get(sort) if sort is not None else None
     if v is None or not math.isfinite(float(v)):
         return (1 if sort is not None else 0, 0.0, symbol, instrument_id)
-    return (0, -float(v), symbol, instrument_id)
+    return (0, -float(v) if descending else float(v), symbol, instrument_id)
 
 
 # -- features -----------------------------------------------------------------------------

@@ -2047,6 +2047,8 @@ export interface components {
             sessions: "regular" | "all";
             /** Sort */
             sort?: string | null;
+            /** Sort Dir */
+            sort_dir?: ("asc" | "desc") | null;
             /**
              * Tf
              * @enum {string}

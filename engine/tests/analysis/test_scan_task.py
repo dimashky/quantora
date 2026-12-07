@@ -428,6 +428,47 @@ async def test_results_capped_at_500_sorted_nulls_last(
     ]  # the benchmark has no self-correlation
 
 
+async def test_below_condition_sorts_lowest_first_and_cap_keeps_the_lowest(
+    eng: EngineContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(scan_task, "MAX_HITS", 5)
+    monkeypatch.setattr(scan_task, "DEFAULT_BATCH", 3)  # the cap is applied across batches
+    seed_universe(eng, 8)  # the 5-bar return falls from S000 to S007
+    b = body([{"feature": "ret_5", "op": "<=", "value": 100}])
+    rec = await finished(eng, await start(eng, b))
+    assert rec.state is TaskState.COMPLETED and rec.result is not None
+    run = eng.scans.get_run(rec.result["run_id"])
+    assert run is not None and run.matched == 8
+    assert run.config["sort"] == "ret_5" and run.config["sort_dir"] == "asc"
+    hits = eng.scans.hits(run.id)
+    assert [h["symbol"] for h in hits] == ["S007", "S006", "S005", "S004", "S003"]
+    values = [h["features"]["ret_5"] for h in hits]
+    assert values == sorted(values)
+    # the same question with `>=` keeps the highest, highest first
+    up = body([{"feature": "ret_5", "op": ">=", "value": -100}])
+    rec = await finished(eng, await start(eng, up))
+    assert rec.result is not None
+    run = eng.scans.get_run(rec.result["run_id"])
+    assert run is not None and run.config["sort_dir"] == "desc"
+    assert [h["symbol"] for h in eng.scans.hits(run.id)] == ["S000", "S001", "S002", "S003", "S004"]
+
+
+def test_merge_keeps_the_most_extreme_500_of_many() -> None:
+    def hit(i: int, v: float | None) -> dict[str, Any]:
+        return {"instrument_id": i, "symbol": f"S{i:04d}", "features": {"rsi": v}, "caveats": {}}
+
+    # 700 matches arriving in batches of 8, values 700 down to 1, two nulls among them
+    rows = [hit(i, None if i in (3, 650) else float(700 - i)) for i in range(700)]
+    for desc in (False, True):
+        kept: list[dict[str, Any]] = []
+        for k in range(0, len(rows), 8):
+            kept = scan_task.merge_hits(kept, rows[k : k + 8], "rsi", desc)
+        values = [h["features"]["rsi"] for h in kept]
+        assert len(kept) == scan.MAX_HITS == 500
+        finite = sorted(float(700 - i) for i in range(700) if i not in (3, 650))
+        assert values == (finite[::-1][:500] if desc else finite[:500])  # nulls never kept here
+
+
 async def test_second_scan_request_returns_active_task(eng: EngineContext, reader: Reader) -> None:
     seed_universe(eng, 20)
     reader.block_at = 3

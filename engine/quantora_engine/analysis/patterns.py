@@ -207,7 +207,7 @@ NOTES = [
     "1 ATR with the pattern's direction before moving 1 ATR against it within the horizon. "
     "Small counts are weak evidence.",
     "Triangles, wedges, flags and pennants are shape matches on the last three pivot highs "
-    "and lows: they say that price had this shape, not what it will do. Their direction is the "
+    "and lows: they say that price had this shape, not what comes next. Their direction is the "
     "side the rule watches for a close through the line, not a forecast.",
     "Results depend on the chosen source, adjustment and sessions.",
 ]

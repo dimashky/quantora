@@ -661,7 +661,7 @@ def test_post_patterns_returns_detections_history_and_evidence(
     r = post_patterns(client, auth, patterns_body(iid, kinds=["range", "double_top"]))
     assert r.status_code == 200, r.text
     d = json.loads(r.text, parse_constant=_no_constants)
-    assert d["definitions_version"] == "2d.2"
+    assert d["definitions_version"] == "2d.3"
     assert set(d) == {"detections", "history", "rules", "definitions_version", "evidence"}
     assert [h["kind"] for h in d["history"]] == ["double_top", "range"]
     assert set(d["rules"]) == {"double_top", "range"}

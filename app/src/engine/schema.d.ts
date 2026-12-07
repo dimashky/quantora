@@ -142,6 +142,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/analysis/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Scan
+         * @description Start a research scan as a background task (202 with its id). Everything is checked
+         *     first, in plain language; one scan runs at a time, so a request while one is active gets
+         *     the active task's id.
+         */
+        post: operations["post_scan_analysis_scan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analysis/scan/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Scan Features
+         * @description The scanner's feature registry (id, label, unit, whether it needs volume), so the
+         *     screen never hardcodes it.
+         */
+        get: operations["list_scan_features_analysis_scan_features_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analysis/scan/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Scan Runs
+         * @description The last finished scans, newest first.
+         */
+        get: operations["list_scan_runs_analysis_scan_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analysis/scan/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Scan Run
+         * @description One finished scan: its rows (as they were when it ran), the instruments it could not
+         *     scan and the notes.
+         */
+        get: operations["get_scan_run_analysis_scan_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analysis/series": {
         parameters: {
             query?: never;
@@ -868,6 +952,20 @@ export interface components {
              */
             volume_scope: "consolidated" | "single_venue";
         };
+        /** Condition */
+        Condition: {
+            /** Feature */
+            feature: string;
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: ">" | ">=" | "<" | "<=" | "between";
+            /** Value */
+            value: number;
+            /** Value2 */
+            value2?: number | null;
+        };
         /** CorporateActionOut */
         CorporateActionOut: {
             /** Cash */
@@ -1154,6 +1252,24 @@ export interface components {
             start?: number | null;
             /** Tf */
             tf: string;
+        };
+        /** FeatureDef */
+        FeatureDef: {
+            /**
+             * Caveat
+             * @default false
+             */
+            caveat: boolean;
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Needs Volume */
+            needs_volume: boolean;
+            /** Unit */
+            unit: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1911,6 +2027,109 @@ export interface components {
             /** Ts */
             ts: number;
         };
+        /** ScanBody */
+        ScanBody: {
+            /**
+             * Adjust
+             * @default split
+             * @enum {string}
+             */
+            adjust: "raw" | "split";
+            /** Benchmark Id */
+            benchmark_id?: number | null;
+            /** Conditions */
+            conditions: components["schemas"]["Condition"][];
+            /**
+             * Sessions
+             * @default all
+             * @enum {string}
+             */
+            sessions: "regular" | "all";
+            /** Sort */
+            sort?: string | null;
+            /** Sort Dir */
+            sort_dir?: ("asc" | "desc") | null;
+            /**
+             * Tf
+             * @enum {string}
+             */
+            tf: "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1D" | "1W" | "1M";
+            universe: components["schemas"]["Universe"];
+        };
+        /** ScanCaveats */
+        ScanCaveats: {
+            /** Flagged Bars */
+            flagged_bars: number;
+            /** Last Ts */
+            last_ts: number;
+            /** Provisional */
+            provisional: boolean;
+            /** Stale Bars */
+            stale_bars: number | null;
+            /** Volume Scope */
+            volume_scope: string;
+        };
+        /** ScanHit */
+        ScanHit: {
+            caveats: components["schemas"]["ScanCaveats"];
+            /** Features */
+            features: {
+                [key: string]: number | null;
+            };
+            /** Instrument Id */
+            instrument_id: number;
+            /** Symbol */
+            symbol: string;
+        };
+        /** ScanRun */
+        ScanRun: {
+            config: components["schemas"]["ScanBody"];
+            /** Created At */
+            created_at: number;
+            /** Definitions Version */
+            definitions_version: string;
+            /** Id */
+            id: number;
+            /** Matched */
+            matched: number;
+            /** Scanned */
+            scanned: number;
+            /** Skipped Count */
+            skipped_count: number;
+            /**
+             * Status
+             * @constant
+             */
+            status: "completed";
+        };
+        /** ScanRunDetail */
+        ScanRunDetail: {
+            /** Hits */
+            hits: components["schemas"]["ScanHit"][];
+            /** Notes */
+            notes: string[];
+            run: components["schemas"]["ScanRun"];
+            /** Skipped */
+            skipped: components["schemas"]["ScanSkipped"][];
+        };
+        /** ScanSkipped */
+        ScanSkipped: {
+            /** Instrument Id */
+            instrument_id: number;
+            /** Reason */
+            reason: string;
+            /** Symbol */
+            symbol: string;
+        };
+        /** ScanStarted */
+        ScanStarted: {
+            /** Resumed */
+            resumed: boolean;
+            /** Reused */
+            reused: boolean;
+            /** Task Id */
+            task_id: string;
+        };
         /** Segment */
         Segment: {
             /** Bars */
@@ -2304,6 +2523,16 @@ export interface components {
             /** Sma50 Slope Pct 10 */
             sma50_slope_pct_10: number | null;
         };
+        /** Universe */
+        Universe: {
+            /** Id */
+            id?: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "watchlist" | "all";
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -2591,6 +2820,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegimesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_scan_analysis_scan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanStarted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_scan_features_analysis_scan_features_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeatureDef"][];
+                };
+            };
+        };
+    };
+    list_scan_runs_analysis_scan_runs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanRun"][];
+                };
+            };
+        };
+    };
+    get_scan_run_analysis_scan_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanRunDetail"];
                 };
             };
             /** @description Validation Error */

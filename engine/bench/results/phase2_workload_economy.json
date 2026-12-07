@@ -1,0 +1,246 @@
+{
+  "machine": "Apple M3 Pro, 18 GB",
+  "macos": "27.2.1",
+  "profile": "economy",
+  "engine_budget_mb": 2560,
+  "cache_cap_mb": 512,
+  "bg_concurrency": 1,
+  "commit": "5303227",
+  "dirty": false,
+  "library": {
+    "seconds": 12.7,
+    "peak_footprint_mb": 271.1,
+    "chart_bars": 2600000,
+    "instruments": 500,
+    "crypto": 150,
+    "equity": 350,
+    "without_volume": 50,
+    "with_1h": 50,
+    "rows": 1101030
+  },
+  "baseline_footprint_mb": 76.2,
+  "scenarios": {
+    "a_scan_cold": {
+      "seconds": 4.68,
+      "scanned": 500,
+      "matched": 500,
+      "skipped": 0,
+      "hits_kept": 500,
+      "notes": [],
+      "batch_sizes": {
+        "batches": 63,
+        "min_excluding_last": 8,
+        "max": 8,
+        "last": 4
+      },
+      "peak_footprint_mb": 198.0
+    },
+    "a_scan_after_appended_bar": {
+      "seconds": 4.48,
+      "scanned": 500,
+      "matched": 500,
+      "skipped": 0,
+      "hits_kept": 500,
+      "notes": [],
+      "batch_sizes": {
+        "batches": 63,
+        "min_excluding_last": 8,
+        "max": 8,
+        "last": 4
+      },
+      "append_bar_seconds": 4.0,
+      "peak_footprint_mb": 201.4
+    },
+    "b_chart_solo": {
+      "runs": [
+        {
+          "seconds": 31.34,
+          "via": "completed"
+        },
+        {
+          "seconds": 31.58,
+          "via": "completed"
+        }
+      ],
+      "median_seconds": 31.46,
+      "cache": {
+        "bytes": 505076670,
+        "mb": 481.7,
+        "cap_mb": 512,
+        "within_cap": true
+      },
+      "peak_footprint_mb": 482.9
+    },
+    "c_requests_solo": {
+      "stats": {
+        "n": 5,
+        "min_s": 0.011,
+        "median_s": 0.012,
+        "max_s": 0.012
+      },
+      "levels": {
+        "n": 5,
+        "min_s": 0.012,
+        "median_s": 0.012,
+        "max_s": 0.013
+      },
+      "patterns": {
+        "n": 5,
+        "min_s": 0.018,
+        "median_s": 0.019,
+        "max_s": 0.02
+      },
+      "mtf": {
+        "n": 5,
+        "min_s": 0.016,
+        "median_s": 0.017,
+        "max_s": 0.018
+      },
+      "correlation": {
+        "n": 5,
+        "min_s": 0.058,
+        "median_s": 0.059,
+        "max_s": 0.059
+      },
+      "peak_footprint_mb": 483.0
+    },
+    "d_combined": {
+      "scan_seconds_wall": 6.1,
+      "chart_task_seconds_wall": 45.67,
+      "chart_total_seconds": 46.11,
+      "rounds": 245,
+      "requests_by_task_states": {
+        "scan_running__chart_waiting_resources": {
+          "rounds": 34,
+          "latency": {
+            "stats": {
+              "n": 34,
+              "min_s": 0.012,
+              "median_s": 0.014,
+              "max_s": 0.031
+            },
+            "levels": {
+              "n": 34,
+              "min_s": 0.013,
+              "median_s": 0.014,
+              "max_s": 0.02
+            },
+            "patterns": {
+              "n": 34,
+              "min_s": 0.021,
+              "median_s": 0.025,
+              "max_s": 0.055
+            },
+            "mtf": {
+              "n": 34,
+              "min_s": 0.018,
+              "median_s": 0.02,
+              "max_s": 0.116
+            },
+            "correlation": {
+              "n": 34,
+              "min_s": 0.064,
+              "median_s": 0.069,
+              "max_s": 0.09
+            }
+          },
+          "median_multiple_of_solo": {
+            "stats": 1.16,
+            "levels": 1.15,
+            "patterns": 1.28,
+            "mtf": 1.16,
+            "correlation": 1.18
+          },
+          "max_multiple_of_solo_median": {
+            "stats": 2.63,
+            "levels": 1.63,
+            "patterns": 2.87,
+            "mtf": 6.85,
+            "correlation": 1.55
+          }
+        },
+        "scan_completed__chart_running": {
+          "rounds": 211,
+          "latency": {
+            "stats": {
+              "n": 211,
+              "min_s": 0.012,
+              "median_s": 0.016,
+              "max_s": 0.045
+            },
+            "levels": {
+              "n": 211,
+              "min_s": 0.013,
+              "median_s": 0.017,
+              "max_s": 0.123
+            },
+            "patterns": {
+              "n": 211,
+              "min_s": 0.021,
+              "median_s": 0.027,
+              "max_s": 0.088
+            },
+            "mtf": {
+              "n": 211,
+              "min_s": 0.017,
+              "median_s": 0.023,
+              "max_s": 0.111
+            },
+            "correlation": {
+              "n": 211,
+              "min_s": 0.065,
+              "median_s": 0.081,
+              "max_s": 0.228
+            }
+          },
+          "median_multiple_of_solo": {
+            "stats": 1.36,
+            "levels": 1.37,
+            "patterns": 1.38,
+            "mtf": 1.34,
+            "correlation": 1.39
+          },
+          "max_multiple_of_solo_median": {
+            "stats": 3.83,
+            "levels": 9.85,
+            "patterns": 4.55,
+            "mtf": 6.55,
+            "correlation": 3.9
+          }
+        }
+      },
+      "scan": {
+        "seconds": 5.93,
+        "scanned": 500,
+        "matched": 500,
+        "skipped": 0,
+        "hits_kept": 500,
+        "notes": []
+      },
+      "scan_batch_sizes": {
+        "batches": 63,
+        "min_excluding_last": 8,
+        "max": 8,
+        "last": 4
+      },
+      "chart_task_notes": [],
+      "cache": {
+        "bytes": 505076670,
+        "mb": 481.7,
+        "cap_mb": 512,
+        "within_cap": true
+      },
+      "peak_footprint_mb": 612.1
+    }
+  },
+  "pressure_states_seen": {
+    "normal": 542
+  },
+  "scan_hits_cap_reached": false,
+  "samples": 542,
+  "sample_interval_ms": 250,
+  "peak_footprint_mb": 612.1,
+  "within_budget": true,
+  "ok": true,
+  "finished_at": "2026-12-07T04:32:46+00:00"
+}

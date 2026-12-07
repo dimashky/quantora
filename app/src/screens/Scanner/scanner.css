@@ -1,0 +1,175 @@
+/*
+ * Scanner. The form on the left, the run on the right. Hairline dividers, no cards; every
+ * mark is also words (nothing is colour-only).
+ */
+
+.q-scan {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.q-scan-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-3);
+  min-height: 0;
+  padding: var(--q-space-4);
+  overflow-y: auto;
+  border-right: 1px solid var(--q-hairline);
+  background: var(--q-deep-slate);
+}
+
+.q-scan-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-3);
+  min-width: 0;
+  padding: var(--q-space-4);
+  overflow: auto;
+}
+
+.q-scan-form,
+.q-scan-conditions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.q-scan-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-1);
+}
+
+.q-scan-label {
+  padding: 0;
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-scan-input {
+  height: var(--q-control-height);
+  min-width: 0;
+  padding: 0 var(--q-space-2);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-control);
+  background: var(--q-night);
+  color: var(--q-snow);
+  font: inherit;
+  color-scheme: inherit;
+}
+
+.q-scan-input[aria-invalid="true"] {
+  border-color: var(--q-amber);
+}
+
+.q-scan-condition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--q-space-2);
+  padding-bottom: var(--q-space-2);
+  border-bottom: 1px solid var(--q-hairline);
+}
+
+.q-scan-value {
+  width: 72px;
+}
+
+.q-scan-unit,
+.q-scan-quiet {
+  color: var(--q-mist);
+}
+
+.q-scan-row {
+  display: flex;
+  align-items: center;
+  gap: var(--q-space-2);
+}
+
+.q-scan-problems {
+  margin: 0;
+  padding-left: var(--q-space-4);
+  color: var(--q-snow);
+}
+
+.q-scan-heading {
+  margin: var(--q-space-3) 0 0;
+  font-size: var(--q-text-14);
+  line-height: var(--q-leading-14);
+  font-weight: 600;
+}
+
+.q-scan-runs {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-scan-runs .q-button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  height: auto;
+  padding: var(--q-space-2);
+  text-align: left;
+}
+
+.q-scan-runs [aria-current="true"] {
+  background: var(--q-selection);
+  box-shadow: inset 3px 0 0 var(--q-primary);
+}
+
+.q-scan-copy {
+  margin: 0;
+  color: var(--q-mist);
+}
+
+.q-scan-active,
+.q-scan-banner {
+  margin: 0;
+  padding: var(--q-space-3);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-card);
+}
+
+.q-scan-figures,
+.q-scan-table {
+  font-family: var(--q-font-data);
+  font-variant-numeric: tabular-nums;
+}
+
+.q-scan-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.q-scan-table th,
+.q-scan-table td {
+  padding: var(--q-space-2) var(--q-space-3);
+  border-bottom: 1px solid var(--q-hairline);
+  text-align: left;
+  font-weight: 400;
+}
+
+.q-scan-table thead th {
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+}
+
+.q-scan-table tbody th {
+  font-weight: 600;
+}
+
+.q-scan-table .q-scan-num {
+  text-align: right;
+}

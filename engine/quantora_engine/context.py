@@ -13,6 +13,7 @@ import psutil
 from pydantic import ValidationError
 
 from quantora_engine.analysis.cache import AnalysisCache
+from quantora_engine.analysis.scan_task import SCAN_TASK, scan_handler
 from quantora_engine.analysis.service import AnalysisService
 from quantora_engine.analysis.task import COMPUTE_TASK, compute_handler
 from quantora_engine.api.events import EventBus
@@ -52,6 +53,7 @@ from quantora_engine.resources.profiles import PROFILES, Profile, suggest_profil
 from quantora_engine.store import duckdb as market_store
 from quantora_engine.store import sqlite as app_store
 from quantora_engine.store.duckdb import CACHE_SCHEMA_VERSION, MarketDB
+from quantora_engine.store.scans import ScanRepo
 from quantora_engine.store.sqlite import AppDB, AuditEntry
 from quantora_engine.tasks.queue import TASK_RETENTION_DAYS, TaskQueue
 
@@ -126,6 +128,7 @@ class EngineContext:
         self.instruments = InstrumentRepo(market_db, app_db)
         self.symbols = SymbolUniverse(market_db)
         self.coverage = CoverageRepo(market_db)
+        self.scans = ScanRepo(app_db)
         self.analysis_cache = AnalysisCache(
             market_db, lambda: self.effective_profile().analysis_cache_mb
         )
@@ -150,6 +153,7 @@ class EngineContext:
         self.queue.register(SYNC_TASK, sync_handler(self))
         self.queue.register(REFRESH_TASK, refresh_handler(self))
         self.queue.register(COMPUTE_TASK, compute_handler(self))
+        self.queue.register(SCAN_TASK, scan_handler(self))
         self.monitor = SystemMonitor(sample_fn)
         self.monitor.subscribe(self._on_sample)
 

@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
+from quantora_engine.analysis.scan_task import check_resumable
 from quantora_engine.api.deps import Ctx
 from quantora_engine.tasks.model import TaskPage, TaskRecord
 
@@ -37,6 +38,7 @@ async def pause_task(task_id: str, ctx: Ctx) -> TaskRecord:
 
 @router.post("/tasks/{task_id}/resume")
 async def resume_task(task_id: str, ctx: Ctx) -> TaskRecord:
+    check_resumable(ctx, task_id)  # one scan at a time
     return ctx.queue.resume(task_id)
 
 

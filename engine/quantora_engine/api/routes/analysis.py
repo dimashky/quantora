@@ -55,6 +55,10 @@ from quantora_engine.analysis.regimes import RegimesCore, compute_regimes
 from quantora_engine.analysis.registry import REGISTRY, IndicatorDef, Spec, validate_specs
 from quantora_engine.analysis.relationships import DEFINITIONS_VERSION as CORR_VERSION
 from quantora_engine.analysis.relationships import CorrelationCore, Frame, compute_correlation
+from quantora_engine.analysis.scan import FEATURES as SCAN_FEATURES
+from quantora_engine.analysis.scan import FeatureDef, ScanBody
+from quantora_engine.analysis.scan_task import prepare as prepare_scan
+from quantora_engine.analysis.scan_task import submit_scan
 from quantora_engine.analysis.service import (
     MAX_WINDOW_BARS,
     CacheEvicted,
@@ -83,10 +87,12 @@ from quantora_engine.analysis.task import (
 from quantora_engine.api.deps import Ctx
 from quantora_engine.api.routes.bars import ARROW_MEDIA_TYPE, Timeframe, _ipc_bytes, _NoData
 from quantora_engine.context import EngineContext
+from quantora_engine.core.errors import NotFound
 from quantora_engine.data.flags import GAP_BIT, KIND_BITS, MISSING_VOLUME_BIT
 from quantora_engine.data.providers.base import TF_MS
 from quantora_engine.data.sync import SYNC_TASK
 from quantora_engine.store.duckdb import CACHE_SCHEMA_VERSION
+from quantora_engine.store.scans import RunRow as ScanRunRow
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
 
@@ -219,6 +225,11 @@ class RegimesResponse(RegimesCore):
 
 class TaskStarted(BaseModel):
     task_id: str
+
+
+class ScanStarted(TaskStarted):
+    reused: bool  # an active scan asking the same question was returned instead
+    resumed: bool  # that scan was paused and has been resumed
 
 
 class CacheCleared(BaseModel):
@@ -764,6 +775,121 @@ def _accepted(task_id: str) -> Response:
         status_code=202,
         media_type="application/json",
     )
+
+
+class ScanCaveats(BaseModel):
+    flagged_bars: int
+    stale_bars: int | None
+    provisional: bool
+    volume_scope: str
+    last_ts: int
+
+
+class ScanHit(BaseModel):
+    instrument_id: int
+    symbol: str
+    features: dict[str, float | None]
+    caveats: ScanCaveats
+
+
+class ScanSkipped(BaseModel):
+    instrument_id: int
+    symbol: str
+    reason: str
+
+
+class ScanRun(BaseModel):
+    id: int
+    created_at: int  # epoch ms: when the scan finished; values are as of then
+    status: Literal["completed"]
+    config: ScanBody
+    matched: int
+    scanned: int
+    skipped_count: int
+    definitions_version: str
+
+
+class ScanRunDetail(BaseModel):
+    run: ScanRun
+    hits: list[ScanHit]
+    skipped: list[ScanSkipped]
+    notes: list[str]
+
+
+def _json(value: BaseModel | list[BaseModel]) -> Response:
+    data = (
+        [v.model_dump(mode="json") for v in value]
+        if isinstance(value, list)
+        else value.model_dump(mode="json")
+    )
+    # Strict JSON: an undefined number is null, and a NaN slipping through is an error.
+    return Response(json.dumps(data, allow_nan=False), media_type="application/json")
+
+
+def _scan_run(row: ScanRunRow) -> ScanRun:
+    return ScanRun(
+        id=row.id,
+        created_at=row.created_at,
+        status="completed",
+        config=ScanBody.model_validate(row.config),
+        matched=row.matched,
+        scanned=row.scanned,
+        skipped_count=row.skipped_count,
+        definitions_version=row.definitions_version,
+    )
+
+
+@router.get("/scan/features", response_model=list[FeatureDef])
+def list_scan_features() -> Response:
+    """The scanner's feature registry (id, label, unit, whether it needs volume), so the
+    screen never hardcodes it."""
+    return _json(list(SCAN_FEATURES.values()))
+
+
+@router.post("/scan", status_code=202, response_model=ScanStarted)
+async def post_scan(body: ScanBody, ctx: Ctx) -> Response:
+    """Start a research scan as a background task (202 with its id). Everything is checked
+    first, in plain language; one scan runs at a time, so a request while one is active gets
+    the active task's id."""
+    params = await asyncio.to_thread(prepare_scan, ctx, body)
+    started = submit_scan(ctx, params)
+    return Response(
+        ScanStarted(
+            task_id=started.task_id, reused=started.reused, resumed=started.resumed
+        ).model_dump_json(),
+        status_code=202,
+        media_type="application/json",
+    )
+
+
+@router.get("/scan/runs", response_model=list[ScanRun])
+async def list_scan_runs(ctx: Ctx) -> Response:
+    """The last finished scans, newest first."""
+    rows = await asyncio.to_thread(ctx.scans.list_runs)
+    return _json([_scan_run(r) for r in rows])
+
+
+def _scan_detail(ctx: EngineContext, run_id: int) -> ScanRunDetail:
+    row = ctx.scans.get_run(run_id)
+    if row is None:
+        raise NotFound(
+            "That scan is no longer stored; only the last 10 are kept.",
+            hint="Run the scan again.",
+            code="scan.not_found",
+        )
+    return ScanRunDetail(
+        run=_scan_run(row),
+        hits=[ScanHit.model_validate(h) for h in ctx.scans.hits(run_id)],
+        skipped=[ScanSkipped.model_validate(s) for s in ctx.scans.skipped(run_id)],
+        notes=row.notes,
+    )
+
+
+@router.get("/scan/runs/{run_id}", response_model=ScanRunDetail)
+async def get_scan_run(run_id: int, ctx: Ctx) -> Response:
+    """One finished scan: its rows (as they were when it ran), the instruments it could not
+    scan and the notes."""
+    return _json(await asyncio.to_thread(_scan_detail, ctx, run_id))
 
 
 @router.post("/cache/clear")

@@ -249,3 +249,13 @@ The automated parts: `pnpm -C app test` and `pnpm -C app lint` (`useRelationship
 - **Provisional mark:** appears during a history sync and clears after it.
 - **Safari Timelines:** the chart with 8 indicators stays smooth (no main-thread task over 50 ms).
 - **16 GB Mac:** memory and smoothness with 8 indicators on a large window: pending.
+
+## Phase 2F scanner screen owner checks (pending)
+- **Eye check:** the Scanner screen (form, scan in progress, results table, skipped list, empty state) in Dark and Daylight and in colour-blind mode: nothing carried by colour alone, the amber mark on a blank value readable with its sentence.
+- **VoiceOver:** reads the results table (column headers, the symbol as the row header, notes as text, "Open AAPL" buttons) and the conditions editor groups ("Condition 1").
+- **Rail at the minimum window size (1024 by 680):** all seven entries visible without overflow or scrolling.
+- **Real data:** run Unusual volume on a watchlist with at least 60 bars per instrument and open a row in the Asset workspace (the seeded DEMO data is too short, see KNOWN_LIMITATIONS).
+
+## Phase 2F workload owner check (pending)
+- **16 GB Mac:** run `cd engine && uv run python bench/phase2_workload.py --profile economy` on a real 16 GB machine (about 2.5 min, tmp folder only, no network). Expect exit code 0 (peak footprint within the 2,560 MiB Economy budget; the 18 GB Mac measured at most 1,101 MiB) and note the scan time and the combined-run figures. Then run a scan on the real library while a chart with 8 indicators is open and check that the chart and the Stats and Levels panels stay responsive.
+

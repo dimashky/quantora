@@ -38,21 +38,6 @@ export function describeConfig(
   ].join(" · ");
 }
 
-/** Two requests that ask the same question (the engine's stored copy adds a sort). */
-export function sameRequest(a: ScanBody, b: ScanBody): boolean {
-  const key = (s: ScanBody) =>
-    JSON.stringify([
-      s.tf,
-      s.adjust,
-      s.sessions,
-      s.universe.kind,
-      s.universe.id ?? null,
-      s.benchmark_id ?? null,
-      s.conditions.map((c) => [c.feature, c.op, c.value, c.value2 ?? null]),
-    ]);
-  return key(a) === key(b);
-}
-
 export const runTime = (ms: number): string => `${formatDateTime(ms)} UTC`;
 
 /** A feature value with its unit, to the precision the unit deserves. */

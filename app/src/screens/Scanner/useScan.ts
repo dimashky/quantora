@@ -1,9 +1,11 @@
 /**
  * One scan's life: post the request, follow its task, load the finished run.
  *
- * The engine runs one scan at a time and answers any new request with the active one, so
- * the scan on screen is whichever task the engine says is active (found again after the
- * screen was left), with its own configuration in `params.config`.
+ * The engine runs one scan at a time. A request that asks the same question as the active
+ * scan gets that scan back (`reused`, and `resumed` when it was paused); any other request
+ * while one is active is refused with a plain error. So the scan on screen is whichever task
+ * the engine says is active (found again after the screen was left), with its own
+ * configuration in `params.config`.
  *
  * Opening a run is guarded: a new `open` aborts the request in flight, and an answer for
  * any request but the latest is dropped, even one that arrives after the screen returned
@@ -21,10 +23,17 @@ import { useEngineStatus } from "../../state/engineStatus";
 import { useSystem } from "../../state/system";
 import { useTask, TERMINAL_STATES } from "../Data/data";
 import { useTaskAction } from "../SystemMonitor/data";
-import { sameRequest } from "./describe";
 import { scanKeys } from "./useScanRuns";
 
 type ScanBody = components["schemas"]["ScanBody"];
+type ScanStarted = components["schemas"]["ScanStarted"];
+
+/**
+ * Where the scan on screen came from: `found` was already running when the screen looked;
+ * `mine` was started by this screen; `reused` and `resumed` mean the engine returned the
+ * same scan, already running (or paused, now resumed), for this screen's request.
+ */
+export type ScanOrigin = "found" | "mine" | "reused" | "resumed";
 export type ScanRunDetail = components["schemas"]["ScanRunDetail"];
 
 export type ScanView =
@@ -44,7 +53,7 @@ export function useScan() {
   const qc = useQueryClient();
   const ready = useEngineStatus((s) => s.status.kind === "ready");
   const [followId, setFollowId] = useState<string | undefined>();
-  const [sent, setSent] = useState<ScanBody | null>(null);
+  const [started, setStarted] = useState<ScanStarted | null>(null);
   const [view, setView] = useState<ScanView>({ state: "idle" });
 
   // A scan already running (started before this screen was opened, say).
@@ -67,11 +76,15 @@ export function useScan() {
   );
   const taskAction = useTaskAction();
 
-  const post = useMutation<{ task_id: string }, EngineApiError, ScanBody>({
+  const post = useMutation<ScanStarted, EngineApiError, ScanBody>({
     mutationFn: (body) => api("post", "/analysis/scan", { body }),
-    onSuccess: (r, body) => {
-      setSent(body);
+    onSuccess: (r) => {
+      setStarted(r);
       setFollowId(r.task_id);
+      void qc.invalidateQueries({ queryKey: queryKeys.tasks.all() });
+    },
+    // Refused because another scan is active: look for it, so it is shown.
+    onError: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.tasks.all() });
     },
   });
@@ -117,8 +130,14 @@ export function useScan() {
   }, [task?.state, task?.id, runId, qc, open]);
 
   const config = (task?.params.config ?? null) as ScanBody | null;
-  const alreadyRunning =
-    active && sent !== null && config !== null && !sameRequest(sent, config);
+  const origin: ScanOrigin =
+    started === null || started.task_id !== followId
+      ? "found"
+      : started.resumed
+        ? "resumed"
+        : started.reused
+          ? "reused"
+          : "mine";
 
   return {
     start: (body: ScanBody) => {
@@ -131,7 +150,7 @@ export function useScan() {
     finished: task !== undefined && TERMINAL_STATES.has(task.state),
     config,
     progressText: message ?? null,
-    alreadyRunning,
+    origin,
     act: (action: "pause" | "resume" | "cancel") => {
       if (followId !== undefined) taskAction.mutate({ id: followId, action });
     },

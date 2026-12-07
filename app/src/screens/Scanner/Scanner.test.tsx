@@ -9,6 +9,8 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "../../design/primitives";
@@ -27,8 +29,10 @@ import {
   detail,
   run,
   task,
+  TOO_FEW_BARS_TEMPLATE,
+  tooFewBars,
 } from "./fixtures";
-import { Scanner } from "./index";
+import { INTERRUPTED, Scanner } from "./index";
 
 type Call = [method: string, path: string, opts: Record<string, unknown>];
 
@@ -45,6 +49,8 @@ interface Engine {
   /** Task records by id (`GET /tasks/{id}`). */
   tasks: Record<string, TaskRecord>;
   postedTaskId: string;
+  postedReused?: boolean;
+  postedResumed?: boolean;
   postError?: EngineApiError;
 }
 
@@ -81,7 +87,11 @@ function install(over: Partial<Engine> = {}) {
       case "post /analysis/scan":
         return engine.postError
           ? Promise.reject(engine.postError)
-          : Promise.resolve({ task_id: engine.postedTaskId });
+          : Promise.resolve({
+              task_id: engine.postedTaskId,
+              reused: engine.postedReused ?? false,
+              resumed: engine.postedResumed ?? false,
+            });
       case "get /tasks":
         return Promise.resolve({
           items: engine.active,
@@ -328,7 +338,9 @@ describe("Scanner run", () => {
       ),
     ).toBeTruthy();
     expect(screen.getByText(/NEWCO/)).toBeTruthy(); // skipped, with its reason
-    expect(screen.getByText(/fewer than 60 bars/)).toBeTruthy();
+    expect(
+      screen.getByText("NEWCO: Only 39 1D bars; at least 60 are needed."),
+    ).toBeTruthy();
   });
 
   it("Open selects the instrument and timeframe in the Asset workspace", async () => {
@@ -371,29 +383,83 @@ describe("Scanner run", () => {
     expect(within(region).queryByText(/ATR percentile/)).toBeNull();
   });
 
-  it("says so when the engine answered with a scan that was already running", async () => {
+  it("the user's own new scan reads as scanning, not as one already running", async () => {
     const user = userEvent.setup();
-    const other = task({
-      id: "t9",
-      params: {
-        config: {
-          ...CONFIG,
-          conditions: [{ feature: "rsi", op: "<=", value: 30, value2: null }],
-        },
-      },
-    });
-    install({ postedTaskId: "t9", tasks: { t9: other } });
+    install({ tasks: { t1: task() } });
     renderScreen();
     await ready();
     await user.selectOptions(screen.getByLabelText("Preset"), "Unusual volume");
     await user.click(screen.getByRole("button", { name: "Run scan" }));
+    const region = await screen.findByRole("region", {
+      name: "Scan in progress",
+    });
+    expect(within(region).getByText(/^Scanning: /)).toBeTruthy();
+    expect(within(region).queryByText(/already running/)).toBeNull();
+  });
+
+  it("says so when the engine returned the same scan, already running", async () => {
+    const user = userEvent.setup();
+    install({ tasks: { t1: task() }, postedReused: true });
+    renderScreen();
+    await ready();
+    await user.selectOptions(screen.getByLabelText("Preset"), "Unusual volume");
+    await user.click(screen.getByRole("button", { name: "Run scan" }));
+    const region = await screen.findByRole("region", {
+      name: "Scan in progress",
+    });
     expect(
-      await screen.findByText(
-        /A scan was already running, so this one was not started/,
-      ),
+      within(region).getByText(/The same scan was already running/),
     ).toBeTruthy();
-    const region = screen.getByRole("region", { name: "Scan in progress" });
-    expect(within(region).getByText(/RSI\(14\) ≤ 30/)).toBeTruthy();
+  });
+
+  it("says so when the same scan was paused and has been resumed", async () => {
+    const user = userEvent.setup();
+    install({
+      tasks: { t1: task() },
+      postedReused: true,
+      postedResumed: true,
+    });
+    renderScreen();
+    await ready();
+    await user.selectOptions(screen.getByLabelText("Preset"), "Unusual volume");
+    await user.click(screen.getByRole("button", { name: "Run scan" }));
+    const region = await screen.findByRole("region", {
+      name: "Scan in progress",
+    });
+    expect(
+      within(region).getByText(/The same scan was paused and has been resumed/),
+    ).toBeTruthy();
+  });
+
+  it("a different scan while one runs is refused in the engine's words", async () => {
+    const user = userEvent.setup();
+    install({
+      postError: new EngineApiError(
+        409,
+        "scan.busy",
+        "A scan is already running, so this one was not started.",
+        "Wait for it to finish, or cancel it on the Scanner screen, then run this scan.",
+      ),
+    });
+    renderScreen();
+    await ready();
+    await user.selectOptions(screen.getByLabelText("Preset"), "Unusual volume");
+    await user.click(screen.getByRole("button", { name: "Run scan" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(
+      "A scan is already running, so this one was not started.",
+    );
+    expect(alert.textContent).not.toContain("scan.busy");
+  });
+
+  it("an interrupted scan says so, with no run", async () => {
+    install({ active: [task({ state: "interrupted" })] });
+    renderScreen();
+    expect(await screen.findByText(INTERRUPTED)).toBeTruthy();
+    expect(
+      screen.queryByRole("region", { name: "Scan in progress" }),
+    ).toBeNull();
+    expect(screen.queryByText(/values are as of then/)).toBeNull();
   });
 
   it("progress shows n of N and Cancel works", async () => {
@@ -533,5 +599,31 @@ describe("Scanner results states", () => {
     }
     for (const text of seen) expect(text).not.toMatch(FORBIDDEN);
     expect(seen.join(" ")).toContain("not recommendations");
+  });
+});
+
+describe("Scanner fixtures", () => {
+  it("use the engine's own skip reason, word for word", () => {
+    // Vitest runs from app/ (jsdom rewrites import.meta.url, so it is not used here).
+    const engine = (file: string) =>
+      readFileSync(
+        join(
+          process.cwd(),
+          "..",
+          "engine",
+          "quantora_engine",
+          "analysis",
+          file,
+        ),
+        "utf8",
+      );
+    expect(engine("scan_task.py")).toContain(TOO_FEW_BARS_TEMPLATE);
+    expect(engine("scan.py")).toMatch(/^MIN_BARS = 60\b/m);
+    expect(tooFewBars(39, "1D")).toBe(
+      TOO_FEW_BARS_TEMPLATE.slice(2, -1)
+        .replace("{n}", "39")
+        .replace("{tf}", "1D")
+        .replace("{MIN_BARS}", "60"),
+    );
   });
 });

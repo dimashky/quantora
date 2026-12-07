@@ -15,11 +15,21 @@ import { describeConfig, runTime } from "./describe";
 import { ResultsTable } from "./ResultsTable";
 import { RunsList } from "./RunsList";
 import { ScanForm } from "./ScanForm";
-import { useScan } from "./useScan";
+import { useScan, type ScanOrigin } from "./useScan";
 import { useScanFeatures, useScanRuns } from "./useScanRuns";
 
 export const SCAN_COPY =
   "Observations on the latest data; they describe the past and are not recommendations.";
+
+export const INTERRUPTED =
+  "The scan stopped before it finished, so nothing was saved. Run it again, or resume it from System Monitor.";
+
+const LEAD: Record<ScanOrigin, string> = {
+  found: "A scan is already running. It is: ",
+  mine: "Scanning: ",
+  reused: "The same scan was already running, so it carries on: ",
+  resumed: "The same scan was paused and has been resumed: ",
+};
 
 export function Scanner() {
   const features = useScanFeatures();
@@ -82,13 +92,16 @@ export function Scanner() {
             The scan was cancelled; nothing was saved.
           </p>
         )}
+        {scan.task?.state === "interrupted" && (
+          <p className="q-scan-quiet" role="status">
+            {INTERRUPTED}
+          </p>
+        )}
         {scan.task !== undefined && scan.active && scan.config !== null && (
           <section className="q-scan-active" aria-label="Scan in progress">
             <p>
-              {scan.alreadyRunning
-                ? "A scan was already running, so this one was not started. "
-                : "A scan is already running. "}
-              It is: {describeConfig(scan.config, feats, lists)}.
+              {LEAD[scan.origin]}
+              {describeConfig(scan.config, feats, lists)}.
             </p>
             <p className="q-scan-figures">
               {scan.progressText ??

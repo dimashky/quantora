@@ -19,6 +19,15 @@ function def(
   return { id, label, unit, needs_volume, description: `${label}.`, caveat };
 }
 
+/**
+ * The engine's skip reason for an instrument with too few bars, word for word
+ * (`engine/quantora_engine/analysis/scan_task.py`; a test checks the two agree).
+ */
+export const TOO_FEW_BARS_TEMPLATE =
+  'f"Only {n} {tf} bars; at least {MIN_BARS} are needed."';
+export const tooFewBars = (n: number, tf: string): string =>
+  `Only ${String(n)} ${tf} bars; at least 60 are needed.`;
+
 /** The engine's registry, as `GET /analysis/scan/features` returns it. */
 export const FEATURES: FeatureDef[] = [
   def("rel_volume", "Relative volume", "x", true),
@@ -110,7 +119,7 @@ export function detail(
       ),
     ],
     skipped: [
-      { instrument_id: 12, symbol: "NEWCO", reason: "fewer than 60 bars" },
+      { instrument_id: 12, symbol: "NEWCO", reason: tooFewBars(39, "1D") },
     ],
     notes: ["Observations on the latest data; they describe the past."],
     ...over,

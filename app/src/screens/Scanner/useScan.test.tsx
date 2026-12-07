@@ -105,7 +105,11 @@ describe("useScan", () => {
   it("starts a scan, follows its task and opens the run when it completes", async () => {
     api.mockImplementation((m: string, path: string) => {
       if (m === "post" && path === "/analysis/scan")
-        return Promise.resolve({ task_id: "t1" });
+        return Promise.resolve({
+          task_id: "t1",
+          reused: false,
+          resumed: false,
+        });
       if (path === "/tasks/{task_id}") return Promise.resolve(task());
       if (path === "/tasks") return Promise.resolve({ items: [], total: 0 });
       if (path === "/analysis/scan/runs/{run_id}")

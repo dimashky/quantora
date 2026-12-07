@@ -204,6 +204,11 @@ The automated parts: `make lint test` (engine), `pnpm -C app test` and `pnpm -C 
 - Structure tab: the Patterns section lists what is drawn; a kind seen fewer than 20 times shows "Small sample: n seen, fewer than 20"; the history reads "followed / opposed / neither within 20 bars on this instrument (measured history, not a forecast)" and nothing says what price will do; each kind's rule text is shown; the tables scroll sideways by keyboard in a narrow drawer.
 - VoiceOver: the Patterns toggle is announced with its pressed state; the Patterns tables are read row by row with their column headers, and the text carries what the drawing shows (kind, status, direction named by the rule, dates, outcome).
 
+## Phase 2D.3 (triangles, wedges, flags, pennants)
+The automated parts: `make lint test` (engine: synthetic fixtures, near misses and the random-walk false-positive test), `pnpm -C app test` and `pnpm -C app lint` (`patternLines` for edges and the pole, `StructurePanel` wording).
+
+**Owner-run eye check, on a real daily chart with Patterns on:** the new patterns (ascending, descending and symmetrical triangle, rising and falling wedge, flag, pennant) each draw as two lines through their pivots (a flag or pennant also a short pole line), confirmed solid and unconfirmed or pending dashed, the label at the end naming the kind in words; the lines sit on the pivots they claim; the Structure tab names each one plainly with its bars, widths and pole in ATR; no wording says where price will go; the channel is drawn on far fewer charts than before; the rule text of every kind is shown and read sensibly by VoiceOver.
+
 ## Phase 2E (relationships and regimes, chart side)
 The automated parts: `pnpm -C app test` and `pnpm -C app lint` (`useRelationships`, `useRegimes`, `RelationshipsPanel`, `RegimesPanel`, `RollingCorrChart`, the drawer tabs, the layout, the workspace wiring) and `make e2e` (`app/e2e/indicators.spec.ts` opens Relationships by keyboard and reads its empty state; **not yet run**: it needs port 1420 free).
 

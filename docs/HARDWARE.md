@@ -64,6 +64,8 @@ Reading: **`relvol_tod` is slow and its cache blobs are large.** Its state holds
 
   Random-walk data; no case reached 1 s. The engine suite takes the same input shape in the tests.
 
+  **Phase 2D.3 (13 kinds, stricter channel)**, rerun at commit 75e0d33 on a clean tree, same data and script: `POST /analysis/patterns` defaults (k=5) 0.234 / 0.236 / 0.251 s, k=2 0.230 / 0.235 / 0.261 s. About 0.09 s more than the 2D.2 figures above for the seven new kinds (one pivot scan) and the channel's extra residual tests; the other rows of the same run (levels, MTF) moved by about 0.005 s, so the machine was not slower. History counts at k=5: double top 132, double bottom 120, head and shoulders 11, inverse 21, range 66, channel 24, ascending triangle 1, descending 5, symmetrical 8, rising wedge 8, falling wedge 9, flag 5, pennant 2. No case reached 1 s.
+
   - **Relationships latency (Phase 2E)** (`engine/bench/relationships_latency.py`, result in `engine/bench/results/relationships_latency.json`, run at commit 3550ca9 from a clean tree with no test run active): same machine (Apple M3 Pro, 18 GB, macOS 27.2.1), offline, tmp data folder, 20,000 1h random-walk bars per instrument seeded through the real stores, in-process through the real app, five requests per case (min / median / max). Memory was not measured for these requests.
 
 | Request | Min / median / max | Returned |

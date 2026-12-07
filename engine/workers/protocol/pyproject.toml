@@ -11,3 +11,6 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["quantora_protocol"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"quantora_protocol/py.typed" = "quantora_protocol/py.typed"

@@ -25,7 +25,7 @@ setup-models:
 	if [ "$$found" -eq 0 ]; then echo "No model workers to set up."; fi
 
 test:
-	cd engine && uv run pytest -q -m "not live"
+	cd engine && uv run pytest -q -m "not live and not model"
 	pnpm -C app test
 	CARGO_TARGET_DIR=app/src-tauri/target/test $(CARGO) test --locked --manifest-path $(TAURI_MANIFEST)
 

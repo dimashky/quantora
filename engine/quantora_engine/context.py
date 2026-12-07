@@ -47,6 +47,7 @@ from quantora_engine.hardware.monitor import (
     metrics_payload,
 )
 from quantora_engine.models.install import INSTALL_TASK, install_handler
+from quantora_engine.models.manager import ModelManager
 from quantora_engine.net.gateway import MODEL_HOSTS, PROVIDER_HOSTS, EgressGateway, NetworkMode
 from quantora_engine.resources.manager import ResourceManager
 from quantora_engine.resources.pressure import PressureMachine
@@ -159,6 +160,7 @@ class EngineContext:
         self.queue.register(COMPUTE_TASK, compute_handler(self))
         self.queue.register(SCAN_TASK, scan_handler(self))
         self.queue.register(INSTALL_TASK, install_handler(self))
+        self.models = ModelManager(self)
         self.monitor = SystemMonitor(sample_fn)
         self.monitor.subscribe(self._on_sample)
 
@@ -222,6 +224,10 @@ class EngineContext:
         """Tell running tasks to stop now. Safe from any thread (the control channel calls
         it as soon as shutdown is requested, while the HTTP server drains)."""
         loop = self._loop
+        try:
+            self.models.kill_all()
+        except Exception:
+            log.exception("Killing model workers failed.")
         if loop is None:
             return
         try:
@@ -237,6 +243,10 @@ class EngineContext:
         interrupted and new ones are refused, so `close()` doesn't wait on worker threads.
         Every step runs even if an earlier one fails; failures are logged.
         """
+        try:
+            await asyncio.wait_for(self.models.reap_all(), 0.2)
+        except Exception:
+            log.exception("Stopping model workers failed.")
         try:
             self.monitor.stop()
         except Exception:

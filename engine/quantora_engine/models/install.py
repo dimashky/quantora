@@ -6,6 +6,7 @@ import hashlib
 import json
 import shutil
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -74,7 +75,9 @@ def submit_model_install(ectx: EngineContext, model_id: str) -> InstallStarted:
     return InstallStarted(task_id, False)
 
 
-def install_handler(ectx: EngineContext):
+def install_handler(
+    ectx: EngineContext,
+) -> Callable[[TaskContext, dict[str, Any]], Awaitable[None]]:
     async def handler(task: TaskContext, params: dict[str, Any]) -> None:
         spec = get_spec(str(params["model_id"]))
         partial_root = ectx.paths.models / ".partial" / spec.id
@@ -106,9 +109,7 @@ async def _install(
                 expected_sha256=weight.sha256,
                 expected_bytes=weight.bytes,
                 provider="huggingface",
-                on_progress=lambda got, _expected, base=done: task.progress(
-                    min(1.0, (base + got) / total), f"{base + got} of {total} bytes"
-                ),
+                on_progress=_progress(task, done, total),
             )
         except ChecksumMismatch:
             partial.unlink(missing_ok=True)
@@ -123,6 +124,13 @@ async def _install(
         await task.checkpoint({"next": index + 1})
     _record(ectx, spec)
     task.set_result({"model_id": spec.id, "bytes": total})
+
+
+def _progress(task: TaskContext, done: int, total: int) -> Callable[[int, int], None]:
+    def report(got: int, _expected: int) -> None:
+        task.progress(min(1.0, (done + got) / total), f"{done + got} of {total} bytes")
+
+    return report
 
 
 def _delete_partials(root: Path) -> None:

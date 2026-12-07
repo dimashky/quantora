@@ -1,6 +1,7 @@
 """Catalog pins refuse anything that is not a hashed safetensors or JSON file."""
 
 import ast
+import json
 from pathlib import Path
 
 import pytest
@@ -48,6 +49,22 @@ def test_validator_refuses_pickle_extension_bad_hash_and_short_revision() -> Non
         validate_spec(_spec(_weight(sha256="abc")))
     with pytest.raises(ModelError, match="commit"):
         validate_spec(_spec(_weight(revision="abc")))
+
+
+def test_kronos_base_pin_matches_spike_json() -> None:
+    measured = json.loads(
+        (Path(__file__).parents[2] / "bench/results/phase3a/spike1_metadata.json").read_text()
+    )
+    spec = CATALOG["kronos-base"]
+    assert spec.worker is None
+    assert spec.code_commit == measured["code"]["commit"]
+    assert spec.peak_mb == 902
+    pinned = {
+        (weight.repo_id, weight.path): (weight.sha256, weight.bytes) for weight in spec.weights
+    }
+    for repo in measured["weights"]:
+        for item in repo["files"]:
+            assert pinned[(repo["repo_id"], item["path"])] == (item["sha256"], item["bytes"])
 
 
 def test_catalog_ids_do_not_include_kronos_mlx() -> None:

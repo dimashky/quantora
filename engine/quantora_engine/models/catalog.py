@@ -40,9 +40,62 @@ class ModelSpec:
     weights: tuple[WeightFile, ...]
     worker: str | None
     peak_mb: int
+    code_repo: str | None = None
+    code_commit: str | None = None
 
 
-CATALOG: dict[str, ModelSpec] = {}
+def _kronos_base() -> ModelSpec:
+    """Pins from spike 1. Peak is the measured cold CPU footprint, not a 120-step run."""
+    return ModelSpec(
+        id="kronos-base",
+        name="Kronos base",
+        family="kronos",
+        variant="base",
+        licence="MIT",
+        outputs="sample_paths",
+        channels=("open", "high", "low", "close", "volume", "amount"),
+        uses_volume=True,
+        max_context=512,
+        min_context=1,
+        max_horizon=120,
+        weights=(
+            WeightFile(
+                "NeoQuasar/Kronos-base",
+                "2b554741eca47781b64468546e77fef3e85130e6",
+                "config.json",
+                "77ebc3038b647709b92be002f801d72e1a385f4c8c2c5aa1cc6cf21fcfe44eb2",
+                228,
+            ),
+            WeightFile(
+                "NeoQuasar/Kronos-base",
+                "2b554741eca47781b64468546e77fef3e85130e6",
+                "model.safetensors",
+                "abff193acab6db1a0368e9773e75799d11403b6d054ee6d5f0a11aeabc5f4b83",
+                409264008,
+            ),
+            WeightFile(
+                "NeoQuasar/Kronos-Tokenizer-base",
+                "0e0117387f39004a9016484a186a908917e22426",
+                "config.json",
+                "2366e7ccfec76cbc19cf3c4c1b9c5d901be336ca1e83f2d2292c9bff381b77a2",
+                301,
+            ),
+            WeightFile(
+                "NeoQuasar/Kronos-Tokenizer-base",
+                "0e0117387f39004a9016484a186a908917e22426",
+                "model.safetensors",
+                "59d85f6af76a2c3b8240ea06cb21db4213b4eeca053f246b23e29cf832fc6bee",
+                15842368,
+            ),
+        ),
+        worker=None,
+        peak_mb=902,
+        code_repo="shiyu-coder/Kronos",
+        code_commit="67b630e67f6a18c9e9be918d9b4337c960db1e9a",
+    )
+
+
+CATALOG: dict[str, ModelSpec] = {"kronos-base": _kronos_base()}
 
 
 def resolve_url(weight: WeightFile) -> str:

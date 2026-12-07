@@ -46,7 +46,8 @@ from quantora_engine.hardware.monitor import (
     default_sample_fn,
     metrics_payload,
 )
-from quantora_engine.net.gateway import EGRESS_ALLOWLIST, EgressGateway, NetworkMode
+from quantora_engine.models.install import INSTALL_TASK, install_handler
+from quantora_engine.net.gateway import MODEL_HOSTS, PROVIDER_HOSTS, EgressGateway, NetworkMode
 from quantora_engine.resources.manager import ResourceManager
 from quantora_engine.resources.pressure import PressureMachine
 from quantora_engine.resources.profiles import PROFILES, Profile, suggest_profile
@@ -140,7 +141,10 @@ class EngineContext:
         self.pressure = PressureMachine()
         self.bus = EventBus()
         self.gateway = EgressGateway(
-            app_db, lambda: NetworkMode(self.settings_cache.network_mode), EGRESS_ALLOWLIST
+            app_db,
+            lambda: NetworkMode(self.settings_cache.network_mode),
+            PROVIDER_HOSTS,
+            model_hosts=MODEL_HOSTS,
         )
         # One adapter per provider for the engine's lifetime (they keep rate-limit state).
         self.providers: dict[str, Provider] = {
@@ -154,6 +158,7 @@ class EngineContext:
         self.queue.register(REFRESH_TASK, refresh_handler(self))
         self.queue.register(COMPUTE_TASK, compute_handler(self))
         self.queue.register(SCAN_TASK, scan_handler(self))
+        self.queue.register(INSTALL_TASK, install_handler(self))
         self.monitor = SystemMonitor(sample_fn)
         self.monitor.subscribe(self._on_sample)
 

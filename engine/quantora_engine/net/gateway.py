@@ -11,6 +11,7 @@ import random
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from enum import StrEnum
+from pathlib import Path
 from typing import Any, NoReturn
 
 import httpx
@@ -20,7 +21,7 @@ from quantora_engine.store.sqlite import AppDB
 
 log = logging.getLogger(__name__)
 
-EGRESS_ALLOWLIST: frozenset[str] = frozenset(
+PROVIDER_HOSTS: frozenset[str] = frozenset(
     {
         "data.alpaca.markets",
         "paper-api.alpaca.markets",
@@ -29,6 +30,9 @@ EGRESS_ALLOWLIST: frozenset[str] = frozenset(
         "api.binance.com",
     }
 )
+# CDN host is the one spike 1 observed. A later host fails closed.
+MODEL_HOSTS: frozenset[str] = frozenset({"huggingface.co", "us.aws.cdn.hf.co"})
+EGRESS_ALLOWLIST: frozenset[str] = PROVIDER_HOSTS | MODEL_HOSTS
 
 MAX_ATTEMPTS = 5
 MAX_BACKOFF_S = 30.0
@@ -95,13 +99,15 @@ class EgressGateway:
         self,
         app_db: AppDB,
         mode_getter: Callable[[], NetworkMode],
-        allowlist: frozenset[str] = EGRESS_ALLOWLIST,
+        allowlist: frozenset[str] = PROVIDER_HOSTS,
         *,
+        model_hosts: frozenset[str] = MODEL_HOSTS,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self._db = app_db
         self._mode = mode_getter
         self._allowlist = allowlist
+        self._model_hosts = model_hosts
         self._sleep = sleep
         self._client: httpx.AsyncClient | None = None
         self._flights: set[_Flight] = set()
@@ -137,6 +143,44 @@ class EgressGateway:
             if flight.aborted:
                 raise BlockedByNetworkMode(
                     "Quantora went offline, so the request was stopped.",
+                    "Switch the network mode back to Sync to continue.",
+                ) from None
+            raise
+        finally:
+            self._flights.discard(flight)
+
+    async def download(
+        self,
+        url: str,
+        dest: Path,
+        *,
+        expected_sha256: str,
+        expected_bytes: int,
+        provider: str,
+        on_progress: Callable[[int, int], None] | None = None,
+    ) -> None:
+        """Stream a model file. Redirects are checked one hop at a time against model hosts."""
+        from quantora_engine.net.download import stream_download
+
+        flight = _Flight()
+        flight.task = asyncio.ensure_future(
+            stream_download(
+                self,
+                url,
+                dest,
+                expected_sha256=expected_sha256,
+                expected_bytes=expected_bytes,
+                provider=provider,
+                on_progress=on_progress,
+            )
+        )
+        self._flights.add(flight)
+        try:
+            await flight.task
+        except asyncio.CancelledError:
+            if flight.aborted:
+                raise BlockedByNetworkMode(
+                    "Quantora went offline, so the download was stopped.",
                     "Switch the network mode back to Sync to continue.",
                 ) from None
             raise
@@ -194,6 +238,22 @@ class EgressGateway:
             log.warning("Closing the network client timed out.")
 
     # -- checks ------------------------------------------------------------
+
+    def _check_model(self, url: httpx.URL, provider: str) -> None:
+        """Same rules as a provider request, against the model hosts only."""
+        host, path = (url.host or "").lower(), url.path or "/"
+        refusal: EgressRefused | None = None
+        if self._mode() is NetworkMode.OFFLINE:
+            refusal = BlockedByNetworkMode()
+        elif (
+            url.scheme != "https"
+            or host not in self._model_hosts
+            or url.port not in (None, 443)
+            or url.userinfo
+        ):
+            refusal = HostNotAllowed(host)
+        if refusal is not None:
+            self._refuse("GET", host, path, provider, refusal)
 
     def _check(self, method: str, host: str, path: str, url: httpx.URL, provider: str) -> None:
         refusal: EgressRefused | None = None

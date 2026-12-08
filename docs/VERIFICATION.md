@@ -279,3 +279,7 @@ The automated parts: `make lint test` (engine: the other-line rule, threshold ed
 - `nettop` or `lsof` on a worker while it runs shows no network.
 - Memory returns after unload.
 - A 16 GB Economy run is still an owner check. The spike did not measure context 512 horizon 120.
+
+## Phase 3B owner checks
+
+- While a forecast runs, `lsof -a -i -P -n -p <worker pid>` (and `nettop -p <pid> -L 1`) shows no non-loopback socket.

@@ -1,0 +1,256 @@
+{
+  "spike": "4b",
+  "owner_command": "QUANTORA_DATA_DIR=$(mktemp -d) QUANTORA_HF_CACHE=/tmp/quantora-phase3a-kronos-R7t7/hf/hub HF_HUB_OFFLINE=1 cd engine && uv run --frozen python bench/phase3b/spike4_real.py",
+  "machine": {
+    "chip": "Apple M3 Pro",
+    "memory_bytes": 19327352832,
+    "macos": "27.2.1",
+    "python": "3.12.4",
+    "torch": null,
+    "git_commit": "42b72e83c9130fba39bbbb53511326aaf4e5376a",
+    "git_dirty": true
+  },
+  "sample_batch": 1,
+  "larger_batch_series": {
+    "status": "not_run",
+    "reason": "SAMPLE_BATCH is 1 on economy, balanced and performance. The larger-batch series was not run because the ruled batch is 1."
+  },
+  "status": "ok",
+  "probe": {
+    "backend": "mps",
+    "device": "mps",
+    "fallback": null,
+    "ready_footprint_bytes": 725058904,
+    "worker_phys_footprint_after_load_bytes": 725058904,
+    "worker_pid": 73255
+  },
+  "worker_phys_footprint_after_load_bytes": 725058904,
+  "delay_seed": 7,
+  "cancel_latency": [
+    {
+      "n": 10,
+      "min_ms": 2.151542001229245,
+      "median_ms": 14.124416498816572,
+      "max_ms": 20.69445799861569,
+      "trials": [
+        {
+          "delay_s": 0.198729135832005,
+          "latency_ms": 18.36816599825397,
+          "outcome": "cancelled",
+          "completed_samples": 9
+        },
+        {
+          "delay_s": 0.2808872394056685,
+          "latency_ms": 3.2375829978263937,
+          "outcome": "cancelled",
+          "completed_samples": 12
+        },
+        {
+          "delay_s": 0.24419541145034868,
+          "latency_ms": 18.186957997386344,
+          "outcome": "cancelled",
+          "completed_samples": 11
+        },
+        {
+          "delay_s": 0.07799466740807305,
+          "latency_ms": 16.608625002845656,
+          "outcome": "cancelled",
+          "completed_samples": 4
+        },
+        {
+          "delay_s": 0.1006263548268965,
+          "latency_ms": 20.69445799861569,
+          "outcome": "cancelled",
+          "completed_samples": 5
+        },
+        {
+          "delay_s": 0.2737436930205313,
+          "latency_ms": 12.020333000691608,
+          "outcome": "cancelled",
+          "completed_samples": 12
+        },
+        {
+          "delay_s": 0.011589703387149488,
+          "latency_ms": 11.017832999641541,
+          "outcome": "cancelled",
+          "completed_samples": 1
+        },
+        {
+          "delay_s": 0.257945694701518,
+          "latency_ms": 2.151542001229245,
+          "outcome": "cancelled",
+          "completed_samples": 11
+        },
+        {
+          "delay_s": 0.25065160047244606,
+          "latency_ms": 10.62149999779649,
+          "outcome": "cancelled",
+          "completed_samples": 11
+        },
+        {
+          "delay_s": 0.15127915493528565,
+          "latency_ms": 16.228499996941537,
+          "outcome": "cancelled",
+          "completed_samples": 7
+        }
+      ],
+      "horizon": 1,
+      "sample_batch": 1,
+      "samples": 26,
+      "batch_s": 0.15596025000559166,
+      "status": "ok"
+    },
+    {
+      "n": 10,
+      "min_ms": 3.157040999212768,
+      "median_ms": 336.7076870017627,
+      "max_ms": 783.443291002186,
+      "trials": [
+        {
+          "delay_s": 0.5092582518944008,
+          "latency_ms": 280.2243330006604,
+          "outcome": "cancelled",
+          "completed_samples": 1
+        },
+        {
+          "delay_s": 0.4711315843633037,
+          "latency_ms": 321.2175830049091,
+          "outcome": "cancelled",
+          "completed_samples": 1
+        },
+        {
+          "delay_s": 0.4346330483802989,
+          "latency_ms": 352.19779099861626,
+          "outcome": "cancelled",
+          "completed_samples": 1
+        },
+        {
+          "delay_s": 0.7293460533356247,
+          "latency_ms": 61.36008400062565,
+          "outcome": "cancelled",
+          "completed_samples": 1
+        },
+        {
+          "delay_s": 0.8214939972390989,
+          "latency_ms": 749.7219159995439,
+          "outcome": "cancelled",
+          "completed_samples": 2
+        },
+        {
+          "delay_s": 0.8973374503861188,
+          "latency_ms": 677.3713329966995,
+          "outcome": "cancelled",
+          "completed_samples": 2
+        },
+        {
+          "delay_s": 1.5821923982730508,
+          "latency_ms": 783.443291002186,
+          "outcome": "cancelled",
+          "completed_samples": 3
+        },
+        {
+          "delay_s": 1.2679074750251424,
+          "latency_ms": 306.54095899808453,
+          "outcome": "cancelled",
+          "completed_samples": 2
+        },
+        {
+          "delay_s": 1.0037555761664378,
+          "latency_ms": 570.3160000048229,
+          "outcome": "cancelled",
+          "completed_samples": 2
+        },
+        {
+          "delay_s": 1.572058881021985,
+          "latency_ms": 3.157040999212768,
+          "outcome": "cancelled",
+          "completed_samples": 2
+        }
+      ],
+      "horizon": 48,
+      "sample_batch": 1,
+      "samples": 111,
+      "batch_s": 0.7945822089968715,
+      "status": "ok"
+    },
+    {
+      "n": 10,
+      "min_ms": 92.3004590003984,
+      "median_ms": 1762.2626459997264,
+      "max_ms": 2246.9513329997426,
+      "trials": [
+        {
+          "delay_s": 1.111844878369421,
+          "latency_ms": 1250.6828340046923,
+          "outcome": "cancelled",
+          "completed_samples": 1
+        },
+        {
+          "delay_s": 0.8576053502302974,
+          "latency_ms": 1508.9146660029655,
+          "outcome": "cancelled",
+          "completed_samples": 1
+        },
+        {
+          "delay_s": 2.9448378418056835,
+          "latency_ms": 1804.7225420014001,
+          "outcome": "cancelled",
+          "completed_samples": 2
+        },
+        {
+          "delay_s": 0.32108581942953324,
+          "latency_ms": 2071.2189999976545,
+          "outcome": "cancelled",
+          "completed_samples": 1
+        },
+        {
+          "delay_s": 0.28296267433466754,
+          "latency_ms": 2084.3409590015654,
+          "outcome": "cancelled",
+          "completed_samples": 1
+        },
+        {
+          "delay_s": 2.494235440963763,
+          "latency_ms": 2238.196041005722,
+          "outcome": "cancelled",
+          "completed_samples": 2
+        },
+        {
+          "delay_s": 2.269592244222751,
+          "latency_ms": 92.3004590003984,
+          "outcome": "cancelled",
+          "completed_samples": 1
+        },
+        {
+          "delay_s": 4.35052224754497,
+          "latency_ms": 381.5020000038203,
+          "outcome": "cancelled",
+          "completed_samples": 2
+        },
+        {
+          "delay_s": 3.021837168816751,
+          "latency_ms": 1719.8027499980526,
+          "outcome": "cancelled",
+          "completed_samples": 2
+        },
+        {
+          "delay_s": 2.4906769164566924,
+          "latency_ms": 2246.9513329997426,
+          "outcome": "cancelled",
+          "completed_samples": 2
+        }
+      ],
+      "horizon": 120,
+      "sample_batch": 1,
+      "samples": 321,
+      "batch_s": 2.3663727500024834,
+      "status": "ok"
+    }
+  ],
+  "orphan": {
+    "parent_pid": 73531,
+    "worker_pid": 73540,
+    "worker_gone_within_2s": true,
+    "worker_gone_s": 0.03005325000412995
+  }
+}

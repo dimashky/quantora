@@ -321,6 +321,13 @@ class ModelManager:
         if slot is not None and slot.cancel_event is not None:
             slot.cancel_event.set()
 
+    def worker_pid(self, model_id: str) -> int | None:
+        """Pid of the model process, or None when it is not running."""
+        slot = self._slots.get(model_id)
+        if slot is None or slot.worker is None:
+            return None
+        return slot.worker.pid
+
     async def on_profile(self, profile: Any) -> None:
         """Drop idle models that no longer fit, and restart idle timers. Never mid-run."""
         if profile.model_idle_unload_s == 0:

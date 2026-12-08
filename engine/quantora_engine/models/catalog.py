@@ -42,10 +42,14 @@ class ModelSpec:
     peak_mb: int
     code_repo: str | None = None
     code_commit: str | None = None
+    vendor_tree_sha256: str | None = None
 
 
 def _kronos_base() -> ModelSpec:
-    """Pins from spike 1. Peak is the measured cold CPU footprint, not a 120-step run."""
+    """Pins from spike 1. Peak is the ceiling MiB of mps-c512-h120-b1.
+
+    See engine/bench/results/phase3b/spike2_memory.json (peak 2172291040 bytes).
+    """
     return ModelSpec(
         id="kronos-base",
         name="Kronos base",
@@ -88,10 +92,11 @@ def _kronos_base() -> ModelSpec:
                 15842368,
             ),
         ),
-        worker=None,
-        peak_mb=902,
+        worker="kronos",
+        peak_mb=2072,
         code_repo="shiyu-coder/Kronos",
         code_commit="67b630e67f6a18c9e9be918d9b4337c960db1e9a",
+        vendor_tree_sha256="5a0704cdd708803d8fc6b518f7477d5e207a0f83fc38156c4e867de6f46ea4eb",
     )
 
 

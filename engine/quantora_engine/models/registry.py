@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+import sys
 from pathlib import Path
 
 from quantora_engine.models.catalog import ModelSpec, get_spec
+from quantora_engine.models.errors import ModelError
 from quantora_engine.models.install import matching, weight_path
 
 
@@ -24,9 +26,36 @@ def environment_ready(model_id: str) -> bool:
     return stamp.read_text(encoding="utf-8").strip() == digest
 
 
+def worker_command(spec: ModelSpec) -> tuple[Path, list[str]]:
+    if spec.worker == "fake":
+        return Path(sys.executable), ["-m", "quantora_protocol.fake"]
+    if spec.worker == "kronos":
+        python = worker_root("kronos") / ".venv" / "bin" / "python"
+        return python, ["-m", "quantora_kronos"]
+    raise ModelError(
+        "models.no_worker",
+        f"{spec.name} has no runner yet.",
+        "The weights can be installed. Running this model comes in a later version.",
+        status=409,
+    )
+
+
+def require_environment(spec: ModelSpec) -> None:
+    if spec.worker in {None, "fake"}:
+        return
+    if not environment_ready(spec.worker):
+        raise ModelError(
+            "models.env_missing",
+            "The Kronos environment is not set up.",
+            "Run `make setup-models` in a terminal, then load again.",
+            status=409,
+        )
+
+
 def missing_parts(models_root: Path, spec: ModelSpec) -> list[str]:
     missing: list[str] = []
-    if not environment_ready(spec.id):
+    env_id = spec.worker if spec.worker not in {None, "fake"} else spec.id
+    if not environment_ready(env_id):
         missing.append("environment")
     if any(not matching(weight_path(models_root, spec, weight), weight) for weight in spec.weights):
         missing.append("weights")
@@ -42,10 +71,11 @@ def is_installed(app_db: object, model_id: str) -> bool:
 
 def describe(models_root: Path, model_id: str) -> dict[str, object]:
     spec = get_spec(model_id)
+    missing = missing_parts(models_root, spec)
     return {
         "id": spec.id,
         "name": spec.name,
-        "missing": missing_parts(models_root, spec),
-        "environment_ready": environment_ready(spec.id),
+        "missing": missing,
+        "environment_ready": "environment" not in missing,
         "worker": spec.worker,
     }

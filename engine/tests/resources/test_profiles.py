@@ -25,7 +25,7 @@ def test_profiles_table() -> None:
         model_slots=1,
         model_idle_unload_s=0,
         default_samples=10,
-        sample_batch=5,
+        sample_batch=1,
     )
     assert PROFILES["balanced"] == Profile(
         "balanced",
@@ -40,7 +40,7 @@ def test_profiles_table() -> None:
         model_slots=2,
         model_idle_unload_s=120,
         default_samples=20,
-        sample_batch=10,
+        sample_batch=1,
     )
     assert PROFILES["performance"] == Profile(
         "performance",
@@ -55,7 +55,7 @@ def test_profiles_table() -> None:
         model_slots=3,
         model_idle_unload_s=600,
         default_samples=50,
-        sample_batch=25,
+        sample_batch=1,
     )
 
 

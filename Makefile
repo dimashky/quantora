@@ -30,7 +30,7 @@ test:
 	CARGO_TARGET_DIR=app/src-tauri/target/test $(CARGO) test --locked --manifest-path $(TAURI_MANIFEST)
 
 lint: typegen-check
-	cd engine && uv run ruff check . && uv run ruff format --check . && uv run mypy quantora_engine workers/protocol/quantora_protocol
+	cd engine && uv run ruff check . && uv run ruff format --check . && uv run mypy quantora_engine workers/protocol/quantora_protocol workers/kronos/quantora_kronos
 	cd engine && uv run ruff check --config pyproject.toml ../app/scripts && uv run ruff format --check --config pyproject.toml ../app/scripts && uv run mypy ../app/scripts/*.py
 	pnpm -C app lint
 	$(CARGO) clippy --locked --manifest-path $(TAURI_MANIFEST) -- -D warnings

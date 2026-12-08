@@ -107,9 +107,27 @@ Latest versions checked on 2026-12-03 for reference; each task pins its own when
 ## Data terms
 Alpaca market data terms (account required) and Binance API terms. Personal research use only.
 
-## Phase 3 (not installed now)
-Kronos at a pinned commit, torch, huggingface_hub (MIT/BSD), in a separate model-worker environment.
+## Phase 3
+
+The engine package does not depend on torch. Kronos runs in a separate worker environment, `engine/workers/kronos/`, created by `make setup-models`.
 
 ## Model worker (phase 3A spike)
 
-The engine does not depend on torch. The throwaway Kronos venv used torch 2.15.0, numpy 2.5.5, pandas 2.2.2, einops 0.8.1, huggingface_hub 0.33.1 and safetensors 0.6.2. Official code pin: `shiyu-coder/Kronos` `67b630e67f6a18c9e9be918d9b4337c960db1e9a`.
+The throwaway Kronos venv used torch 2.15.0, numpy 2.5.5, pandas 2.2.2, einops 0.8.1, huggingface_hub 0.33.1 and safetensors 0.6.2. Official code pin: `shiyu-coder/Kronos` `67b630e67f6a18c9e9be918d9b4337c960db1e9a`.
+
+## Kronos worker (phase 3B)
+
+Vendored tree: `engine/workers/kronos/vendor/` holds `LICENSE` and `model/` (`__init__.py`, `kronos.py`, `module.py`) only. The bytes match `shiyu-coder/Kronos` commit `67b630e67f6a18c9e9be918d9b4337c960db1e9a`. The licence file starts `MIT License` (Copyright (c) 2025 ShiYu). `vendor_tree_sha256` is `5a0704cdd708803d8fc6b518f7477d5e207a0f83fc38156c4e867de6f46ea4eb` (SHA-256 over sorted `path NUL file-sha256 NL` lines). Upstream bytes are unchanged.
+
+Pins live in `engine/workers/kronos/pyproject.toml` and `engine/workers/kronos/uv.lock`. Python is `>=3.12,<3.13`, the same range as the engine. The lock resolved torch 2.15.0, numpy 2.5.5, pandas 2.2.2, einops 0.8.1, huggingface_hub 0.33.1, safetensors 0.6.2 and tqdm 4.67.1. `make setup-models` stamps `.venv/.quantora-lock-sha` with the lock hash `80dbd22f4a3b9d8f18b1996e4aeafcc9c6d6c40ff2f83a76730a9868cf910278`. Each version is an exact pin from the Kronos requirements file at that commit, plus what the phase 3A throwaway venv proved, so `uv sync --frozen` does not re-resolve them.
+
+| Package | Pin | Why this pin |
+|---|---|---|
+| torch | 2.15.0 | Imported by `vendor/model/kronos.py` and `vendor/model/module.py`. MPS and CPU live here. The engine does not import it. |
+| numpy | 2.5.5 | Imported by `vendor/model/kronos.py`. |
+| pandas | 2.2.2 | Imported by `vendor/model/kronos.py`. Official `predict` takes a DataFrame. |
+| einops | 0.8.1 | Imported by `vendor/model/module.py`. |
+| huggingface_hub | 0.33.1 | `PyTorchModelHubMixin` in `vendor/model/kronos.py`. Loads a local snapshot directory. |
+| safetensors | 0.6.2 | The catalog weight files are `model.safetensors`. On the same requirements list. The vendored modules do not import this name. |
+| tqdm | 4.67.1 | `trange` in `vendor/model/kronos.py`. |
+| quantora-protocol | path `../protocol`, editable | The shared stdio JSON and Arrow IPC package. One source, used by the engine and the worker. |

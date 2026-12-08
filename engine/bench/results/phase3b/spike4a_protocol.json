@@ -1,0 +1,44 @@
+{
+  "spike": "4a",
+  "status": "ok",
+  "owner_command": "QUANTORA_DATA_DIR=$(mktemp -d) cd engine && uv run --frozen python bench/phase3b/spike4_protocol.py",
+  "machine": {
+    "chip": "Apple M3 Pro",
+    "memory_bytes": 19327352832,
+    "macos": "27.2.1",
+    "python": "3.12.4",
+    "torch": null,
+    "git_commit": "6befd8f9778c44f162aabcecdeb426726a98db24",
+    "git_dirty": true
+  },
+  "transport": {
+    "spawn_to_ready_ms": 226.56774999995832,
+    "ready_type": "ready",
+    "forecast_round_trips": 1000,
+    "round_trip_p50_ms": 0.39352050225716084,
+    "round_trip_p99_ms": 2.0266679215274013,
+    "round_trip_min_ms": 0.2648329973453656,
+    "round_trip_max_ms": 303.66958400190924,
+    "array_round_trip_ms": 7.920832998934202,
+    "array_shape": [
+      100,
+      120,
+      6
+    ],
+    "array_dtype": "float64"
+  },
+  "orphan": {
+    "parent_pid": 93500,
+    "worker_pid": 93559,
+    "worker_gone_within_2s": true,
+    "worker_gone_s": 4.137499854550697e-05
+  },
+  "stop": {
+    "pid": 93622,
+    "pid_dead": true,
+    "request_stop_to_stop_s": 0.002997915999003453,
+    "within_4s": true,
+    "forecast_error": "ModelError: The worker closed its output.",
+    "model_used_mb": 0
+  }
+}

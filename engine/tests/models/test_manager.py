@@ -52,10 +52,17 @@ def _pin(ctx: EngineContext, spec: ModelSpec, body: bytes, monkeypatch: pytest.M
     path.write_bytes(body)
 
 
-async def test_kronos_base_load_says_no_worker(ctx: EngineContext) -> None:
+async def test_kronos_base_load_says_env_missing_without_environment(
+    ctx: EngineContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("quantora_engine.models.manager.matching", lambda _path, _weight: True)
+    monkeypatch.setattr(
+        "quantora_engine.models.registry.environment_ready", lambda _model_id: False
+    )
     with pytest.raises(ModelError) as caught:
         await ctx.models.load("kronos-base", "cpu")
-    assert caught.value.code == "models.no_worker"
+    assert caught.value.code == "models.env_missing"
+    assert caught.value.status == 409
 
 
 async def test_load_no_worker(ctx: EngineContext, monkeypatch: pytest.MonkeyPatch) -> None:

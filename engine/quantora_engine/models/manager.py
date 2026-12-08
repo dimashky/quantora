@@ -3,17 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
-import math
 import os
 import secrets
 import shutil
-import sys
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import numpy as np
 from quantora_protocol.arrays import write_array
@@ -29,6 +28,7 @@ from quantora_protocol.messages import (
     Unload,
 )
 
+from quantora_engine.hardware.footprint import phys_footprint
 from quantora_engine.models.catalog import ModelSpec, get_spec
 from quantora_engine.models.contract import (
     CAVEAT_AGREEMENT,
@@ -41,14 +41,14 @@ from quantora_engine.models.contract import (
 from quantora_engine.models.errors import ModelError
 from quantora_engine.models.inputs import ModelInput, build_model_input
 from quantora_engine.models.install import INSTALL_TASK, matching, weight_path
-from quantora_engine.models.registry import missing_parts
+from quantora_engine.models.registry import missing_parts, require_environment, worker_command
 from quantora_engine.models.sink import MemorySink
 from quantora_engine.models.sizing import (
     BATCH_DEADLINE_S,
     CANCEL_GRACE_S,
     HANDSHAKE_TIMEOUT_S,
-    RESIDENCY_SAFETY,
     UNLOAD_GRACE_S,
+    residency_mb,
 )
 from quantora_engine.models.task import FORECAST_ESTIMATE
 from quantora_engine.models.worker import WorkerFailure, WorkerProcess, load_worker_array
@@ -65,6 +65,11 @@ _NOT_READY = "The model did not become ready in time."
 _STOPPED = "The model stopped answering."
 _CANCELLED = "The forecast was cancelled."
 _UNLOADED = "The forecast was stopped because the model was unloaded."
+_FOOTPRINT_POLL_S = 0.25
+
+
+def _megabytes(nbytes: int) -> int:
+    return max(0, round(nbytes / (1024 * 1024)))
 
 
 def batch_size(profile: Any, lease: Any, requested: int) -> int:
@@ -100,7 +105,7 @@ def prepare_input(request: ForecastRequest, values: np.ndarray) -> ModelInput:
     if request.as_of is not None:
         as_of = int(request.as_of)
     future = np.arange(1, request.horizon + 1, dtype=np.int64) + as_of
-    return build_model_input(
+    built = build_model_input(
         ts,
         values,
         flags,
@@ -109,9 +114,10 @@ def prepare_input(request: ForecastRequest, values: np.ndarray) -> ModelInput:
         future_ts=future,
         volume_mode=request.volume,
     )
+    return replace(built, volume_scope=_scope(request.source), source=request.source or "")
 
 
-def _write_run(run_dir: Path, built: ModelInput) -> None:
+def _write_run(run_dir: Path, built: ModelInput) -> dict[str, str]:
     run_dir.mkdir(parents=True, exist_ok=True)
     os.chmod(run_dir, 0o700)
     write_array(run_dir / "context.arrow", np.ascontiguousarray(built.ohlcv, dtype=np.float64))
@@ -119,6 +125,17 @@ def _write_run(run_dir: Path, built: ModelInput) -> None:
         run_dir / "timestamps.arrow", np.ascontiguousarray(built.ts_context, dtype=np.int64)
     )
     write_array(run_dir / "future.arrow", np.ascontiguousarray(built.ts_future, dtype=np.int64))
+    files = {
+        "context": "context.arrow",
+        "timestamps": "timestamps.arrow",
+        "future": "future.arrow",
+    }
+    if built.turnover is not None:
+        write_array(
+            run_dir / "turnover.arrow", np.ascontiguousarray(built.turnover, dtype=np.float64)
+        )
+        files["turnover"] = "turnover.arrow"
+    return files
 
 
 def _stack(run_dir: Path, batches: list[Batch], samples: int) -> np.ndarray:
@@ -145,6 +162,12 @@ def _scope(source: str | None) -> Literal["single_venue", "consolidated", "unkno
     return "unknown"
 
 
+def _as_scope(value: str) -> Literal["single_venue", "consolidated", "unknown"]:
+    if value in {"single_venue", "consolidated", "unknown"}:
+        return cast(Literal["single_venue", "consolidated", "unknown"], value)
+    return "unknown"
+
+
 class _CpuRetry(Exception):
     def __init__(self, samples: int, code: str) -> None:
         super().__init__(code)
@@ -168,6 +191,9 @@ class _Slot:
     idle_at: int | None = None
     cancel_event: asyncio.Event | None = None
     abandoned: bool = False
+    versions: dict[str, str] = field(default_factory=dict)
+    device: str = ""
+    load_ms: int | None = None
 
 
 @dataclass
@@ -178,6 +204,8 @@ class ForecastResult:
     evidence: ForecastEvidence
     values: np.ndarray
     notes: list[str] = field(default_factory=list)
+    timings: dict[str, Any] = field(default_factory=dict)
+    peak_footprint_mb: int | None = None
 
 
 class ModelManager:
@@ -299,6 +327,13 @@ class ModelManager:
         if slot is not None and slot.cancel_event is not None:
             slot.cancel_event.set()
 
+    def worker_pid(self, model_id: str) -> int | None:
+        """Pid of the model process, or None when it is not running."""
+        slot = self._slots.get(model_id)
+        if slot is None or slot.worker is None:
+            return None
+        return slot.worker.pid
+
     async def on_profile(self, profile: Any) -> None:
         """Drop idle models that no longer fit, and restart idle timers. Never mid-run."""
         if profile.model_idle_unload_s == 0:
@@ -324,13 +359,7 @@ class ModelManager:
 
     async def load(self, model_id: str, backend: str = "auto") -> dict[str, object]:
         spec = get_spec(model_id)
-        if spec.worker != "fake":
-            raise ModelError(
-                "models.no_worker",
-                f"{spec.name} has no runner yet.",
-                "The weights can be installed. Running this model comes in a later version.",
-                status=409,
-            )
+        worker_command(spec)
         if not await asyncio.to_thread(self._files_ready, spec):
             raise ModelError(
                 "models.not_installed",
@@ -338,6 +367,7 @@ class ModelManager:
                 "Install it from the model list, or place the pinned files and install again.",
                 status=409,
             )
+        require_environment(spec)
         slot = self._slots.setdefault(model_id, _Slot())
         if slot.state == "failed":
             slot.error = None
@@ -397,6 +427,17 @@ class ModelManager:
         *,
         run_lease: Lease | None = None,
     ) -> ForecastResult:
+        built = await asyncio.to_thread(prepare_input, request, values)
+        return await self.forecast_input(request, built, channels, run_lease=run_lease)
+
+    async def forecast_input(
+        self,
+        request: ForecastRequest,
+        built: ModelInput,
+        channels: list[str],
+        *,
+        run_lease: Lease | None = None,
+    ) -> ForecastResult:
         spec = get_spec(request.model_id)
         samples = request.samples or self._ectx.rm.profile.default_samples
         check_request_limits(
@@ -407,15 +448,32 @@ class ModelManager:
             spec.max_horizon,
             min_context=spec.min_context,
         )
-        if run_lease is None:
-            async with self._ectx.rm.lease(FORECAST_ESTIMATE) as lease:
-                return await self._forecast(request, values, channels, samples, lease)
-        return await self._forecast(request, values, channels, samples, run_lease)
+        slot = self._slots.setdefault(request.model_id, _Slot())
+        if slot.state == "failed" and slot.error is not None:
+            raise ModelError(
+                str(slot.error["code"]),
+                str(slot.error["message"]),
+                slot.error["hint"],
+                status=409,
+            )
+        # Count the run before it waits for the lane, so Economy does not unload
+        # between two requests that were both already submitted.
+        slot.pending_runs += 1
+        self._disarm(slot)
+        try:
+            if run_lease is None:
+                async with self._ectx.rm.lease(FORECAST_ESTIMATE) as lease:
+                    return await self._forecast(request, built, channels, samples, lease)
+            return await self._forecast(request, built, channels, samples, run_lease)
+        finally:
+            slot.pending_runs = max(0, slot.pending_runs - 1)
+            if slot.pending_runs == 0 and slot.state == "ready":
+                await self._after_run(request.model_id)
 
     async def _forecast(
         self,
         request: ForecastRequest,
-        values: np.ndarray,
+        built: ModelInput,
         channels: list[str],
         samples: int,
         lease: Lease,
@@ -428,8 +486,6 @@ class ModelManager:
                 slot.error["hint"],
                 status=409,
             )
-        slot.pending_runs += 1
-        self._disarm(slot)
         run_dir = self._ectx.paths.model_tmp / uuid.uuid4().hex
         try:
             async with self._lane:
@@ -440,7 +496,8 @@ class ModelManager:
                         slot.error["hint"],
                         status=409,
                     )
-                if slot.worker is None or (request.backend == "cpu" and slot.backend == "mps"):
+                cold = slot.worker is None or (request.backend == "cpu" and slot.backend == "mps")
+                if cold:
                     await self.load(request.model_id, request.backend)
                 if slot.worker is None or slot.weights_dir is None:
                     raise ModelError(
@@ -449,14 +506,13 @@ class ModelManager:
                         "Try loading it again.",
                         status=409,
                     )
-                built = await asyncio.to_thread(prepare_input, request, values)
-                await asyncio.to_thread(_write_run, run_dir, built)
+                files = await asyncio.to_thread(_write_run, run_dir, built)
                 self._mark(request.model_id, "running")
                 slot.cancel_event = asyncio.Event()
                 slot.last_used = time.monotonic()
                 try:
                     result = await self._draw(
-                        request, slot, samples, channels, lease, built, run_dir
+                        request, slot, samples, channels, lease, built, run_dir, files, cold
                     )
                 except WorkerFailure as exc:
                     if slot.abandoned:
@@ -470,15 +526,17 @@ class ModelManager:
                     raise ModelError(
                         exc.code, exc.message, "The run was discarded.", status=409
                     ) from exc
-                self._remember(request.model_id, result.evidence.backend_used, ran=True)
+                self._remember(
+                    request.model_id,
+                    result.evidence.backend_used,
+                    ran=True,
+                    peak_mb=result.peak_footprint_mb,
+                )
                 return result
         finally:
             shutil.rmtree(run_dir, ignore_errors=True)
-            slot.pending_runs = max(0, slot.pending_runs - 1)
             if slot.state == "running" and not slot.abandoned:
                 self._mark(request.model_id, "ready")
-            if slot.pending_runs == 0 and slot.state == "ready":
-                await self._after_run(request.model_id)
 
     def _later(self, delay: float, callback: Any) -> asyncio.TimerHandle | None:
         return asyncio.get_running_loop().call_later(delay, callback)
@@ -492,6 +550,38 @@ class ModelManager:
         lease: Lease,
         built: ModelInput,
         run_dir: Path,
+        files: dict[str, str],
+        cold: bool,
+    ) -> ForecastResult:
+        assert slot.worker is not None and slot.weights_dir is not None
+        peaks: list[int] = []
+        stop = asyncio.Event()
+        poller = asyncio.create_task(self._sample_footprint(slot, stop, peaks))
+        result: ForecastResult | None = None
+        try:
+            result = await self._draw_forecast(
+                request, slot, samples, channels, lease, built, run_dir, files, cold
+            )
+            return result
+        finally:
+            stop.set()
+            poller.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await poller
+            if result is not None and peaks:
+                result.peak_footprint_mb = _megabytes(max(peaks))
+
+    async def _draw_forecast(
+        self,
+        request: ForecastRequest,
+        slot: _Slot,
+        samples: int,
+        channels: list[str],
+        lease: Lease,
+        built: ModelInput,
+        run_dir: Path,
+        files: dict[str, str],
+        cold: bool,
     ) -> ForecastResult:
         assert slot.worker is not None and slot.weights_dir is not None
         spec = get_spec(request.model_id)
@@ -501,17 +591,14 @@ class ModelManager:
         run_id = run_dir.name
         retried = False
         batches: list[Batch] = []
+        started = time.perf_counter()
         while True:
             sized = batch_size(profile, lease, full)
             await slot.worker.send(
                 ForecastCmd(
                     run_id=run_id,
                     out_dir=str(run_dir),
-                    files={
-                        "context": "context.arrow",
-                        "timestamps": "timestamps.arrow",
-                        "future": "future.arrow",
-                    },
+                    files=files,
                     params=ForecastParams(
                         horizon=request.horizon,
                         samples=samples,
@@ -520,6 +607,7 @@ class ModelManager:
                         sampling=request.sampling.model_dump(),
                         channels=channels,
                         quantiles=request.quantiles,
+                        tz=built.tz,
                     ),
                 )
             )
@@ -582,16 +670,18 @@ class ModelManager:
         notes = [note for note in lease.notes if note != HALVED_NOTE]
         if reduced and SAMPLE_REDUCED_NOTE not in notes:
             notes.append(SAMPLE_REDUCED_NOTE)
+        source = built.source or request.source or "primary"
         evidence = ForecastEvidence(
             engine_version="0.1.0",
             instrument_id=request.instrument_id,
             timeframe=request.tf,
-            source=request.source or "primary",
+            source=source,
             adjust=request.adjust,
             sessions=request.sessions,
-            volume_scope=_scope(request.source),
+            volume_scope=_as_scope(built.volume_scope),
             context_bars=int(built.ts_context.shape[0]),
             context_hash=built.context_hash,
+            flagged_counts=dict(built.flagged_counts),
             volume_used=built.volume_used,
             volume_reason=built.volume_reason,
             missing_volume_bars=built.missing_volume_bars,
@@ -603,8 +693,45 @@ class ModelManager:
             backend_used=slot.backend or "cpu",
             seed=seed,
             fallback=slot.fallback,
+            tz=built.tz,
+            turnover_kind=built.turnover_kind,
+            versions=dict(slot.versions),
+            device=slot.device,
+            sample_batches=[item.count for item in batches],
+            first_bar_ts=built.first_ts,
+            last_bar_ts=built.last_ts,
+            weights_revisions={weight.repo_id: weight.revision for weight in spec.weights},
+            code_commit=spec.code_commit,
         )
-        return ForecastResult(run_id, request.model_id, request.model_id, evidence, loaded, notes)
+        timings: dict[str, Any] = {
+            "load_ms": None if not cold else slot.load_ms,
+            "forecast_ms": (time.perf_counter() - started) * 1000,
+            "per_batch_ms": [float(item.ms) for item in batches],
+        }
+        return ForecastResult(
+            run_id,
+            request.model_id,
+            request.model_id,
+            evidence,
+            loaded,
+            notes,
+            timings,
+            None,
+        )
+
+    async def _sample_footprint(self, slot: _Slot, stop: asyncio.Event, peaks: list[int]) -> None:
+        """Sample the worker's phys_footprint every 250 ms for the life of the run."""
+        while not stop.is_set():
+            worker = slot.worker
+            pid = None if worker is None else worker.pid
+            if pid is not None:
+                footprint = await asyncio.to_thread(phys_footprint, pid)
+                if footprint is not None:
+                    peaks.append(footprint)
+            try:
+                await asyncio.wait_for(stop.wait(), _FOOTPRINT_POLL_S)
+            except TimeoutError:
+                continue
 
     async def _hold(self, lease: Lease) -> None:
         if lease.should_yield():
@@ -756,13 +883,7 @@ class ModelManager:
         )
 
     async def _spawn(self, spec: ModelSpec, slot: _Slot, backend: str) -> None:
-        if spec.worker != "fake":
-            raise ModelError(
-                "models.no_worker",
-                f"{spec.name} has no runner yet.",
-                "The weights can be installed. Running this model comes in a later version.",
-                status=409,
-            )
+        python, args = worker_command(spec)
         if slot.worker is not None:
             slot.worker.kill()
             await slot.worker.reap()
@@ -776,9 +897,7 @@ class ModelManager:
             )
         self._touch_verified(spec.id)
         if slot.lease_cm is None:
-            estimate = ResourceEstimate(
-                max(1, math.ceil(spec.peak_mb * RESIDENCY_SAFETY)), "model", "background"
-            )
+            estimate = ResourceEstimate(residency_mb(spec.peak_mb), "model", "background")
             entered = self._ectx.rm.lease(estimate)
             try:
                 await entered.__aenter__()
@@ -791,11 +910,11 @@ class ModelManager:
         self._mark(spec.id, "loading")
         threads = int(self._ectx.rm.profile.duckdb_threads)
         worker = WorkerProcess(
-            Path(sys.executable),
+            python,
             spec.id,
             self._ectx.paths.root,
             threads,
-            args=["-m", "quantora_protocol.fake"],
+            args=args,
         )
         slot.worker = worker
         chosen = "cpu" if backend == "cpu" else "mps"
@@ -828,6 +947,13 @@ class ModelManager:
                 "models.worker_timeout", _NOT_READY, "Try loading again.", status=409
             ) from None
         slot.backend = ready.device if ready.device in {"cpu", "mps"} else ready.backend
+        slot.device = ready.device
+        slot.versions = {
+            "python": ready.versions.python,
+            "torch": ready.versions.torch,
+            "adapter": ready.versions.adapter,
+        }
+        slot.load_ms = ready.load_ms
         if ready.fallback is not None:
             slot.fallback = {
                 "from": ready.fallback.origin,

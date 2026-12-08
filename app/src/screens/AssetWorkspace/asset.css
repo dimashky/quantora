@@ -238,6 +238,20 @@
   text-align: center;
 }
 
+.q-asset-forecast {
+  display: flex;
+  align-items: center;
+  gap: var(--q-space-3);
+  padding: 0 var(--q-space-3) var(--q-space-2);
+}
+
+.q-asset-forecast-note,
+.q-asset-forecast-field {
+  margin: 0;
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+}
+
 /* ---- Body: chart stage and drawer column ---- */
 .q-asset-body {
   display: grid;

@@ -10,6 +10,8 @@ export const SCREENS = [
   "watchlists",
   "scanner",
   "data",
+  "lab",
+  "models",
   "system",
   "settings",
 ] as const;
@@ -21,6 +23,8 @@ export const SCREEN_LABELS: Readonly<Record<Screen, string>> = {
   watchlists: "Watchlists",
   scanner: "Scanner",
   data: "Data",
+  lab: "Forecast Lab",
+  models: "Models",
   system: "System",
   settings: "Settings",
 };

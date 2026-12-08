@@ -37,6 +37,9 @@ class ForecastSummary(BaseModel):
     h: int
     c: int
     checksum: str
+    instrument_id: int
+    tf: str
+    source: str | None = None
 
 
 class OutcomePoint(BaseModel):
@@ -79,6 +82,8 @@ class EvaluationBody(BaseModel):
 
 
 def _summary(row: ForecastRow) -> ForecastSummary:
+    request = row.request
+    raw_source = request.get("source")
     return ForecastSummary(
         id=row.id,
         created_at=row.created_at,
@@ -90,6 +95,9 @@ def _summary(row: ForecastRow) -> ForecastSummary:
         h=row.h,
         c=row.c,
         checksum=row.checksum,
+        instrument_id=int(request.get("instrument_id", 0)),
+        tf=str(request.get("tf", "")),
+        source=None if raw_source in {None, ""} else str(raw_source),
     )
 
 
@@ -189,6 +197,15 @@ async def create_evaluation(body: ForecastRequest, ctx: Ctx) -> TaskAccepted:
     if not is_baseline(body.model_id):
         get_spec(body.model_id)
     return TaskAccepted(task_id=submit_evaluation(ctx, body))
+
+
+@router.get("/evaluations", response_model=list[EvaluationBody])
+async def list_evaluations(ctx: Ctx) -> list[EvaluationBody]:
+    def load() -> list[EvaluationBody]:
+        rows = ctx.forecasts.list_evaluations()
+        return [_evaluation(row, ctx.forecasts.forecast_ids(row.id)) for row in rows]
+
+    return await asyncio.to_thread(load)
 
 
 @router.get("/evaluations/{evaluation_id}", response_model=EvaluationBody)

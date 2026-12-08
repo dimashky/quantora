@@ -311,17 +311,24 @@ class ForecastStore:
         rows = self._db.execute("SELECT * FROM evaluations WHERE id = ?", (evaluation_id,))
         if not rows:
             return None
-        row = rows[0]
-        metrics = row["metrics_json"]
-        return EvaluationRow(
-            id=str(row["id"]),
-            created_at=int(row["created_at"]),
-            status=str(row["status"]),
-            config=json.loads(row["config_json"]),
-            metrics=None if metrics is None else json.loads(metrics),
-            origin_index=int(row["origin_index"]),
-            small_sample=bool(row["small_sample"]),
-        )
+        return _evaluation_row(rows[0])
+
+    def list_evaluations(self) -> list[EvaluationRow]:
+        rows = self._db.execute("SELECT * FROM evaluations ORDER BY created_at DESC, id DESC")
+        return [_evaluation_row(row) for row in rows]
+
+
+def _evaluation_row(row: Any) -> EvaluationRow:
+    metrics = row["metrics_json"]
+    return EvaluationRow(
+        id=str(row["id"]),
+        created_at=int(row["created_at"]),
+        status=str(row["status"]),
+        config=json.loads(row["config_json"]),
+        metrics=None if metrics is None else json.loads(metrics),
+        origin_index=int(row["origin_index"]),
+        small_sample=bool(row["small_sample"]),
+    )
 
 
 def _write_checkpoint(conn: Any, task_id: str | None, checkpoint: dict[str, Any] | None) -> None:

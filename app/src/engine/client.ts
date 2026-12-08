@@ -51,7 +51,9 @@ type SuccessOf<R> = 200 extends keyof R
   ? R[200]
   : 201 extends keyof R
     ? R[201]
-    : never;
+    : 202 extends keyof R
+      ? R[202]
+      : never;
 type ContentOf<S> = S extends { content: { "application/json": infer J } }
   ? J
   : S extends { content: Record<string, unknown> }

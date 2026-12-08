@@ -67,6 +67,8 @@ import { IndicatorStatusLine } from "./IndicatorStates";
 import { useIndicators } from "./useIndicators";
 import { useLevels } from "./useLevels";
 import { usePatterns } from "./usePatterns";
+import { ForecastBar } from "./ForecastOverlay";
+import { useForecastOverlay } from "./useForecastOverlay";
 import { Toolbar } from "./Toolbar";
 import { holdsTs, requestKey } from "./window";
 
@@ -305,6 +307,31 @@ export function AssetWorkspace() {
     const rest = layout.patterns.filter((k) => k !== structureKey);
     layout.set({ patterns: on ? [...rest, structureKey] : rest });
   };
+  const forecastOn =
+    structureKey !== null && layout.forecastOn.includes(structureKey);
+  const forecastPick =
+    layout.forecastPick.find((row) => row.key === structureKey)?.id ?? null;
+  const setForecast = (on: boolean) => {
+    if (structureKey === null) return;
+    const rest = layout.forecastOn.filter((k) => k !== structureKey);
+    layout.set({ forecastOn: on ? [...rest, structureKey] : rest });
+  };
+  const lastBar = shown && shown.ts.length > 0 ? shown.ts.length - 1 : -1;
+  const overlay = useForecastOverlay({
+    enabled: forecastOn,
+    instrumentId: dataset?.instrumentId,
+    tf: dataset?.tf,
+    source: dataset?.source,
+    zone: shown?.zone ?? "UTC",
+    lastTs: lastBar >= 0 ? shown?.ts[lastBar] : undefined,
+    lastDisplay: lastBar >= 0 ? shown?.tsDisplay[lastBar] : undefined,
+    pickedId: forecastPick,
+  });
+  const pickForecast = (id: string) => {
+    if (structureKey === null) return;
+    const rest = layout.forecastPick.filter((row) => row.key !== structureKey);
+    layout.set({ forecastPick: [...rest, { key: structureKey, id }] });
+  };
 
   useEffect(
     () => () => {
@@ -411,6 +438,11 @@ export function AssetWorkspace() {
           ? { key: w.key, items: patterns.data.detections }
           : null
       }
+      forecast={
+        forecastOn && overlay.lines.length > 0
+          ? { key: w.key, lines: overlay.lines }
+          : null
+      }
     />
   );
 
@@ -499,6 +531,9 @@ export function AssetWorkspace() {
         patterns={
           dataset ? { on: patternsOn, onChange: setPatterns } : undefined
         }
+        forecast={
+          dataset ? { on: forecastOn, onChange: setForecast } : undefined
+        }
         indicatorPicker={
           defs !== undefined
             ? {
@@ -513,6 +548,13 @@ export function AssetWorkspace() {
             : undefined
         }
       />
+      {forecastOn && dataset ? (
+        <ForecastBar
+          matches={overlay.matches}
+          id={overlay.id}
+          onPick={pickForecast}
+        />
+      ) : null}
       <IndicatorStatusLine
         status={indicators.status}
         error={indicators.error}

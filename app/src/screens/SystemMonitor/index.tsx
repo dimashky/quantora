@@ -14,7 +14,16 @@
 
 import "./system.css";
 
+import { useQuery } from "@tanstack/react-query";
+
+import { Button } from "../../design/primitives";
+import { api } from "../../engine/client";
+import { queryKeys } from "../../engine/queries";
 import { ProfileControl } from "../../shared/ProfileControl";
+import { ErrorState } from "../../shared/states";
+import { useEngineStatus } from "../../state/engineStatus";
+import { useUi } from "../../state/ui";
+import { COPY } from "../forecastCopy";
 import {
   formatBytes,
   formatPct,
@@ -70,13 +79,52 @@ export function SystemMonitor() {
         <ThisMac />
         <Profile />
         <LiveProcesses />
-        <section className="q-sys-section" aria-labelledby="sys-later">
-          <SectionHeading id="sys-later">Later phases</SectionHeading>
-          <p className="q-later">Loaded models — available in Phase 3</p>
-          <p className="q-later">OpenAI budget — available in Phase 4</p>
-        </section>
+        <LoadedModels />
       </aside>
     </div>
+  );
+}
+
+function LoadedModels() {
+  const ready = useEngineStatus((s) => s.status.kind === "ready");
+  const setScreen = useUi((s) => s.setScreen);
+  const models = useQuery({
+    queryKey: queryKeys.models(),
+    queryFn: ({ signal }) => api("get", "/models", { signal }),
+    enabled: ready,
+  });
+  const pool = models.data?.pool;
+  return (
+    <section className="q-sys-section" aria-labelledby="sys-models">
+      <SectionHeading id="sys-models">Models</SectionHeading>
+      {models.isError ? (
+        <ErrorState
+          error={models.error}
+          retry={() => {
+            void models.refetch();
+          }}
+        />
+      ) : pool ? (
+        <p className="q-later">
+          {pool.resident} {COPY.poolLine} {pool.used_mb} {COPY.of}{" "}
+          {pool.budget_mb} {COPY.mib}
+        </p>
+      ) : (
+        <p className="q-later" aria-busy="true">
+          {COPY.loading}
+        </p>
+      )}
+      <Button
+        type="button"
+        variant="quiet"
+        onClick={() => {
+          setScreen("models");
+        }}
+      >
+        {COPY.openModels}
+      </Button>
+      <p className="q-later">{COPY.phase4}</p>
+    </section>
   );
 }
 

@@ -1,0 +1,52 @@
+/*
+ * Models. One row per installed catalog entry, then the stored walks.
+ */
+
+.q-models {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-4);
+  height: 100%;
+  min-height: 0;
+  padding: var(--q-space-4);
+  overflow: auto;
+}
+
+.q-models-pool,
+.q-models-quiet {
+  margin: 0;
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-16);
+}
+
+.q-models-list,
+.q-models-walks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-models-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-2);
+  padding-bottom: var(--q-space-3);
+  border-bottom: 1px solid var(--q-hairline);
+}
+
+.q-models-name,
+.q-models-heading {
+  margin: 0;
+  font-size: var(--q-text-14);
+  font-weight: 550;
+}
+
+.q-models-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--q-space-2);
+}

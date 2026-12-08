@@ -419,6 +419,9 @@ export function applyEvent(qc: QueryClient, { type, data }: EngineEvent): void {
     case "system.pressure":
       system.setPressure(data);
       return;
+    case "model.state":
+      void qc.invalidateQueries({ queryKey: queryKeys.models() });
+      return;
     case "engine.notice":
       if (typeof data.message === "string") {
         system.addNotice({
@@ -532,6 +535,12 @@ function applyTaskState(qc: QueryClient, task: TaskRecord): void {
   if (task.type === "refresh_symbol_universe" && task.state === "completed")
     // A new symbol list: Data -> Providers shows its count and when it was fetched.
     void qc.invalidateQueries({ queryKey: queryKeys.providers() });
+  if (task.type === "model_install" && task.state === "completed")
+    void qc.invalidateQueries({ queryKey: queryKeys.models() });
+  if (task.type === "forecast_run" && task.state === "completed")
+    void qc.invalidateQueries({ queryKey: queryKeys.forecasts() });
+  if (task.type === "forecast_eval" && task.state === "completed")
+    void qc.invalidateQueries({ queryKey: queryKeys.evaluations() });
   for (const [key, page] of taskLists(qc)) {
     const filtered =
       typeof key[2] === "object" && key[2] !== null && "state" in key[2];

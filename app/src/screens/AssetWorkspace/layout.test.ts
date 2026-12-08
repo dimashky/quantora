@@ -28,6 +28,8 @@ describe("asset layout", () => {
       drawerOpen: true,
       drawerWidth: 360,
       volumeRatio: 0.22,
+      forecastOn: [],
+      forecastPick: [],
     });
 
     act(() => {
@@ -72,6 +74,8 @@ describe("asset layout", () => {
       patterns: [],
       patternKinds: null,
       compare: [],
+      forecastOn: [],
+      forecastPick: [],
     });
 
     // A reload reads it back.

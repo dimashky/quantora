@@ -9,6 +9,7 @@ import {
   EventStream,
   FALLBACK_FLUSH_MS,
   MAX_PENDING,
+  applyEvent,
   onDataUpdated,
   reconnectDelay,
 } from "./events";
@@ -693,6 +694,17 @@ describe("EventStream", () => {
     stream.disconnect();
     expect(frames.pending).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("applyEvent", () => {
+  it("refetches models when a model changes state", () => {
+    const spy = vi.spyOn(queryClient, "invalidateQueries");
+    applyEvent(queryClient, {
+      type: "model.state",
+      data: { id: "kronos-base", state: "ready" },
+    });
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.models() });
   });
 });
 

@@ -72,6 +72,11 @@ export const queryKeys = {
     instrumentId === undefined
       ? (["coverage"] as const)
       : (["coverage", instrumentId] as const),
+  models: () => ["models"] as const,
+  forecasts: () => ["forecasts"] as const,
+  forecast: (id: string) => ["forecasts", id] as const,
+  evaluations: () => ["evaluations"] as const,
+  evaluation: (id: string) => ["evaluations", id] as const,
   /** A page of every dataset (Data, Coverage). */
   coverageList: (query: object = {}) => ["coverage", "list", query] as const,
   issues: (query: object = {}) => ["issues", query] as const,

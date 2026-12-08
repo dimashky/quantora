@@ -236,6 +236,39 @@ function engineAnswers(a: Answers = {}) {
             asset_class: "crypto",
           },
         ]);
+      case "/models":
+        return Promise.resolve({
+          models: [
+            {
+              id: "kronos-base",
+              name: "Kronos-base",
+              family: "kronos",
+              variant: "base",
+              licence: "MIT",
+              revision: "abc123abc123",
+              state: "ready",
+              installed: true,
+              environment_ready: true,
+              missing: [],
+              bytes: 1,
+              outputs: "sample_paths",
+              channels: ["open", "high", "low", "close", "volume", "turnover"],
+              uses_volume: true,
+              max_context: 512,
+              max_horizon: 120,
+              backend: "mps",
+              backend_requested: "auto",
+              pending_runs: 0,
+              last_used_at: T0,
+              last_peak_mb: 400,
+              last_load_ms: 1200,
+              idle_unload_s: 300,
+              error: null,
+              install_task_id: null,
+            },
+          ],
+          pool: { slots: 1, resident: 1, used_mb: 400, budget_mb: 3072 },
+        });
       case "/tasks": {
         const items = a.tasks ?? [];
         return Promise.resolve({ items, total: items.length });
@@ -386,12 +419,13 @@ describe("SystemMonitor", () => {
     }
   });
 
-  it("shows the phase placeholders verbatim", async () => {
+  it("shows loaded models and the phase 4 line", async () => {
     engineAnswers();
     renderScreen();
     expect(
-      await screen.findByText("Loaded models — available in Phase 3"),
+      await screen.findByText("1 loaded. Pool 400 of 3072 MiB."),
     ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open Models" })).toBeTruthy();
     expect(
       screen.getByText("OpenAI budget — available in Phase 4"),
     ).toBeTruthy();

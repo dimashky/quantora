@@ -79,6 +79,27 @@ function DataIcon() {
   );
 }
 
+/** Three lines opening to the right: a forecast from one point. */
+function LabIcon() {
+  return (
+    <Icon>
+      <path d="M4 10h3" />
+      <path d="M7 10l8-5M7 10h8M7 10l8 5" />
+    </Icon>
+  );
+}
+
+/** Stacked layers: the models on this Mac. */
+function ModelsIcon() {
+  return (
+    <Icon>
+      <path d="M4 6l6-3 6 3-6 3-6-3z" />
+      <path d="M4 10l6 3 6-3" />
+      <path d="M4 14l6 3 6-3" />
+    </Icon>
+  );
+}
+
 /** A chip: this Mac's memory and processes. */
 function SystemIcon() {
   return (
@@ -107,6 +128,8 @@ export const SCREEN_ICONS: Readonly<Record<Screen, () => ReactElement>> = {
   watchlists: WatchlistsIcon,
   scanner: ScannerIcon,
   data: DataIcon,
+  lab: LabIcon,
+  models: ModelsIcon,
   system: SystemIcon,
   settings: SettingsIcon,
 };

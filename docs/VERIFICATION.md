@@ -311,3 +311,14 @@ Spike 5 passed Chronos-Bolt small on this Mac (macOS 27.2.1, arm64). The file is
 - Load `chronos-bolt-small` and forecast a short close. The stored row is distribution `quantiles`, channel `close`, shape `[9, H, 1]`. A context of 2049 bars is `models.context_too_long`. A horizon of 65 is refused. Kronos still refuses 513 bars.
 - A 16 GB Economy run of this model is still an owner check. The 1 GB gate was measured on this machine, not on a 16 GB machine.
 
+## Phase 3E owner checks
+
+The Lab, the Models screen, and the chart overlay are in the app. Port 1420 is the user's dev app. Do not start a second app on that port.
+
+- Open Forecast Lab. Run `baseline:last` on a stored dataset with a short context. The chart shows a median close. A context longer than the stored bars stays in the field and the run stays disabled until you lower it.
+- Run `chronos-bolt-small` on a short close. The chart labels 0.1, 0.5 and 0.9 as quantile levels of the close, and it draws no candles. A Kronos run on the same chart draws a median and a high and low close, and the agreement sentence is on screen.
+- Compare with recorded closes with an as-of time in the past. The walk stays uncalibrated. Fewer than 20 classified origins says so.
+- Open Models. A loaded Kronos or Chronos row shows MPS or CPU. Install, load and unload match the row's state.
+- On the Asset chart, Forecast is off. Turn it on and pick a stored forecast for that instrument, timeframe and source. The lines sit past the last bar. A forecast for another timeframe stays out of the list.
+- `GET /evaluations` returns the stored walks, newest first, without the forecast arrays.
+

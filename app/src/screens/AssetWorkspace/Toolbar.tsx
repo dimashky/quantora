@@ -53,6 +53,8 @@ export interface ToolbarProps {
   structure?: { on: boolean; onChange: (on: boolean) => void } | undefined;
   /** The Patterns toggle (chart patterns drawn on the candles); absent while there is no dataset. */
   patterns?: { on: boolean; onChange: (on: boolean) => void } | undefined;
+  /** The forecast overlay; absent while there is no dataset. Off until the user turns it on. */
+  forecast?: { on: boolean; onChange: (on: boolean) => void } | undefined;
 }
 
 export function Toolbar(props: ToolbarProps) {
@@ -218,6 +220,18 @@ export function Toolbar(props: ToolbarProps) {
             className="q-hours-toggle q-patterns-toggle"
           >
             Patterns
+          </Toggle>
+        </Tooltip>
+      )}
+
+      {props.forecast && (
+        <Tooltip content="Draw one stored forecast past the last bar on screen">
+          <Toggle
+            pressed={props.forecast.on}
+            onPressedChange={props.forecast.onChange}
+            className="q-hours-toggle q-forecast-toggle"
+          >
+            Forecast
           </Toggle>
         </Tooltip>
       )}

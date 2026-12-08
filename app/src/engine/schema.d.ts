@@ -327,7 +327,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List Evaluations */
+        get: operations["list_evaluations_evaluations_get"];
         put?: never;
         /** Create Evaluation */
         post: operations["create_evaluation_evaluations_post"];
@@ -1473,6 +1474,8 @@ export interface components {
             h: number;
             /** Id */
             id: string;
+            /** Instrument Id */
+            instrument_id: number;
             /** Model Id */
             model_id: string;
             /** Model Name */
@@ -1489,6 +1492,10 @@ export interface components {
             resources: {
                 [key: string]: unknown;
             };
+            /** Source */
+            source?: string | null;
+            /** Tf */
+            tf: string;
             /** Timings */
             timings: {
                 [key: string]: unknown;
@@ -1564,12 +1571,18 @@ export interface components {
             h: number;
             /** Id */
             id: string;
+            /** Instrument Id */
+            instrument_id: number;
             /** Model Id */
             model_id: string;
             /** Model Name */
             model_name: string;
             /** N */
             n: number;
+            /** Source */
+            source?: string | null;
+            /** Tf */
+            tf: string;
         };
         /** ForecastsCleared */
         ForecastsCleared: {
@@ -3586,6 +3599,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_evaluations_evaluations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationBody"][];
                 };
             };
         };

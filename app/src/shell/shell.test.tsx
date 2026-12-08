@@ -52,6 +52,12 @@ vi.mock("../screens/Scanner", () => ({
 vi.mock("../screens/Data", () => ({
   Data: () => <p>Data screen</p>,
 }));
+vi.mock("../screens/ForecastLab", () => ({
+  ForecastLab: () => <p>Forecast Lab screen</p>,
+}));
+vi.mock("../screens/Models", () => ({
+  Models: () => <p>Models screen</p>,
+}));
 vi.mock("../screens/SystemMonitor", () => ({
   SystemMonitor: () => <p>System monitor</p>,
 }));
@@ -260,6 +266,8 @@ describe("Rail", () => {
     "Watchlists",
     "Scanner",
     "Data",
+    "Forecast Lab",
+    "Models",
     "System",
     "Settings",
   ];
@@ -300,7 +308,9 @@ describe("Rail", () => {
     const items = within(nav).getAllByRole("button");
     expect(items.map((b) => b.getAttribute("aria-label"))).toEqual(NAMES);
     // Roving tabindex: only the current screen is in the tab order.
-    expect(items.map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1]);
+    expect(items.map((b) => b.tabIndex)).toEqual([
+      0, -1, -1, -1, -1, -1, -1, -1, -1,
+    ]);
     expect(items[0]?.getAttribute("aria-current")).toBe("page");
 
     await user.tab();
@@ -311,7 +321,7 @@ describe("Rail", () => {
     await user.keyboard("{ArrowDown}");
     expect(document.activeElement).toBe(items[1]);
     await user.keyboard("{ArrowUp}{ArrowUp}");
-    expect(document.activeElement).toBe(items[6]); // wraps to the end
+    expect(document.activeElement).toBe(items[8]); // wraps to the end
     await user.keyboard("{Home}");
     expect(document.activeElement).toBe(items[0]);
     await user.keyboard("{End}{ArrowDown}");
@@ -319,7 +329,9 @@ describe("Rail", () => {
 
     await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
     expect(items[2]?.getAttribute("aria-current")).toBe("page");
-    expect(items.map((b) => b.tabIndex)).toEqual([-1, -1, 0, -1, -1, -1, -1]);
+    expect(items.map((b) => b.tabIndex)).toEqual([
+      -1, -1, 0, -1, -1, -1, -1, -1, -1,
+    ]);
     const main = screen.getByRole("main");
     expect(within(main).getByRole("heading", { level: 1 }).textContent).toBe(
       "Watchlists",
@@ -376,7 +388,11 @@ describe("Rail", () => {
                   ? "Scanner screen"
                   : name === "Data"
                     ? "Data screen"
-                    : "Resources",
+                    : name === "Forecast Lab"
+                      ? "Forecast Lab screen"
+                      : name === "Models"
+                        ? "Models screen"
+                        : "Resources",
         ),
       ).toBeTruthy();
     }

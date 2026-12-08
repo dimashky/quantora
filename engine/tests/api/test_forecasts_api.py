@@ -60,6 +60,9 @@ def test_forecast_routes_round_trip(
     listed = client.get("/forecasts", headers=auth)
     assert listed.status_code == 200
     assert listed.json()[0]["id"] == run_id
+    assert listed.json()[0]["instrument_id"] == iid
+    assert listed.json()[0]["tf"] == "1m"
+    assert listed.json()[0]["source"] == "binance"
     assert "values" not in listed.json()[0]
     detail = client.get(f"/forecasts/{run_id}", headers=auth)
     assert detail.status_code == 200, detail.text
@@ -115,3 +118,18 @@ def test_evaluation_route(client: TestClient, auth: dict[str, str], ctx: EngineC
     assert unnamed.status_code == 422
     missing = client.get("/evaluations/missing", headers=auth)
     assert missing.status_code == 404
+
+
+def test_list_evaluations_is_newest_first(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext
+) -> None:
+    denied = client.get("/evaluations")
+    assert denied.status_code == 401
+    ctx.forecasts.create_evaluation("older", {"model_id": "baseline:last"})
+    ctx.forecasts.create_evaluation("newer", {"model_id": "baseline:drift"})
+    listed = client.get("/evaluations", headers=auth)
+    assert listed.status_code == 200, listed.text
+    body = listed.json()
+    assert [row["id"] for row in body] == ["newer", "older"]
+    assert body[0]["forecast_ids"] == []
+    assert "values" not in body[0]

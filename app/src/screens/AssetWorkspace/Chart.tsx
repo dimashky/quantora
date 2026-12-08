@@ -177,6 +177,18 @@ export interface ChartProps {
    * draws none.
    */
   patterns?: { key: string; items: readonly Detection[] } | null;
+  /**
+   * One stored forecast drawn forward of the candles. `key` is the window key it belongs
+   * to. Null (the overlay is off, or the forecast is for another dataset) draws nothing.
+   */
+  forecast?: {
+    key: string;
+    lines: readonly {
+      label: string;
+      role: "middle" | "low" | "high" | "recorded";
+      points: readonly { time: number; value: number }[];
+    }[];
+  } | null;
 }
 
 interface Handles {
@@ -654,6 +666,7 @@ export function Chart({
   onIndicatorsMisaligned,
   levels,
   patterns,
+  forecast,
 }: ChartProps) {
   const colors = useChartColors();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -720,6 +733,7 @@ export function Chart({
   };
   // The pattern lines (and their end labels) on the price pane, kept to remove them.
   const patternSeries = useRef<PatternDrawing[]>([]);
+  const forecastSeries = useRef<ISeriesApi<"Line">[]>([]);
   const clearPatternSeries = () => {
     const h = handles.current;
     for (const d of patternSeries.current) {
@@ -827,6 +841,8 @@ export function Chart({
         chart.removeSeries(d.api);
       }
       patternSeries.current = [];
+      for (const series of forecastSeries.current) chart.removeSeries(series);
+      forecastSeries.current = [];
       chart.unsubscribeCrosshairMove(onMove);
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
       candles.detachPrimitive(marks);
@@ -1157,6 +1173,44 @@ export function Chart({
       });
     }
   }, [patternKey, patternItems, win, colors]);
+
+  const forecastKey = forecast?.key;
+  const forecastLines = forecast?.lines;
+  useEffect(() => {
+    const h = handles.current;
+    if (!h) return;
+    for (const series of forecastSeries.current) h.chart.removeSeries(series);
+    forecastSeries.current = [];
+    if (forecastKey !== win.key || !forecastLines) return;
+    for (const line of forecastLines) {
+      if (line.points.length === 0) continue;
+      const middle = line.role === "middle";
+      const api = h.chart.addSeries(
+        LineSeries,
+        {
+          title: line.label,
+          color:
+            line.role === "recorded"
+              ? colors.amber
+              : middle
+                ? colors.snow
+                : colors.mist,
+          lineWidth: middle ? 2 : 1,
+          lineStyle: middle ? LineStyle.Solid : LineStyle.Dashed,
+          priceLineVisible: false,
+          lastValueVisible: false,
+        },
+        0,
+      );
+      api.setData(
+        line.points.map((point) => ({
+          time: point.time as UTCTimestamp,
+          value: point.value,
+        })),
+      );
+      forecastSeries.current.push(api);
+    }
+  }, [forecastKey, forecastLines, win.key, colors]);
 
   // The panes' shares of the height: price, volume, then one per sub-pane instrument.
   useEffect(() => {

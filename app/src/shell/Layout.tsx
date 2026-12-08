@@ -40,6 +40,18 @@ const SystemMonitor = lazy(() =>
   })),
 );
 
+const ForecastLab = lazy(() =>
+  import("../screens/ForecastLab").then((m) => ({
+    default: m.ForecastLab,
+  })),
+);
+
+const Models = lazy(() =>
+  import("../screens/Models").then((m) => ({
+    default: m.Models,
+  })),
+);
+
 export function Layout() {
   const screen = useUi((s) => s.screen);
   const settings = useSettings();
@@ -88,6 +100,14 @@ export function Layout() {
               <Scanner />
             ) : screen === "data" ? (
               <Data />
+            ) : screen === "lab" ? (
+              <Suspense fallback={null}>
+                <ForecastLab />
+              </Suspense>
+            ) : screen === "models" ? (
+              <Suspense fallback={null}>
+                <Models />
+              </Suspense>
             ) : screen === "system" ? (
               <Suspense fallback={null}>
                 <SystemMonitor />

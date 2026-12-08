@@ -120,5 +120,38 @@ describe("Structure toggle", () => {
     );
     expect(screen.queryByRole("button", { name: "Structure" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Patterns" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Forecast" })).toBeNull();
+  });
+
+  it("Forecast overlay stays off until the user turns it on", async () => {
+    const user = userEvent.setup();
+    const onForecast = vi.fn();
+    render(
+      <TooltipProvider>
+        <Toolbar
+          instruments={[]}
+          instrument={undefined}
+          onInstrument={() => undefined}
+          timeframes={[]}
+          tf="1h"
+          onTimeframe={() => undefined}
+          sessions="all"
+          onSessions={() => undefined}
+          sessionsLockedReason={null}
+          drawerOpen={false}
+          onDrawer={() => undefined}
+          drawerId="drawer"
+          issueCount={undefined}
+          following={false}
+          onReload={undefined}
+          reloading={false}
+          forecast={{ on: false, onChange: onForecast }}
+        />
+      </TooltipProvider>,
+    );
+    const toggle = screen.getByRole("button", { name: "Forecast" });
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    await user.click(toggle);
+    expect(onForecast).toHaveBeenCalledWith(true);
   });
 });

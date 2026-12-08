@@ -139,11 +139,17 @@ Plan: the phase 3C evaluation plan. Design: `docs/superpowers/specs/2026-12-07-p
 - **Baselines (in code):** `baseline:last`, `baseline:drift`, `baseline:ma`, and `baseline:seasonal` run in process on numpy. Evidence kind is `statistical_estimate`. Spike 6 did not import statsmodels, so smoothing and ARIMA are out (`engine/bench/results/phase3c/spike6_baselines.json`).
 - **Walk-forward (merged):** one resumable task, a checkpoint and a stored forecast at every origin, metrics on classified origins, `small_sample` below 20, and `calibrated` left false. A real Kronos walk stays marker `model`. Owner checks: [VERIFICATION.md](VERIFICATION.md).
 
-## Phase 3D Chronos-Bolt adapter (branch `feat/phase3d-chronos`)
+## Phase 3D Chronos-Bolt adapter (merged on local main as `a9ae7bd`)
 
 Design: `docs/superpowers/specs/2026-12-07-phase3a-models-design.md` section 5.4 and spike 5. Rulings: `docs/superpowers/rulings/2026-12-08-phase3d-rulings.md`.
 
 - **Spike 5 (measured):** Chronos-Bolt small passes. TimesFM 3 does not replace it. CPU peak 543262256 bytes, horizon-48 CPU latency 0.0104 s, both inside the 1 GB and 5 s gates. Evidence: `engine/bench/results/phase3d/spike5_alternative.json`.
 - **Adapter (in code):** `chronos-bolt-small` returns the nine trained quantile levels of the close. It does not draw paths and it does not forecast volume. Context cap 2048, horizon cap 64. Catalog `peak_mb` is 648. The engine does not import torch. Owner checks: [VERIFICATION.md](VERIFICATION.md). 16 GB stays an owner check.
+
+## Phase 3E Forecast Lab, Models, and chart overlay (branch `feat/phase3e-lab`)
+
+Design: `docs/superpowers/specs/2026-12-07-phase3a-models-design.md` section 4 and D3, and `docs/PRODUCT_SPEC.md` §8.4 and §8.5.
+
+- **Screens (in code):** Forecast Lab and Models on the rail. The Lab runs one stored forecast per selected model, draws a close band or the 0.1, 0.5 and 0.9 quantile levels, and can score one walk. Models lists install, load and unload, the pool, and the last stored walks. Walk figures stay uncalibrated. The Asset chart overlay is off until the user turns it on, and it draws one stored forecast for the open dataset. `GET /evaluations` lists the stored walks. Owner checks: [VERIFICATION.md](VERIFICATION.md).
 
 

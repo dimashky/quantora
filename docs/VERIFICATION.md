@@ -282,4 +282,12 @@ The automated parts: `make lint test` (engine: the other-line rule, threshold ed
 
 ## Phase 3B owner checks
 
+Pending, owner-run. Measurements already on disk were made on an Apple M3 Pro, 18 GB (19327352832 bytes), macOS 27.2.1. This is not a 16 GB machine. The 16 GB Economy claim stays budget-argued from those peaks. The real 16 GB run remains an owner check. Weights were not downloaded for the measurements. The cache used was `QUANTORA_HF_CACHE=/tmp/quantora-phase3a-kronos-R7t7/hf/hub`. Numbers: [HARDWARE.md](HARDWARE.md). Samples are not calibrated probabilities.
+
+- Run `make setup-models` from the repo root (this uv install uses the network and sits outside the gateway). The stamp `engine/workers/kronos/.venv/.quantora-lock-sha` should equal the SHA-256 of `engine/workers/kronos/uv.lock` (`80dbd22f4a3b9d8f18b1996e4aeafcc9c6d6c40ff2f83a76730a9868cf910278` on the recorded lock).
+- `cd engine && QUANTORA_HF_CACHE=<hub dir> uv run pytest -m model -q` (the marker is excluded from `make test`).
+- MPS check: `POST /models/kronos-base/load` with `{"backend": "auto"}` and read the backend on the status (MPS when the device is available). Load again with `{"backend": "cpu"}` and compare a seeded draw. On the 18 GB machine, seeded repeats match inside one backend, and CPU differs from MPS (max abs 48170.8; `engine/bench/results/phase3b/spike3_contract.json` key `f_seed`, commit `988d81d`).
 - While a forecast runs, `lsof -a -i -P -n -p <worker pid>` (and `nettop -p <pid> -L 1`) shows no non-loopback socket.
+- After unload, the worker pid is gone, so `footprint` of that pid is gone. On the 18 GB machine a clean exit of `cpu-c128-h1-b1` left the pid gone (`engine/bench/results/phase3b/spike2_memory.json` key `memory_returned`, commit `988d81d`).
+- Real 16 GB Economy run at context 512, horizon 120. Not run on this 18 GB Mac. The budget argument uses the 18 GB cells in [HARDWARE.md](HARDWARE.md), including Economy's pass at batch 5 on CPU (peak 692553312 bytes) and MPS (peak 2155366032 bytes). A budget argument is not a 16 GB measurement.
+- `make e2e` was not run. Port 1420 is the user's dev app. Skip `make e2e` when port 1420 is in use.

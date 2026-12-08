@@ -135,4 +135,84 @@ The measurement: sync about 5 years of BTCUSDT 1m bars (about 2.6M rows) on Econ
 
 ## Phase 3A Kronos spike (partial)
 
-Throwaway venv, torch 2.15.0, MPS built and available. CPU reference context 400 horizon 48 one sample, seed 7: two processes bit-identical, forecast about 6.3 s, cached load about 1.1–1.5 s. Peak phys_footprint 945473504 bytes on the cold process and 643319320 bytes warm at context 512 horizon 12. Horizon 120 was not measured.
+Throwaway venv, torch 2.15.0, MPS built and available. CPU reference context 400 horizon 48 one sample, seed 7: two processes bit-identical, forecast about 6.3 s, cached load about 1.1–1.5 s. Peak phys_footprint 945473504 bytes on the cold process and 643319320 bytes warm at context 512 horizon 12. Horizon 120 was not measured in that spike. Phase 3B measured it on the same machine class; see below. That measurement is still an 18 GB Mac.
+
+## Phase 3B Kronos measurements
+
+Machine for every number in this section: Apple M3 Pro, 18 GB (19327352832 bytes), macOS 27.2.1. This is not a 16 GB machine. The 16 GB Economy claim stays budget-argued from the peaks below. The real 16 GB run remains an owner check. Weights were not downloaded. The cache was `QUANTORA_HF_CACHE=/tmp/quantora-phase3a-kronos-R7t7/hf/hub`. Spike 2 and spike 3 are commit `988d81d`. Spike 4a is commit `ab32ddd` (unchanged in `988d81d`). Spike 4b is commit `650aa6a`. Each JSON file's `machine.git_commit` is the dirty tree at run time (`git_dirty` true), not the commit that stored the file. Samples are not calibrated probabilities.
+
+`engine/bench/results/phase3b/spike2_memory.json`: `status` `ok`, `quick` false, 38 cells, none timed out (`cell_timeout_s` 900). Every cell below is in that file. A cell that is not in the file is not claimed. The Economy gate is `peak_footprint_bytes * 1.25 <= 3072 * 1024 * 1024` (3072 MiB). Import and load in the table are seconds, rounded to 3 decimals from `import_s` and `load_s`. Peaks are the file's `peak_footprint_bytes`.
+
+The file's own `economy_gate` object, context 512 horizon 120 batch 5, passed on CPU (peak 692553312 bytes, scaled 865691640) and on MPS (peak 2155366032 bytes, scaled 2694207540). Both sit under the 3221225472-byte limit. Catalog `peak_mb` is 2072, the ceiling in MiB of `mps-c512-h120-b1` peak 2172291040 bytes. The CPU peak at that same cell is 663914080 bytes and is not the catalog figure. Residency is `ceil(2072 * 1.25)` = 2590 MiB, inside Economy's 3072 MiB. That residency is the budget argument on this 18 GB Mac.
+
+Four MPS cells are over a profile budget after the 1.25 factor. `mps-c128-h120-b10` peak 7801096808 bytes and `mps-c128-h120-b5` peak 5234117176 bytes exceed Performance's 6144 MiB (and fail Economy). `mps-c128-h48-b10` peak 3454699416 bytes exceeds Balanced's 4096 MiB (and fails Economy; it fits Performance). `mps-c512-h120-b25` peak 3779086088 bytes exceeds Balanced and fits Performance (and fails Economy). Every other cell in the table passed Economy. `SAMPLE_BATCH` is 1 on economy, balanced and performance because of those short-context MPS peaks. That is a memory cap.
+
+| Cell | Backend | Context | Horizon | Batch | Import s | Load s | Peak footprint (bytes) | Economy gate |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| `cpu-c128-h1-b1` | cpu | 128 | 1 | 1 | 0.543 | 1.116 | 639616584 | passed |
+| `cpu-c128-h1-b5` | cpu | 128 | 1 | 5 | 0.564 | 1.120 | 655869512 | passed |
+| `cpu-c128-h1-b10` | cpu | 128 | 1 | 10 | 0.538 | 1.118 | 674301632 | passed |
+| `cpu-c128-h48-b1` | cpu | 128 | 48 | 1 | 0.534 | 1.116 | 651265752 | passed |
+| `cpu-c128-h48-b5` | cpu | 128 | 48 | 5 | 0.533 | 1.118 | 659899880 | passed |
+| `cpu-c128-h48-b10` | cpu | 128 | 48 | 10 | 0.532 | 1.118 | 702302224 | passed |
+| `cpu-c128-h120-b1` | cpu | 128 | 120 | 1 | 0.540 | 1.113 | 656836408 | passed |
+| `cpu-c128-h120-b5` | cpu | 128 | 120 | 5 | 0.535 | 1.122 | 670353184 | passed |
+| `cpu-c128-h120-b10` | cpu | 128 | 120 | 10 | 0.541 | 1.120 | 682411808 | passed |
+| `cpu-c512-h1-b1` | cpu | 512 | 1 | 1 | 0.538 | 1.118 | 649430648 | passed |
+| `cpu-c512-h1-b5` | cpu | 512 | 1 | 5 | 0.530 | 1.115 | 686147168 | passed |
+| `cpu-c512-h1-b10` | cpu | 512 | 1 | 10 | 0.529 | 1.119 | 707872592 | passed |
+| `cpu-c512-h48-b1` | cpu | 512 | 48 | 1 | 0.541 | 1.112 | 666470080 | passed |
+| `cpu-c512-h48-b5` | cpu | 512 | 48 | 5 | 0.529 | 1.113 | 687081104 | passed |
+| `cpu-c512-h48-b10` | cpu | 512 | 48 | 10 | 0.573 | 1.118 | 689735672 | passed |
+| `cpu-c512-h120-b1` | cpu | 512 | 120 | 1 | 0.540 | 1.117 | 663914080 | passed |
+| `cpu-c512-h120-b5` | cpu | 512 | 120 | 5 | 0.540 | 1.120 | 692553312 | passed |
+| `cpu-c512-h120-b10` | cpu | 512 | 120 | 10 | 0.540 | 1.121 | 721864528 | passed |
+| `cpu-c512-h120-b25` | cpu | 512 | 120 | 25 | 0.539 | 1.113 | 838731984 | passed |
+| `mps-c128-h1-b1` | mps | 128 | 1 | 1 | 0.584 | 1.206 | 764560944 | passed |
+| `mps-c128-h1-b5` | mps | 128 | 1 | 5 | 0.539 | 1.213 | 839222856 | passed |
+| `mps-c128-h1-b10` | mps | 128 | 1 | 10 | 0.533 | 1.208 | 1914849008 | passed |
+| `mps-c128-h48-b1` | mps | 128 | 48 | 1 | 0.533 | 1.212 | 1273071704 | passed |
+| `mps-c128-h48-b5` | mps | 128 | 48 | 5 | 0.531 | 1.213 | 1958905704 | passed |
+| `mps-c128-h48-b10` | mps | 128 | 48 | 10 | 0.536 | 1.204 | 3454699416 | failed |
+| `mps-c128-h120-b1` | mps | 128 | 120 | 1 | 0.535 | 1.223 | 2028833216 | passed |
+| `mps-c128-h120-b5` | mps | 128 | 120 | 5 | 0.535 | 1.219 | 5234117176 | failed |
+| `mps-c128-h120-b10` | mps | 128 | 120 | 10 | 0.653 | 1.599 | 7801096808 | failed |
+| `mps-c512-h1-b1` | mps | 512 | 1 | 1 | 0.684 | 1.931 | 1866991200 | passed |
+| `mps-c512-h1-b5` | mps | 512 | 1 | 5 | 0.559 | 1.363 | 2143258160 | passed |
+| `mps-c512-h1-b10` | mps | 512 | 1 | 10 | 0.565 | 1.314 | 2245609176 | passed |
+| `mps-c512-h48-b1` | mps | 512 | 48 | 1 | 0.555 | 1.271 | 1988216632 | passed |
+| `mps-c512-h48-b5` | mps | 512 | 48 | 5 | 0.551 | 1.252 | 2153563768 | passed |
+| `mps-c512-h48-b10` | mps | 512 | 48 | 10 | 0.544 | 1.277 | 2256783064 | passed |
+| `mps-c512-h120-b1` | mps | 512 | 120 | 1 | 0.541 | 1.230 | 2172291040 | passed |
+| `mps-c512-h120-b5` | mps | 512 | 120 | 5 | 0.543 | 1.217 | 2155366032 | passed |
+| `mps-c512-h120-b10` | mps | 512 | 120 | 10 | 0.588 | 1.220 | 2254898904 | passed |
+| `mps-c512-h120-b25` | mps | 512 | 120 | 25 | 0.536 | 1.219 | 3779086088 | failed |
+
+**One sample, and the fit.** `engine/bench/results/phase3b/spike3_contract.json` key `g_cost`, same machine, commit `988d81d`. `sample_count` 1, seed 7, three repeats. Times below are seconds, rounded to 3 decimals from `warmup_s` and `mean_s`. Cold import and load for this file's `cpu_load` are 0.224 s and 1.966 s. Inside `g_cost`, torch is already imported (`import_s` 0.000153 s CPU, 0.000281 s MPS) and load is 1.674 s CPU, 1.939 s MPS.
+
+| Backend | Context | Horizon | Warmup s | Mean s |
+|---|---:|---:|---:|---:|
+| cpu | 400 | 1 | 0.132 | 0.128 |
+| cpu | 400 | 12 | 1.459 | 1.528 |
+| cpu | 400 | 48 | 6.144 | 6.130 |
+| cpu | 400 | 120 | 17.341 | 16.410 |
+| cpu | 512 | 1 | 0.203 | 0.179 |
+| cpu | 512 | 12 | 1.920 | 1.779 |
+| cpu | 512 | 48 | 7.485 | 8.195 |
+| cpu | 512 | 120 | 19.694 | 18.188 |
+| mps | 400 | 1 | 1.071 | 0.057 |
+| mps | 400 | 12 | 1.004 | 0.559 |
+| mps | 400 | 48 | 2.862 | 2.335 |
+| mps | 400 | 120 | 6.625 | 6.453 |
+| mps | 512 | 1 | 0.078 | 0.071 |
+| mps | 512 | 12 | 0.766 | 0.790 |
+| mps | 512 | 48 | 3.071 | 3.097 |
+| mps | 512 | 120 | 7.660 | 7.518 |
+
+Least squares `t = a + b*H` in the same key, 12 points each. At context 512: CPU a 0.213, b 0.152; MPS a 0.042, b 0.062. At context 400, rounded to 3 decimals from the file: CPU a -0.154, b 0.137; MPS a -0.093, b 0.054. One CPU sample at context 512 horizon 120 has mean 18.188 s and warmup 19.694 s. The same MPS cell has mean 7.518 s. `BATCH_DEADLINE_S` stays 30 because that CPU mean is 18.188 s. `CANCEL_GRACE_S` is 25 because that CPU warmup is 19.694 s and cancel is observed at the end of the sample already running.
+
+**Cancel on MPS, sample_batch 1.** `engine/bench/results/phase3b/spike4b_cancel.json`, same machine, commit `650aa6a`. Acknowledgement max: horizon 1 is 20.7 ms, horizon 48 is 783 ms, horizon 120 is 2247 ms. Footprint after load 725058904 bytes (`device` `mps`, `fallback` null). The orphaned worker was gone in 0.030 s. The larger-batch series was not run.
+
+**Memory after exit.** Same machine, `spike2_memory.json` key `memory_returned`, commit `988d81d`. Clean exit of `cpu-c128-h1-b1`: pid gone, reclaimable delta -44236800 bytes. The SIGKILL record says `pid_gone` false at 5.012 s. The harness reaps the child only after that poll, and `kill(pid, 0)` is true for an unreaped zombie, so that field is not a claim that a live worker outlasted SIGKILL.
+
+**MPS in the footprint.** Same file, key `mps_footprint_ratio`, cell `mps-c512-h120-b25`. `torch.mps.driver_allocated_memory` / footprint at the end is 1.059 (file `driver_over_footprint_end` 1.0589019649026; driver 3877601280 bytes, footprint end 3661907720 bytes, peak 3779086088 bytes). `current_allocated_memory` / footprint at the end is 0.118 (file `allocated_over_footprint_end` 0.11798835389549357; allocated 432062464 bytes). Allocated memory alone understates the footprint. The driver ratio is inside 25%.

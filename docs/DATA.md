@@ -58,3 +58,15 @@ Consequence: equity daily volume includes pre- and post-market trading, while lo
 ## Models (phase 3A)
 
 Weight files live under `<data>/models/<id>/<revision>/`. Migration `005_models.sql` stores the install row and per-backend stats. A missing-volume bar is omitted from a forecast; its stored zero is not sent as a measurement.
+
+## Forecast inputs (phase 3B)
+
+The 3A volume rule stays. With `volume: "auto"`, volume is sent only when no context bar is flagged `missing_volume`. The stored zero of a missing-volume bar is never sent as a measurement. A bar flagged `zero_volume` is a measured zero and is sent. `omit` drops the volume column.
+
+**What omitting volume does to price samples.** Measured on an Apple M3 Pro, 18 GB (19327352832 bytes), macOS 27.2.1 (`engine/bench/results/phase3b/spike3_contract.json` key `d_volume`, commit `988d81d`). Omitting volume shifts the horizon median close by 0.81 of the real-volume cross-sample standard deviation (file `shift_over_real_std` -0.8108312423794038; threshold 0.5). The shift is material. Omitted volume matches an explicit zero volume and zero amount exactly at the same seed. Supplying `amount` matches `amount = volume * mean(open, high, low, close)` exactly (file `max_abs_diff` 0.0). Samples are not calibrated probabilities.
+
+**Turnover disclosure.** A forecast records `turnover_kind` as `measured`, `derived_by_model` or `none`. Stored equity datasets keep `turnover_kind=none` (shares, no turnover column). When volume is sent and turnover is not, the official code derives `amount` and the evidence says `derived_by_model`. Crypto sends the stored turnover only when coverage says `measured` and the column has no nulls; the evidence then says `measured`. When volume is omitted, turnover is omitted and the evidence says `none`.
+
+**Wall clock.** Equity forecast timestamps use `America/New_York`. Crypto uses `UTC`. On the same machine and file (key `c_timestamps`), New York versus UTC moves the horizon median close by 3.31, against a two-seed gap of 0.48 (horizon ratios 1.41 versus 0.20). The difference is outside seed noise, so the equity timezone stays `America/New_York`. The measured window crosses the 2026 DST change (`includes_pre_dst_2026_03_06` and `includes_post_dst_2026_03_09`). In that window, 09:30 America/New_York falls at UTC hour 13 and at UTC hour 14 (`utc_hours_of_0930` `[13, 14]`). A missing day (`2026-03-04`) did not raise (`gap.raised` false).
+
+**Future timestamps.** Crypto, and any fixed-width step, uses `bar_end_ms` (month-aware). Equity 1m to 30m uses the session calendar's expected opens for the requested sessions. Equity 1h and 4h are the distinct bucket starts of the future regular 30m opens, anchored at 09:30 America/New_York. Equity 1D is 00:00 America/New_York of each following session day. Equity 1W and 1M are 00:00 America/New_York, stepped by a calendar week (7 days) and a calendar month from the last bar's New York date. Those 1W and 1M stamps are labels for the model's time features. They are not exchange-verified session dates. A horizon the calendar cannot cover is `models.horizon_beyond_calendar`.

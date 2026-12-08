@@ -1,0 +1,230 @@
+{
+  "spike": "3",
+  "status": "running",
+  "quick": false,
+  "owner_command": "QUANTORA_DATA_DIR=$(mktemp -d) QUANTORA_HF_CACHE=/tmp/quantora-phase3a-kronos-R7t7/hf/hub HF_HUB_OFFLINE=1 engine/workers/kronos/.venv/bin/python engine/bench/phase3b/spike3_contract.py",
+  "sampling": {
+    "T": 1.0,
+    "top_k": 0,
+    "top_p": 0.9,
+    "sample_count_default": 1
+  },
+  "seed_for": "((run_seed * 0x9E3779B1) ^ (first_sample * 0x85EBCA6B)) & 0x7FFFFFFF",
+  "machine": {
+    "chip": "Apple M3 Pro",
+    "memory_bytes": 19327352832,
+    "macos": "27.2.1",
+    "python": "3.12.4",
+    "torch": "2.15.0",
+    "git_commit": "6befd8f9778c44f162aabcecdeb426726a98db24",
+    "git_dirty": true
+  },
+  "mps_available": true,
+  "cpu_load": {
+    "import_s": 0.09430291700118687,
+    "load_s": 1.4772471669966762
+  },
+  "a_513": {
+    "backend": "cpu",
+    "context": 513,
+    "compared_with": 512,
+    "horizon": 12,
+    "seed": 7,
+    "raised": false,
+    "exception": null,
+    "equal_exact": false,
+    "allclose": false,
+    "max_abs_diff": 41.74609375,
+    "long": {
+      "finite": true,
+      "shape": [
+        12,
+        6
+      ],
+      "min": 47.49944305419922,
+      "max": 65717.09375
+    },
+    "short": {
+      "finite": true,
+      "shape": [
+        12,
+        6
+      ],
+      "min": 47.5677490234375,
+      "max": 65693.9375
+    }
+  },
+  "b_flat": {
+    "horizon": 12,
+    "seed": 7,
+    "flat_ohlc_real_volume": {
+      "finite": true,
+      "shape": [
+        12,
+        6
+      ],
+      "min": 99.99998474121094,
+      "max": 109222.3359375,
+      "raised": false,
+      "exception": null
+    },
+    "flat_volume": {
+      "finite": true,
+      "shape": [
+        12,
+        6
+      ],
+      "min": 100.6716537475586,
+      "max": 105162.453125,
+      "raised": false,
+      "exception": null
+    },
+    "flat_volume_constant": 1000.0,
+    "short_contexts": {
+      "1": {
+        "finite": true,
+        "shape": [
+          12,
+          6
+        ],
+        "min": 99.94024658203125,
+        "max": 79812.203125,
+        "raised": false,
+        "exception": null
+      },
+      "2": {
+        "finite": true,
+        "shape": [
+          12,
+          6
+        ],
+        "min": 99.95699310302734,
+        "max": 131260.75,
+        "raised": false,
+        "exception": null
+      },
+      "8": {
+        "finite": true,
+        "shape": [
+          12,
+          6
+        ],
+        "min": 97.20682525634766,
+        "max": 171620.125,
+        "raised": false,
+        "exception": null
+      },
+      "32": {
+        "finite": true,
+        "shape": [
+          12,
+          6
+        ],
+        "min": 82.41034698486328,
+        "max": 77792.796875,
+        "raised": false,
+        "exception": null
+      },
+      "64": {
+        "finite": true,
+        "shape": [
+          12,
+          6
+        ],
+        "min": 78.97881317138672,
+        "max": 81934.7109375,
+        "raised": false,
+        "exception": null
+      }
+    }
+  },
+  "c_timestamps": {
+    "backend": "cpu",
+    "context": 256,
+    "horizon": 24,
+    "samples": 20,
+    "bars_per_day": 13,
+    "session": "09:30-15:30 America/New_York",
+    "window_start": "2026-02-24 09:30:00-05:00",
+    "window_end": "2026-03-23 13:30:00-04:00",
+    "utc_hours_of_0930": [
+      13,
+      14
+    ],
+    "includes_pre_dst_2026_03_06": true,
+    "includes_post_dst_2026_03_09": true,
+    "tz_vs_tz": {
+      "median_abs_diff_of_median_close_path": 1.9816036224365234,
+      "mean_cross_sample_std": 2.090170874483653,
+      "ratio": 0.948058193053738,
+      "abs_diff_of_median_close_at_horizon": 3.3057022094726562,
+      "cross_sample_std_at_horizon": 2.349994942898371,
+      "ratio_at_horizon": 1.4066848183918055
+    },
+    "seed_vs_seed": {
+      "median_abs_diff_of_median_close_path": 0.7758731842041016,
+      "mean_cross_sample_std": 2.090170874483653,
+      "ratio": 0.3712008399293048,
+      "abs_diff_of_median_close_at_horizon": 0.4778289794921875,
+      "cross_sample_std_at_horizon": 2.349994942898371,
+      "ratio_at_horizon": 0.2033319181967499,
+      "run_seeds": [
+        7,
+        8
+      ]
+    },
+    "per_sample_seeds": "seed_for(run_seed, i)",
+    "gap": {
+      "raised": false,
+      "exception": null,
+      "finite": true,
+      "shape": [
+        24,
+        6
+      ],
+      "min": 61.70661926269531,
+      "max": 70013.4921875,
+      "bars": 243,
+      "missing_day": "2026-03-04"
+    },
+    "ny_finite": true,
+    "utc_finite": true
+  },
+  "d_volume": {
+    "backend": "cpu",
+    "context": 128,
+    "horizon": 24,
+    "samples": 20,
+    "run_seed": 7,
+    "real_vs_omitted": {
+      "median_close_real": 78.84661102294922,
+      "median_close_other": 81.08638000488281,
+      "shift_real_minus_other": -2.2397689819335938,
+      "cross_sample_std_real": 2.762312137061884,
+      "cross_sample_std_other": 1.7068959584791188,
+      "shift_over_real_std": -0.8108312423794038
+    },
+    "real_vs_zero": {
+      "median_close_real": 78.84661102294922,
+      "median_close_other": 81.08638000488281,
+      "shift_real_minus_other": -2.2397689819335938,
+      "cross_sample_std_real": 2.762312137061884,
+      "cross_sample_std_other": 1.7068959584791188,
+      "shift_over_real_std": -0.8108312423794038
+    },
+    "omitted_equals_zero_exact": true,
+    "omitted_equals_zero_allclose": true,
+    "amount_supplied_vs_derived": {
+      "formula": "amount = volume * mean(open, high, low, close)",
+      "equal_exact": true,
+      "allclose": true,
+      "max_abs_diff": 0.0
+    },
+    "finite": {
+      "real": true,
+      "zero": true,
+      "omitted": true,
+      "amount_supplied": true
+    }
+  }
+}

@@ -42,7 +42,7 @@ from quantora_engine.models.errors import ModelError
 from quantora_engine.models.inputs import ModelInput, build_model_input
 from quantora_engine.models.install import INSTALL_TASK, matching, weight_path
 from quantora_engine.models.registry import missing_parts, require_environment, worker_command
-from quantora_engine.models.sink import MemorySink
+from quantora_engine.models.sink import ForecastSink, MemorySink
 from quantora_engine.models.sizing import (
     BATCH_DEADLINE_S,
     CANCEL_GRACE_S,
@@ -206,6 +206,19 @@ class ForecastResult:
     notes: list[str] = field(default_factory=list)
     timings: dict[str, Any] = field(default_factory=dict)
     peak_footprint_mb: int | None = None
+    channels: list[str] = field(default_factory=list)
+    ts_future: np.ndarray | None = None
+    request: dict[str, Any] = field(default_factory=dict)
+    distribution: str = "sample_paths"
+    resources: dict[str, Any] = field(default_factory=dict)
+    revision: str | None = None
+    weights_sha256: str | None = None
+    code_commit: str | None = None
+    model_name: str = ""
+    backend_requested: str = "auto"
+    backend_used: str = "cpu"
+    evaluation_id: str | None = None
+    origin_index: int | None = None
 
 
 class ModelManager:
@@ -217,7 +230,7 @@ class ModelManager:
         self._inputs: dict[str, tuple[np.ndarray, list[str]]] = {}
         self._lane = asyncio.Lock()
         self._pumping = False
-        self.sink = MemorySink()
+        self.sink: ForecastSink = MemorySink()
         self.cancel_grace = CANCEL_GRACE_S
         self.handshake_timeout = HANDSHAKE_TIMEOUT_S
         self.unload_grace = UNLOAD_GRACE_S
@@ -708,6 +721,12 @@ class ModelManager:
             "forecast_ms": (time.perf_counter() - started) * 1000,
             "per_batch_ms": [float(item.ms) for item in batches],
         }
+        resolved = request.model_dump()
+        resolved["samples"] = samples
+        resolved["seed"] = seed
+        resolved["source"] = source
+        resolved["as_of"] = built.last_ts
+        weight = next((item for item in spec.weights if item.path == "model.safetensors"), None)
         return ForecastResult(
             run_id,
             request.model_id,
@@ -717,6 +736,17 @@ class ModelManager:
             notes,
             timings,
             None,
+            channels=list(channels),
+            ts_future=np.ascontiguousarray(built.ts_future, dtype=np.int64),
+            request=resolved,
+            distribution=spec.outputs,
+            resources={"peak_footprint_mb": None, "notes": list(notes)},
+            revision=None if weight is None else weight.revision,
+            weights_sha256=None if weight is None else weight.sha256,
+            code_commit=spec.code_commit,
+            model_name=spec.name,
+            backend_requested=request.backend,
+            backend_used=slot.backend or "cpu",
         )
 
     async def _sample_footprint(self, slot: _Slot, stop: asyncio.Event, peaks: list[int]) -> None:

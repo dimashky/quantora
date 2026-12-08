@@ -1005,6 +1005,67 @@
         "title": "DrawdownNow",
         "type": "object"
       },
+      "EvaluationBody": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "additionalProperties": true,
+            "title": "Config",
+            "type": "object"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "integer"
+          },
+          "forecast_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Forecast Ids",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metrics"
+          },
+          "origin_index": {
+            "title": "Origin Index",
+            "type": "integer"
+          },
+          "small_sample": {
+            "title": "Small Sample",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "status",
+          "origin_index",
+          "small_sample",
+          "config",
+          "metrics",
+          "forecast_ids"
+        ],
+        "title": "EvaluationBody",
+        "type": "object"
+      },
       "EvidenceMeta": {
         "properties": {
           "adjust": {
@@ -1263,6 +1324,340 @@
           "description"
         ],
         "title": "FeatureDef",
+        "type": "object"
+      },
+      "ForecastDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "c": {
+            "title": "C",
+            "type": "integer"
+          },
+          "channels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "checksum": {
+            "title": "Checksum",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "integer"
+          },
+          "distribution": {
+            "title": "Distribution",
+            "type": "string"
+          },
+          "evidence": {
+            "additionalProperties": true,
+            "title": "Evidence",
+            "type": "object"
+          },
+          "h": {
+            "title": "H",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "model_name": {
+            "title": "Model Name",
+            "type": "string"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "outcomes": {
+            "items": {
+              "$ref": "#/components/schemas/OutcomePoint"
+            },
+            "title": "Outcomes",
+            "type": "array"
+          },
+          "request": {
+            "additionalProperties": true,
+            "title": "Request",
+            "type": "object"
+          },
+          "resources": {
+            "additionalProperties": true,
+            "title": "Resources",
+            "type": "object"
+          },
+          "timings": {
+            "additionalProperties": true,
+            "title": "Timings",
+            "type": "object"
+          },
+          "ts_future": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Ts Future",
+            "type": "array"
+          },
+          "values": {
+            "items": {
+              "items": {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "model_id",
+          "model_name",
+          "distribution",
+          "channels",
+          "n",
+          "h",
+          "c",
+          "checksum",
+          "request",
+          "evidence",
+          "timings",
+          "resources",
+          "ts_future",
+          "values",
+          "outcomes"
+        ],
+        "title": "ForecastDetail",
+        "type": "object"
+      },
+      "ForecastRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "adjust": {
+            "default": "split",
+            "enum": [
+              "raw",
+              "split"
+            ],
+            "title": "Adjust",
+            "type": "string"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "backend": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "cpu"
+            ],
+            "title": "Backend",
+            "type": "string"
+          },
+          "context_bars": {
+            "title": "Context Bars",
+            "type": "integer"
+          },
+          "horizon": {
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "integer"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "quantiles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantiles"
+          },
+          "sample_batch": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Batch"
+          },
+          "samples": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Samples"
+          },
+          "sampling": {
+            "$ref": "#/components/schemas/Sampling"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "sessions": {
+            "default": "regular",
+            "enum": [
+              "regular",
+              "all"
+            ],
+            "title": "Sessions",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "tf": {
+            "title": "Tf",
+            "type": "string"
+          },
+          "volume": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "omit"
+            ],
+            "title": "Volume",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_id",
+          "instrument_id",
+          "tf",
+          "context_bars",
+          "horizon"
+        ],
+        "title": "ForecastRequest",
+        "type": "object"
+      },
+      "ForecastSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "c": {
+            "title": "C",
+            "type": "integer"
+          },
+          "channels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "checksum": {
+            "title": "Checksum",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "integer"
+          },
+          "distribution": {
+            "title": "Distribution",
+            "type": "string"
+          },
+          "h": {
+            "title": "H",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "model_name": {
+            "title": "Model Name",
+            "type": "string"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "model_id",
+          "model_name",
+          "distribution",
+          "channels",
+          "n",
+          "h",
+          "c",
+          "checksum"
+        ],
+        "title": "ForecastSummary",
+        "type": "object"
+      },
+      "ForecastsCleared": {
+        "additionalProperties": false,
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "title": "ForecastsCleared",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -2768,6 +3163,37 @@
         "title": "Omitted",
         "type": "object"
       },
+      "OutcomePoint": {
+        "additionalProperties": false,
+        "properties": {
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "boolean"
+          },
+          "ts": {
+            "title": "Ts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ts",
+          "close",
+          "pending"
+        ],
+        "title": "OutcomePoint",
+        "type": "object"
+      },
       "OutputDef": {
         "properties": {
           "kind": {
@@ -3765,6 +4191,28 @@
           "corr"
         ],
         "title": "RollingPoint",
+        "type": "object"
+      },
+      "Sampling": {
+        "additionalProperties": false,
+        "properties": {
+          "temperature": {
+            "default": 1.0,
+            "title": "Temperature",
+            "type": "number"
+          },
+          "top_k": {
+            "default": 0,
+            "title": "Top K",
+            "type": "integer"
+          },
+          "top_p": {
+            "default": 0.9,
+            "title": "Top P",
+            "type": "number"
+          }
+        },
+        "title": "Sampling",
         "type": "object"
       },
       "ScanBody": {
@@ -5062,6 +5510,20 @@
           "profile"
         ],
         "title": "SystemStatus",
+        "type": "object"
+      },
+      "TaskAccepted": {
+        "additionalProperties": false,
+        "properties": {
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id"
+        ],
+        "title": "TaskAccepted",
         "type": "object"
       },
       "TaskError": {
@@ -6717,6 +7179,89 @@
         ]
       }
     },
+    "/evaluations": {
+      "post": {
+        "operationId": "create_evaluation_evaluations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForecastRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Evaluation",
+        "tags": [
+          "forecasts"
+        ]
+      }
+    },
+    "/evaluations/{evaluation_id}": {
+      "get": {
+        "operationId": "get_evaluation_evaluations__evaluation_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Evaluation",
+        "tags": [
+          "forecasts"
+        ]
+      }
+    },
     "/export": {
       "post": {
         "operationId": "start_export_export_post",
@@ -6755,6 +7300,133 @@
         "summary": "Start Export",
         "tags": [
           "jobs"
+        ]
+      }
+    },
+    "/forecasts": {
+      "get": {
+        "operationId": "list_forecasts_forecasts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ForecastSummary"
+                  },
+                  "title": "Response List Forecasts Forecasts Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Forecasts",
+        "tags": [
+          "forecasts"
+        ]
+      },
+      "post": {
+        "operationId": "create_forecast_forecasts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForecastRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Forecast",
+        "tags": [
+          "forecasts"
+        ]
+      }
+    },
+    "/forecasts/clear": {
+      "post": {
+        "operationId": "clear_forecasts_forecasts_clear_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForecastsCleared"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Clear Forecasts",
+        "tags": [
+          "forecasts"
+        ]
+      }
+    },
+    "/forecasts/{forecast_id}": {
+      "get": {
+        "operationId": "get_forecast_forecasts__forecast_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forecast_id",
+            "required": true,
+            "schema": {
+              "title": "Forecast Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForecastDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Forecast",
+        "tags": [
+          "forecasts"
         ]
       }
     },

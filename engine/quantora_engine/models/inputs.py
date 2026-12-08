@@ -6,7 +6,7 @@ from calendar import monthrange
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, Protocol
 
 import numpy as np
 import pyarrow as pa
@@ -17,12 +17,17 @@ from quantora_engine.data.calendar import NY, SessionCalendar
 from quantora_engine.data.coverage import Coverage, CoverageRepo
 from quantora_engine.data.flags import GAP_BIT, KIND_BITS, MISSING_VOLUME_BIT, flag_page
 from quantora_engine.data.providers.base import bar_end_ms
-from quantora_engine.models.catalog import ModelSpec
 from quantora_engine.models.contract import ForecastRequest, context_hash
 from quantora_engine.models.errors import ModelError
 
 if TYPE_CHECKING:
     from quantora_engine.context import EngineContext
+
+
+class ContextSpec(Protocol):
+    @property
+    def min_context(self) -> int: ...
+
 
 _Market = Literal["crypto", "equity"]
 _TurnoverKind = Literal["measured", "derived_by_model", "none"]
@@ -99,7 +104,7 @@ def build_model_input(
     )
 
 
-def load_context(ectx: EngineContext, request: ForecastRequest, spec: ModelSpec) -> ModelInput:
+def load_context(ectx: EngineContext, request: ForecastRequest, spec: ContextSpec) -> ModelInput:
     """Read one context window from the store. Call it with asyncio.to_thread."""
     repo = CoverageRepo(ectx.market_db)
     source = request.source or repo.primary_source(request.instrument_id, request.tf)

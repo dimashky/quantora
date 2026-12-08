@@ -124,10 +124,19 @@ Plan: `docs/superpowers/plans/2026-12-08-phase2f-scanner.md`. Design: `docs/supe
 Plan: `docs/superpowers/plans/2026-12-07-phase3a-models.md`. Design: `docs/superpowers/specs/2026-12-07-phase3a-models-design.md`. Rulings: `docs/superpowers/rulings/2026-12-07-phase3a-rulings.md`.
 - **Platform (in code, final review not run):** a separate model memory pool, a stdio JSON protocol with Arrow IPC arrays, a fake worker, hash-checked downloads limited to `huggingface.co` and `us.aws.cdn.hf.co`, migration 005, install task, and `/models` load and unload. The engine does not import torch. Kronos-base was pinned from the spike and answered `models.no_worker` until plan 3B. No Forecast Lab screen.
 
-## Phase 3B Official Kronos adapter (branch `feat/phase3b-kronos`; pending the owner's merge)
+## Phase 3B Official Kronos adapter (merged on local main as `948a32c`)
 
 Plan: `docs/superpowers/plans/2026-12-07-phase3b-kronos.md`. Design: `docs/superpowers/specs/2026-12-07-phase3b-kronos-design.md`. Rulings: `docs/superpowers/rulings/2026-12-07-phase3b-rulings.md`.
 
-- **Adapter (in code on this branch):** official Kronos vendored at `67b630e67f6a18c9e9be918d9b4337c960db1e9a` (`vendor_tree_sha256` `5a0704cdd708803d8fc6b518f7477d5e207a0f83fc38156c4e867de6f46ea4eb`), its own worker environment (torch 2.15.0; the engine does not import torch), forecast inputs from stored bars, MPS preferred and CPU as the recorded fallback. Catalog `peak_mb` is 2072 and residency is 2590 MiB. `SAMPLE_BATCH` is 1 on economy, balanced and performance. `CANCEL_GRACE_S` is 25 and `BATCH_DEADLINE_S` is 30. Owner checks are pending: [VERIFICATION.md](VERIFICATION.md).
+- **Adapter (merged):** official Kronos vendored at `67b630e67f6a18c9e9be918d9b4337c960db1e9a` (`vendor_tree_sha256` `5a0704cdd708803d8fc6b518f7477d5e207a0f83fc38156c4e867de6f46ea4eb`), its own worker environment (torch 2.15.0; the engine does not import torch), forecast inputs from stored bars, MPS preferred and CPU as the recorded fallback. Catalog `peak_mb` is 2072 and residency is 2590 MiB. `SAMPLE_BATCH` is 1 on economy, balanced and performance. `CANCEL_GRACE_S` is 25 and `BATCH_DEADLINE_S` is 30. Owner checks are pending: [VERIFICATION.md](VERIFICATION.md).
 - **Measurements** on an Apple M3 Pro, 18 GB (19327352832 bytes), macOS 27.2.1. This is not a 16 GB machine. The 16 GB Economy claim stays budget-argued, and the real 16 GB run remains an owner check. Files: `engine/bench/results/phase3b/spike2_memory.json` and `spike3_contract.json` (commit `988d81d`), `spike4a_protocol.json` (commit `ab32ddd`) and `spike4b_cancel.json` (commit `650aa6a`). Numbers: [HARDWARE.md](HARDWARE.md). Samples are not calibrated probabilities.
+
+## Phase 3C Baselines, storage, and evaluation (branch `feat/phase3c-evaluation`)
+
+Plan: the phase 3C evaluation plan. Design: `docs/superpowers/specs/2026-12-07-phase3a-models-design.md` §8.6. Rulings: `docs/superpowers/rulings/2026-12-08-phase3c-rulings.md`.
+
+- **Store and routes (in code):** migration `006_forecasts.sql`, interactive history of 200 rows and 256 MB, evaluations keep the last 10, outcomes joined at read time, `POST /forecasts`, `GET /forecasts`, `GET /forecasts/{id}`, `POST /forecasts/clear`, `POST /evaluations`, `GET /evaluations/{id}`. No Forecast Lab screen.
+- **Baselines (in code):** `baseline:last`, `baseline:drift`, `baseline:ma`, and `baseline:seasonal` run in process on numpy. Evidence kind is `statistical_estimate`. Spike 6 did not import statsmodels, so smoothing and ARIMA are out (`engine/bench/results/phase3c/spike6_baselines.json`).
+- **Walk-forward (in code):** one resumable task, a checkpoint between origins, a save every 5 origins, metrics on classified origins, `small_sample` below 20, and `calibrated` left false. A real Kronos walk stays marker `model`. Owner checks: [VERIFICATION.md](VERIFICATION.md).
+
 

@@ -46,8 +46,10 @@ from quantora_engine.hardware.monitor import (
     default_sample_fn,
     metrics_payload,
 )
+from quantora_engine.models.evaluation import EVAL_TASK, evaluation_handler, interrupt_abandoned
 from quantora_engine.models.install import INSTALL_TASK, install_handler
 from quantora_engine.models.manager import ModelManager, sweep_run_dirs
+from quantora_engine.models.sink import SqliteForecastSink
 from quantora_engine.models.task import FORECAST_TASK, forecast_handler
 from quantora_engine.net.gateway import MODEL_HOSTS, PROVIDER_HOSTS, EgressGateway, NetworkMode
 from quantora_engine.resources.manager import ResourceManager
@@ -56,6 +58,7 @@ from quantora_engine.resources.profiles import PROFILES, Profile, suggest_profil
 from quantora_engine.store import duckdb as market_store
 from quantora_engine.store import sqlite as app_store
 from quantora_engine.store.duckdb import CACHE_SCHEMA_VERSION, MarketDB
+from quantora_engine.store.forecasts import ForecastStore
 from quantora_engine.store.scans import ScanRepo
 from quantora_engine.store.sqlite import AppDB, AuditEntry
 from quantora_engine.tasks.queue import TASK_RETENTION_DAYS, TaskQueue
@@ -132,6 +135,7 @@ class EngineContext:
         self.symbols = SymbolUniverse(market_db)
         self.coverage = CoverageRepo(market_db)
         self.scans = ScanRepo(app_db)
+        self.forecasts = ForecastStore(app_db)
         self.analysis_cache = AnalysisCache(
             market_db, lambda: self.effective_profile().analysis_cache_mb
         )
@@ -162,7 +166,9 @@ class EngineContext:
         self.queue.register(SCAN_TASK, scan_handler(self))
         self.queue.register(INSTALL_TASK, install_handler(self))
         self.models = ModelManager(self)
+        self.models.sink = SqliteForecastSink(self.forecasts)
         self.queue.register(FORECAST_TASK, forecast_handler(self), resumable=False)
+        self.queue.register(EVAL_TASK, evaluation_handler(self))
         self.monitor = SystemMonitor(sample_fn)
         self.monitor.subscribe(self._on_sample)
 
@@ -213,6 +219,10 @@ class EngineContext:
         await asyncio.to_thread(drop_orphan_staging, self.market_db)  # unfinished imports
         await asyncio.to_thread(self._prune_audit, self.settings_cache.audit_retention_days)
         self.queue.recover()
+        try:
+            await asyncio.to_thread(interrupt_abandoned, self)
+        except Exception:
+            log.exception("Marking abandoned evaluations interrupted failed.")
         try:  # housekeeping: a failure here must not turn into a crash and a restart loop
             await asyncio.to_thread(self.queue.prune_finished, TASK_RETENTION_DAYS)
         except Exception:

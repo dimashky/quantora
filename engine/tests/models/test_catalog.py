@@ -58,7 +58,7 @@ def test_kronos_base_pin_matches_spike_json() -> None:
     spec = CATALOG["kronos-base"]
     assert spec.worker == "kronos"
     assert spec.code_commit == measured["code"]["commit"]
-    assert spec.peak_mb == 902
+    assert spec.peak_mb == 2072
     pinned = {
         (weight.repo_id, weight.path): (weight.sha256, weight.bytes) for weight in spec.weights
     }

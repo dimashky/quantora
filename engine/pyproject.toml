@@ -63,6 +63,10 @@ strict = true
 module = ["psutil", "psutil.*", "pyarrow", "pyarrow.*", "exchange_calendars", "exchange_calendars.*"]
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+module = ["pandas", "pandas.*"]
+ignore_missing_imports = true
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"

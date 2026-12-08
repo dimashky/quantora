@@ -34,6 +34,7 @@ class ForecastParams(_Strict):
     sampling: dict[str, float | int]
     channels: list[str]
     quantiles: list[float] | None = None
+    tz: str = "UTC"
 
 
 class ForecastCmd(_Strict):

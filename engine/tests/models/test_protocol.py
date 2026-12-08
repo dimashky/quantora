@@ -54,6 +54,25 @@ def _forecast() -> ForecastCmd:
     )
 
 
+def test_forecast_params_defaults_tz_to_utc_and_rejects_unknown_fields() -> None:
+    params = _forecast().params
+    assert params.tz == "UTC"
+    explicit = ForecastParams(
+        horizon=3,
+        samples=2,
+        sample_batch=2,
+        seed=7,
+        sampling={"temperature": 1.0, "top_p": 0.9, "top_k": 0},
+        channels=["close"],
+        tz="America/New_York",
+    )
+    assert explicit.tz == "America/New_York"
+    raw = json.loads(dump_line(_forecast()))
+    raw["params"]["extra"] = 1
+    with pytest.raises(ProtocolError):
+        parse_line(json.dumps(raw))
+
+
 def test_parse_rejects_unknown_field_and_unknown_type() -> None:
     bad_field = dump_line(_init())[:-1] + ',"extra":1}'
     with pytest.raises(ProtocolError):

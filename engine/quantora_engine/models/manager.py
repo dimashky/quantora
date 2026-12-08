@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
-import math
 import os
 import secrets
 import shutil
@@ -28,6 +28,7 @@ from quantora_protocol.messages import (
     Unload,
 )
 
+from quantora_engine.hardware.footprint import phys_footprint
 from quantora_engine.models.catalog import ModelSpec, get_spec
 from quantora_engine.models.contract import (
     CAVEAT_AGREEMENT,
@@ -46,8 +47,8 @@ from quantora_engine.models.sizing import (
     BATCH_DEADLINE_S,
     CANCEL_GRACE_S,
     HANDSHAKE_TIMEOUT_S,
-    RESIDENCY_SAFETY,
     UNLOAD_GRACE_S,
+    residency_mb,
 )
 from quantora_engine.models.task import FORECAST_ESTIMATE
 from quantora_engine.models.worker import WorkerFailure, WorkerProcess, load_worker_array
@@ -64,6 +65,11 @@ _NOT_READY = "The model did not become ready in time."
 _STOPPED = "The model stopped answering."
 _CANCELLED = "The forecast was cancelled."
 _UNLOADED = "The forecast was stopped because the model was unloaded."
+_FOOTPRINT_POLL_S = 0.25
+
+
+def _megabytes(nbytes: int) -> int:
+    return max(0, round(nbytes / (1024 * 1024)))
 
 
 def batch_size(profile: Any, lease: Any, requested: int) -> int:
@@ -442,10 +448,27 @@ class ModelManager:
             spec.max_horizon,
             min_context=spec.min_context,
         )
-        if run_lease is None:
-            async with self._ectx.rm.lease(FORECAST_ESTIMATE) as lease:
-                return await self._forecast(request, built, channels, samples, lease)
-        return await self._forecast(request, built, channels, samples, run_lease)
+        slot = self._slots.setdefault(request.model_id, _Slot())
+        if slot.state == "failed" and slot.error is not None:
+            raise ModelError(
+                str(slot.error["code"]),
+                str(slot.error["message"]),
+                slot.error["hint"],
+                status=409,
+            )
+        # Count the run before it waits for the lane, so Economy does not unload
+        # between two requests that were both already submitted.
+        slot.pending_runs += 1
+        self._disarm(slot)
+        try:
+            if run_lease is None:
+                async with self._ectx.rm.lease(FORECAST_ESTIMATE) as lease:
+                    return await self._forecast(request, built, channels, samples, lease)
+            return await self._forecast(request, built, channels, samples, run_lease)
+        finally:
+            slot.pending_runs = max(0, slot.pending_runs - 1)
+            if slot.pending_runs == 0 and slot.state == "ready":
+                await self._after_run(request.model_id)
 
     async def _forecast(
         self,
@@ -463,8 +486,6 @@ class ModelManager:
                 slot.error["hint"],
                 status=409,
             )
-        slot.pending_runs += 1
-        self._disarm(slot)
         run_dir = self._ectx.paths.model_tmp / uuid.uuid4().hex
         try:
             async with self._lane:
@@ -505,20 +526,52 @@ class ModelManager:
                     raise ModelError(
                         exc.code, exc.message, "The run was discarded.", status=409
                     ) from exc
-                self._remember(request.model_id, result.evidence.backend_used, ran=True)
+                self._remember(
+                    request.model_id,
+                    result.evidence.backend_used,
+                    ran=True,
+                    peak_mb=result.peak_footprint_mb,
+                )
                 return result
         finally:
             shutil.rmtree(run_dir, ignore_errors=True)
-            slot.pending_runs = max(0, slot.pending_runs - 1)
             if slot.state == "running" and not slot.abandoned:
                 self._mark(request.model_id, "ready")
-            if slot.pending_runs == 0 and slot.state == "ready":
-                await self._after_run(request.model_id)
 
     def _later(self, delay: float, callback: Any) -> asyncio.TimerHandle | None:
         return asyncio.get_running_loop().call_later(delay, callback)
 
     async def _draw(
+        self,
+        request: ForecastRequest,
+        slot: _Slot,
+        samples: int,
+        channels: list[str],
+        lease: Lease,
+        built: ModelInput,
+        run_dir: Path,
+        files: dict[str, str],
+        cold: bool,
+    ) -> ForecastResult:
+        assert slot.worker is not None and slot.weights_dir is not None
+        peaks: list[int] = []
+        stop = asyncio.Event()
+        poller = asyncio.create_task(self._sample_footprint(slot, stop, peaks))
+        result: ForecastResult | None = None
+        try:
+            result = await self._draw_forecast(
+                request, slot, samples, channels, lease, built, run_dir, files, cold
+            )
+            return result
+        finally:
+            stop.set()
+            poller.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await poller
+            if result is not None and peaks:
+                result.peak_footprint_mb = _megabytes(max(peaks))
+
+    async def _draw_forecast(
         self,
         request: ForecastRequest,
         slot: _Slot,
@@ -665,6 +718,20 @@ class ModelManager:
             timings,
             None,
         )
+
+    async def _sample_footprint(self, slot: _Slot, stop: asyncio.Event, peaks: list[int]) -> None:
+        """Sample the worker's phys_footprint every 250 ms for the life of the run."""
+        while not stop.is_set():
+            worker = slot.worker
+            pid = None if worker is None else worker.pid
+            if pid is not None:
+                footprint = await asyncio.to_thread(phys_footprint, pid)
+                if footprint is not None:
+                    peaks.append(footprint)
+            try:
+                await asyncio.wait_for(stop.wait(), _FOOTPRINT_POLL_S)
+            except TimeoutError:
+                continue
 
     async def _hold(self, lease: Lease) -> None:
         if lease.should_yield():
@@ -830,9 +897,7 @@ class ModelManager:
             )
         self._touch_verified(spec.id)
         if slot.lease_cm is None:
-            estimate = ResourceEstimate(
-                max(1, math.ceil(spec.peak_mb * RESIDENCY_SAFETY)), "model", "background"
-            )
+            estimate = ResourceEstimate(residency_mb(spec.peak_mb), "model", "background")
             entered = self._ectx.rm.lease(estimate)
             try:
                 await entered.__aenter__()

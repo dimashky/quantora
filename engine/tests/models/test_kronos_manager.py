@@ -149,7 +149,7 @@ async def test_evidence_carries_ready_versions_and_the_input(
     assert result.evidence.first_bar_ts == 0
     assert result.evidence.last_bar_ts == 7
     assert result.evidence.volume_scope == "single_venue"
-    assert result.peak_footprint_mb is None
+    assert result.peak_footprint_mb is not None and result.peak_footprint_mb > 0
     assert result.timings["load_ms"] == 1
     assert result.timings["per_batch_ms"] == [1.0, 1.0, 1.0]
     for text in (*result.evidence.caveats, result.evidence.volume_reason):

@@ -1,0 +1,10 @@
+{
+  "status": "not_run",
+  "reason": "ModuleNotFoundError: No module named 'statsmodels'",
+  "machine": "macOS-27.2.1-arm64-arm-64bit",
+  "owner_command": "cd engine && uv run --with statsmodels python bench/phase3c/spike6_baselines.py",
+  "rulings": [
+    "Ruling: statsmodels was not imported, so smoothing and ARIMA stay out of the engine.",
+    "Ruling: the engine ships last, drift, moving average, and seasonal naive on numpy."
+  ]
+}

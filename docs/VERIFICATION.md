@@ -291,3 +291,14 @@ Pending, owner-run. Measurements already on disk were made on an Apple M3 Pro, 1
 - After unload, the worker pid is gone, so `footprint` of that pid is gone. On the 18 GB machine a clean exit of `cpu-c128-h1-b1` left the pid gone (`engine/bench/results/phase3b/spike2_memory.json` key `memory_returned`, commit `988d81d`).
 - Real 16 GB Economy run at context 512, horizon 120. Not run on this 18 GB Mac. The budget argument uses the 18 GB cells in [HARDWARE.md](HARDWARE.md), including Economy's pass at batch 5 on CPU (peak 692553312 bytes) and MPS (peak 2155366032 bytes). A budget argument is not a 16 GB measurement.
 - `make e2e` was not run. Port 1420 is the user's dev app. Skip `make e2e` when port 1420 is in use.
+
+## Phase 3C owner checks
+
+Spike 6 did not import statsmodels (`engine/bench/results/phase3c/spike6_baselines.json`, status `not_run`). Smoothing and ARIMA are not in the engine. The four numpy baselines are last, drift, moving average, and seasonal naive.
+
+- `cd engine && uv run --with statsmodels python bench/phase3c/spike6_baselines.py` when the wheel is already cached. That command is not part of `make test`.
+- `POST /forecasts` with `baseline:last` on stored bars, then `GET /forecasts/{id}`. Change a future bar and read the forecast again: the joined close changes and the stored array does not.
+- `POST /evaluations` with `baseline:drift`. The finished evaluation stays uncalibrated, and fewer than 20 classified origins is `small_sample`.
+- `POST /forecasts/clear` removes interactive rows, writes an audit row, and leaves evaluation rows.
+- `cd engine && QUANTORA_HF_CACHE=<hub dir> uv run pytest -m model -q` still covers the Kronos walk. The marker stays out of `make test`.
+

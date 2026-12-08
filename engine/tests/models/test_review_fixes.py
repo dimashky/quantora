@@ -163,7 +163,7 @@ async def test_start_sweeps_stale_run_dirs(ctx: EngineContext) -> None:
         ctx.monitor.stop()
 
 
-async def test_forecast_run_uses_memory_sink_and_does_not_resume(
+async def test_forecast_run_is_stored_and_does_not_resume(
     ctx: EngineContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from quantora_engine.models.task import submit_forecast
@@ -177,8 +177,10 @@ async def test_forecast_run_uses_memory_sink_and_does_not_resume(
     estimate = json.loads(row["estimate"])
     assert estimate["memory_mb"] == 32
     assert estimate["kind"] == "io"
-    assert ctx.models.sink.saved
-    assert ctx.models.sink.saved[-1].values.shape[0] == 2
+    run_id = ctx.queue.get(task_id).result["run_id"]
+    stored = ctx.forecasts.get(run_id)
+    assert stored is not None
+    assert stored.n == 2
     ctx.app_db.execute("UPDATE tasks SET state = 'interrupted' WHERE id = ?", (task_id,))
     with pytest.raises(InvalidTaskState):
         ctx.queue.resume(task_id)

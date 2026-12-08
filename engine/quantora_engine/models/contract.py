@@ -84,7 +84,7 @@ class Calibration(_Strict):
 
 
 class ForecastEvidence(_Strict):
-    kind: Literal["model_forecast"] = "model_forecast"
+    kind: Literal["model_forecast", "statistical_estimate"] = "model_forecast"
     engine_version: str
     schema_version: int = 1
     instrument_id: int

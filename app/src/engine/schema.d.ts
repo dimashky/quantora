@@ -320,6 +320,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/evaluations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Evaluation */
+        post: operations["create_evaluation_evaluations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/evaluations/{evaluation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Evaluation */
+        get: operations["get_evaluation_evaluations__evaluation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/export": {
         parameters: {
             query?: never;
@@ -331,6 +365,58 @@ export interface paths {
         put?: never;
         /** Start Export */
         post: operations["start_export_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forecasts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Forecasts */
+        get: operations["list_forecasts_forecasts_get"];
+        put?: never;
+        /** Create Forecast */
+        post: operations["create_forecast_forecasts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forecasts/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear Forecasts */
+        post: operations["clear_forecasts_forecasts_clear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forecasts/{forecast_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Forecast */
+        get: operations["get_forecast_forecasts__forecast_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1242,6 +1328,29 @@ export interface components {
             /** Label */
             label: ("correction" | "recovery" | "none") | null;
         };
+        /** EvaluationBody */
+        EvaluationBody: {
+            /** Config */
+            config: {
+                [key: string]: unknown;
+            };
+            /** Created At */
+            created_at: number;
+            /** Forecast Ids */
+            forecast_ids: string[];
+            /** Id */
+            id: string;
+            /** Metrics */
+            metrics: {
+                [key: string]: unknown;
+            } | null;
+            /** Origin Index */
+            origin_index: number;
+            /** Small Sample */
+            small_sample: boolean;
+            /** Status */
+            status: string;
+        };
         /** EvidenceMeta */
         EvidenceMeta: {
             /** Adjust */
@@ -1343,6 +1452,129 @@ export interface components {
             needs_volume: boolean;
             /** Unit */
             unit: string;
+        };
+        /** ForecastDetail */
+        ForecastDetail: {
+            /** C */
+            c: number;
+            /** Channels */
+            channels: string[];
+            /** Checksum */
+            checksum: string;
+            /** Created At */
+            created_at: number;
+            /** Distribution */
+            distribution: string;
+            /** Evidence */
+            evidence: {
+                [key: string]: unknown;
+            };
+            /** H */
+            h: number;
+            /** Id */
+            id: string;
+            /** Model Id */
+            model_id: string;
+            /** Model Name */
+            model_name: string;
+            /** N */
+            n: number;
+            /** Outcomes */
+            outcomes: components["schemas"]["OutcomePoint"][];
+            /** Request */
+            request: {
+                [key: string]: unknown;
+            };
+            /** Resources */
+            resources: {
+                [key: string]: unknown;
+            };
+            /** Timings */
+            timings: {
+                [key: string]: unknown;
+            };
+            /** Ts Future */
+            ts_future: number[];
+            /** Values */
+            values: number[][][];
+        };
+        /** ForecastRequest */
+        ForecastRequest: {
+            /**
+             * Adjust
+             * @default split
+             * @enum {string}
+             */
+            adjust: "raw" | "split";
+            /** As Of */
+            as_of?: number | null;
+            /**
+             * Backend
+             * @default auto
+             * @enum {string}
+             */
+            backend: "auto" | "cpu";
+            /** Context Bars */
+            context_bars: number;
+            /** Horizon */
+            horizon: number;
+            /** Instrument Id */
+            instrument_id: number;
+            /** Model Id */
+            model_id: string;
+            /** Quantiles */
+            quantiles?: number[] | null;
+            /** Sample Batch */
+            sample_batch?: number | null;
+            /** Samples */
+            samples?: number | null;
+            sampling?: components["schemas"]["Sampling"];
+            /** Seed */
+            seed?: number | null;
+            /**
+             * Sessions
+             * @default regular
+             * @enum {string}
+             */
+            sessions: "regular" | "all";
+            /** Source */
+            source?: string | null;
+            /** Tf */
+            tf: string;
+            /**
+             * Volume
+             * @default auto
+             * @enum {string}
+             */
+            volume: "auto" | "omit";
+        };
+        /** ForecastSummary */
+        ForecastSummary: {
+            /** C */
+            c: number;
+            /** Channels */
+            channels: string[];
+            /** Checksum */
+            checksum: string;
+            /** Created At */
+            created_at: number;
+            /** Distribution */
+            distribution: string;
+            /** H */
+            h: number;
+            /** Id */
+            id: string;
+            /** Model Id */
+            model_id: string;
+            /** Model Name */
+            model_name: string;
+            /** N */
+            n: number;
+        };
+        /** ForecastsCleared */
+        ForecastsCleared: {
+            /** Deleted */
+            deleted: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1858,6 +2090,15 @@ export interface components {
             /** Tf */
             tf: string;
         };
+        /** OutcomePoint */
+        OutcomePoint: {
+            /** Close */
+            close: number | null;
+            /** Pending */
+            pending: boolean;
+            /** Ts */
+            ts: number;
+        };
         /** OutputDef */
         OutputDef: {
             /**
@@ -2182,6 +2423,24 @@ export interface components {
             corr: number | null;
             /** Ts */
             ts: number;
+        };
+        /** Sampling */
+        Sampling: {
+            /**
+             * Temperature
+             * @default 1
+             */
+            temperature: number;
+            /**
+             * Top K
+             * @default 0
+             */
+            top_k: number;
+            /**
+             * Top P
+             * @default 0.9
+             */
+            top_p: number;
         };
         /** ScanBody */
         ScanBody: {
@@ -2595,6 +2854,11 @@ export interface components {
             pressure: components["schemas"]["Pressure"];
             profile: components["schemas"]["ProfileStatus"];
             resources: components["schemas"]["Resources"];
+        };
+        /** TaskAccepted */
+        TaskAccepted: {
+            /** Task Id */
+            task_id: string;
         };
         /** TaskError */
         TaskError: {
@@ -3326,6 +3590,70 @@ export interface operations {
             };
         };
     };
+    create_evaluation_evaluations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForecastRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_evaluation_evaluations__evaluation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                evaluation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     start_export_export_post: {
         parameters: {
             query?: never;
@@ -3346,6 +3674,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_forecasts_forecasts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForecastSummary"][];
+                };
+            };
+        };
+    };
+    create_forecast_forecasts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForecastRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_forecasts_forecasts_clear_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForecastsCleared"];
+                };
+            };
+        };
+    };
+    get_forecast_forecasts__forecast_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                forecast_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForecastDetail"];
                 };
             };
             /** @description Validation Error */

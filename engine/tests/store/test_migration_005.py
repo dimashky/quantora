@@ -11,7 +11,8 @@ def test_migration_005_on_populated_004(tmp_path: Path) -> None:
     partial = tmp_path / "migrations"
     partial.mkdir()
     for path in sorted(DEFAULT_MIGRATIONS.glob("*.sql")):
-        if path.name.startswith("005"):
+        version = path.name.split("_", 1)[0]
+        if version.isdigit() and int(version) >= 5:
             continue
         shutil.copy(path, partial / path.name)
     db_path = tmp_path / "app.sqlite"

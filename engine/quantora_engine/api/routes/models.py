@@ -1,4 +1,4 @@
-"""Model catalog, install, load, and unload. There is no public forecast route."""
+"""Model catalog, install, load, and unload."""
 
 from typing import Literal
 

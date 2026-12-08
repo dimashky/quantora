@@ -205,7 +205,7 @@ async def test_store_forecast_completes_and_releases_leases(
             await asyncio.sleep(0.01)
     record = ctx.queue.get(task_id)
     assert record.state.value == "completed", record.error
-    assert ctx.models.sink.saved
+    assert ctx.forecasts.get(str(record.result["run_id"])) is not None
     snap = ctx.rm.snapshot()
     assert snap["model_used_mb"] == 0
     assert snap["used_mb"] == 0

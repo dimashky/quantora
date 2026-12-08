@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from quantora_engine.models.baselines import baseline_spec, forecast_baseline, is_baseline
 from quantora_engine.models.catalog import get_spec
 from quantora_engine.models.contract import ForecastRequest
 from quantora_engine.models.inputs import load_context
@@ -37,7 +38,7 @@ def submit_forecast(
 
 
 def submit_forecast_request(ectx: EngineContext, request: ForecastRequest) -> str:
-    """Queue a forecast that reads its context from the store. No public route."""
+    """Queue a forecast that reads its context from the store."""
     return ectx.queue.submit(
         FORECAST_TASK,
         {"request": request.model_dump()},
@@ -51,14 +52,25 @@ def forecast_handler(
 ) -> Callable[[TaskContext, dict[str, Any]], Awaitable[None]]:
     async def handler(task: TaskContext, params: dict[str, Any]) -> None:
         request = ForecastRequest.model_validate(params["request"])
-        if "key" in params:
+        if is_baseline(request.model_id):
+            spec = baseline_spec(request.model_id)
+            if "key" in params:
+                values, _channels = ectx.models.pop_input(str(params["key"]))
+                from quantora_engine.models.manager import prepare_input
+
+                built = prepare_input(request, values)
+            else:
+                built = await asyncio.to_thread(load_context, ectx, request, spec)
+            samples = request.samples or ectx.rm.profile.default_samples
+            result = forecast_baseline(request, built, samples)
+        elif "key" in params:
             values, channels = ectx.models.pop_input(str(params["key"]))
             result = await ectx.models.forecast(request, values, channels, run_lease=task.lease)
         else:
-            spec = get_spec(request.model_id)
-            built = await asyncio.to_thread(load_context, ectx, request, spec)
+            spec_model = get_spec(request.model_id)
+            built = await asyncio.to_thread(load_context, ectx, request, spec_model)
             result = await ectx.models.forecast_input(
-                request, built, list(spec.channels), run_lease=task.lease
+                request, built, list(spec_model.channels), run_lease=task.lease
             )
         saved = await ectx.models.sink.save(result)
         task.set_result({"run_id": saved})

@@ -46,6 +46,8 @@ def add_origin(
     highs: np.ndarray | None,
     forecast_ms: float,
     peak_mb: int | None,
+    interval_low: float | None = None,
+    interval_high: float | None = None,
 ) -> None:
     """Fold one classified origin into `accum`. `predicted` and `actual` are one close per step."""
     error = predicted.astype(np.float64) - actual.astype(np.float64)
@@ -67,6 +69,10 @@ def add_origin(
     if peak_mb is not None:
         previous = accum["peak_mb"]
         accum["peak_mb"] = int(peak_mb) if previous is None else max(int(previous), int(peak_mb))
+    if interval_low is not None:
+        accum["interval_low"] = float(interval_low)
+    if interval_high is not None:
+        accum["interval_high"] = float(interval_high)
 
 
 def metrics_from(
@@ -88,6 +94,8 @@ def metrics_from(
         "forecast_ms": float(accum["forecast_ms"]),
         "elapsed_ms": elapsed_ms,
         "peak_mb": accum["peak_mb"],
+        "interval_low": accum.get("interval_low"),
+        "interval_high": accum.get("interval_high"),
         "calibration": {
             "calibrated": False,
             "evaluation_id": evaluation_id,

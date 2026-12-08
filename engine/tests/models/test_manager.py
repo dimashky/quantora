@@ -27,7 +27,7 @@ def _spec(body: bytes, *, worker: str | None, model_id: str = "fake-model") -> M
         licence="test",
         outputs="sample_paths",
         channels=("close",),
-        uses_volume=False,
+        uses_volume=True,
         max_context=512,
         min_context=8,
         max_horizon=48,
@@ -165,6 +165,29 @@ async def test_second_model_queues_while_first_runs(
     await _until(lambda: ctx.models.status(second.id)["state"] == "ready")
     await ctx.models.unload(second.id)
     assert ctx.rm.snapshot()["model_used_mb"] == 0
+
+
+async def test_a_second_forecast_waits_until_the_first_releases_the_lane(
+    ctx: EngineContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = _spec(b"{}", worker="fake", model_id="lane-a")
+    second = _spec(b"{}", worker="fake", model_id="lane-b")
+    _pin(ctx, first, b"{}", monkeypatch)
+    _pin(ctx, second, b"{}", monkeypatch)
+    _scenario(ctx, first.id, '{"delay_s": 0.4}')
+    await ctx.models.load(first.id, "cpu")
+    await ctx.models.load(second.id, "cpu")
+    running = asyncio.create_task(
+        ctx.models.forecast(_request(first.id), np.zeros((8, 5)), ["close"])
+    )
+    await _until(lambda: ctx.models.status(first.id)["state"] == "running")
+    started = time.perf_counter()
+    await ctx.models.forecast(_request(second.id), np.zeros((8, 5)), ["close"])
+    waited = time.perf_counter() - started
+    await running
+    assert waited >= 0.2
+    await ctx.models.unload(first.id)
+    await ctx.models.unload(second.id)
 
 
 async def test_balanced_idle_timer_keeps_then_unloads(

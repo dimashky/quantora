@@ -45,7 +45,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = '-m "not live and not model"'
 testpaths = ["tests"]
-pythonpath = ["workers/kronos"]
+pythonpath = ["workers/kronos", "workers/chronos"]
 markers = [
     "live: hits real provider APIs (opt-in, deselected by default)",
     "model: real model weights and the Kronos pin (opt-in, deselected by default)",

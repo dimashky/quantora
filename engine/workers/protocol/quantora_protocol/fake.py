@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -36,6 +36,27 @@ def _scenario(weights_dir: str) -> dict[str, Any]:
         return {}
     loaded = json.loads(path.read_text(encoding="utf-8"))
     return loaded if isinstance(loaded, dict) else {}
+
+
+def _outputs(scenario: dict[str, Any]) -> Literal["sample_paths", "quantiles"]:
+    if scenario.get("quantile_levels") is not None:
+        return "quantiles"
+    return "sample_paths"
+
+
+def _record_files(weights_dir: str, cmd: ForecastCmd) -> None:
+    columns: int | None = None
+    context_name = cmd.files.get("context")
+    if context_name is not None:
+        try:
+            context = read_array(Path(cmd.out_dir) / context_name, Path(cmd.out_dir))
+            columns = int(context.shape[1]) if context.ndim == 2 else 1
+        except (OSError, ValueError, KeyError, RuntimeError):
+            columns = None
+    (Path(weights_dir) / "files.json").write_text(
+        json.dumps({"files": cmd.files, "context_columns": columns, "tz": cmd.params.tz}),
+        encoding="utf-8",
+    )
 
 
 def _emit(message: object) -> None:
@@ -95,7 +116,7 @@ class FakeAdapter:
             versions=Versions(python="3.12", torch="none", adapter="fake"),
             load_ms=1,
             footprint_bytes=1024,
-            outputs="sample_paths",
+            outputs=_outputs(self.scenario),
         )
 
     def run(self, cmd: ForecastCmd, cancel: threading.Event) -> None:
@@ -113,21 +134,33 @@ class FakeAdapter:
             _emit(Cancelled(run_id=cmd.run_id, completed_samples=0))
             return
         params = cmd.params
+        levels = scenario.get("quantile_levels")
+        if isinstance(levels, list):
+            chosen = params.quantiles if params.quantiles is not None else levels
+            count = len(chosen)
+            values = np.empty((count, params.horizon, 1), dtype=np.float64)
+            for row, level in enumerate(chosen):
+                values[row, :, 0] = float(level)
+            name = "batch-0.arrow"
+            write_array(Path(cmd.out_dir) / name, values)
+            _emit(
+                Batch(
+                    run_id=cmd.run_id,
+                    index=0,
+                    first_sample=0,
+                    count=count,
+                    file=name,
+                    ms=1,
+                )
+            )
+            _emit(Done(run_id=cmd.run_id, ms_total=1, samples=count))
+            if self.weights_dir:
+                _record_files(self.weights_dir, cmd)
+            return
         if self.weights_dir:
             with (Path(self.weights_dir) / "batches.txt").open("a", encoding="utf-8") as handle:
                 handle.write(f"{params.samples},{params.sample_batch}\n")
-            columns: int | None = None
-            context_name = cmd.files.get("context")
-            if context_name is not None:
-                try:
-                    context = read_array(Path(cmd.out_dir) / context_name, Path(cmd.out_dir))
-                    columns = int(context.shape[1]) if context.ndim == 2 else 1
-                except (OSError, ValueError, KeyError, RuntimeError):
-                    columns = None
-            (Path(self.weights_dir) / "files.json").write_text(
-                json.dumps({"files": cmd.files, "context_columns": columns, "tz": params.tz}),
-                encoding="utf-8",
-            )
+            _record_files(self.weights_dir, cmd)
         first = 0
         index = 0
         while first < params.samples:

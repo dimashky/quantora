@@ -43,6 +43,7 @@ class ModelSpec:
     code_repo: str | None = None
     code_commit: str | None = None
     vendor_tree_sha256: str | None = None
+    quantile_levels: tuple[float, ...] = ()
 
 
 def _kronos_base() -> ModelSpec:
@@ -100,6 +101,47 @@ def _kronos_base() -> ModelSpec:
     )
 
 
+def _chronos_bolt_small() -> ModelSpec:
+    """Pins from spike 5.
+
+    `peak_mb` is the CPU footprint in MiB, times the residency factor, rounded up.
+    See engine/bench/results/phase3d/spike5_alternative.json (peak 543262256 bytes).
+    """
+    revision = "772f3d25d38aec6d914c8949dab4462e2d46f5d8"
+    return ModelSpec(
+        id="chronos-bolt-small",
+        name="Chronos-Bolt small",
+        family="chronos",
+        variant="bolt-small",
+        licence="Apache-2.0",
+        outputs="quantiles",
+        channels=("close",),
+        uses_volume=False,
+        max_context=2048,
+        min_context=1,
+        max_horizon=64,
+        weights=(
+            WeightFile(
+                "amazon/chronos-bolt-small",
+                revision,
+                "config.json",
+                "9ca0ebbe049ccebacb0546361e8aa728f0cf104cd18d1838d78d296aa317bd21",
+                1121,
+            ),
+            WeightFile(
+                "amazon/chronos-bolt-small",
+                revision,
+                "model.safetensors",
+                "06a6a19bbe74bc10a9cd193bd4bf2bf638ae07f7e0d51653ae7ab8ea968a21dd",
+                190888824,
+            ),
+        ),
+        worker="chronos",
+        peak_mb=648,
+        quantile_levels=(0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9),
+    )
+
+
 def resolve_url(weight: WeightFile) -> str:
     return f"https://huggingface.co/{weight.repo_id}/resolve/{weight.revision}/{weight.path}"
 
@@ -145,7 +187,9 @@ def build_catalog(specs: dict[str, ModelSpec]) -> dict[str, ModelSpec]:
     return dict(specs)
 
 
-CATALOG: dict[str, ModelSpec] = build_catalog({"kronos-base": _kronos_base()})
+CATALOG: dict[str, ModelSpec] = build_catalog(
+    {"kronos-base": _kronos_base(), "chronos-bolt-small": _chronos_bolt_small()}
+)
 
 
 def get_spec(model_id: str) -> ModelSpec:

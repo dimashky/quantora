@@ -33,10 +33,14 @@ from quantora_engine.models.catalog import ModelSpec, get_spec
 from quantora_engine.models.contract import (
     CAVEAT_AGREEMENT,
     CAVEAT_PATHS,
+    CAVEAT_QUANTILES,
+    QUANTILE_SAMPLES_NOTE,
     ForecastEvidence,
     ForecastRequest,
     check_request_limits,
+    context_hash,
     count_output_problems,
+    resolve_quantile_levels,
 )
 from quantora_engine.models.errors import ModelError
 from quantora_engine.models.inputs import ModelInput, build_model_input
@@ -138,20 +142,45 @@ def _write_run(run_dir: Path, built: ModelInput) -> dict[str, str]:
     return files
 
 
-def _stack(run_dir: Path, batches: list[Batch], samples: int) -> np.ndarray:
+def _stack(run_dir: Path, batches: list[Batch], expected: int) -> np.ndarray:
     ordered = sorted(batches, key=lambda item: (item.first_sample, item.index))
     if not ordered:
         loaded = np.zeros((0, 1, 1), dtype=np.float64)
     else:
         loaded = np.concatenate([load_worker_array(run_dir, item.file) for item in ordered], axis=0)
-    if int(loaded.shape[0]) != samples:
+    if int(loaded.shape[0]) != expected:
         raise ModelError(
             "models.bad_output",
-            f"The model returned {int(loaded.shape[0])} samples instead of {samples}.",
+            f"The model returned {int(loaded.shape[0])} rows instead of {expected}.",
             "The run was discarded.",
             status=422,
         )
     return loaded
+
+
+def _without_volume(spec: ModelSpec, request: ForecastRequest) -> ForecastRequest:
+    if spec.uses_volume or request.volume == "omit":
+        return request
+    return request.model_copy(update={"volume": "omit"})
+
+
+def _drop_volume(spec: ModelSpec, built: ModelInput) -> ModelInput:
+    """A close-only model never receives a volume column or a turnover series."""
+    if spec.uses_volume:
+        return built
+    width = int(built.ohlcv.shape[1]) if built.ohlcv.ndim == 2 else 0
+    if not built.volume_used and width < 5 and built.turnover is None:
+        return built
+    values = built.ohlcv[:, :4] if width >= 5 else built.ohlcv
+    return replace(
+        built,
+        ohlcv=np.ascontiguousarray(values, dtype=np.float64),
+        volume_used=False,
+        turnover=None,
+        turnover_kind="none",
+        volume_reason="This model reads the close only, so volume was left out.",
+        context_hash=context_hash(values),
+    )
 
 
 def _scope(source: str | None) -> Literal["single_venue", "consolidated", "unknown"]:
@@ -440,6 +469,8 @@ class ModelManager:
         *,
         run_lease: Lease | None = None,
     ) -> ForecastResult:
+        spec = get_spec(request.model_id)
+        request = _without_volume(spec, request)
         built = await asyncio.to_thread(prepare_input, request, values)
         return await self.forecast_input(request, built, channels, run_lease=run_lease)
 
@@ -452,6 +483,8 @@ class ModelManager:
         run_lease: Lease | None = None,
     ) -> ForecastResult:
         spec = get_spec(request.model_id)
+        request = _without_volume(spec, request)
+        built = _drop_volume(spec, built)
         samples = request.samples or self._ectx.rm.profile.default_samples
         check_request_limits(
             request.context_bars,
@@ -460,6 +493,11 @@ class ModelManager:
             spec.max_context,
             spec.max_horizon,
             min_context=spec.min_context,
+        )
+        levels = (
+            resolve_quantile_levels(spec.quantile_levels, request.quantiles)
+            if spec.outputs == "quantiles"
+            else None
         )
         slot = self._slots.setdefault(request.model_id, _Slot())
         if slot.state == "failed" and slot.error is not None:
@@ -476,8 +514,8 @@ class ModelManager:
         try:
             if run_lease is None:
                 async with self._ectx.rm.lease(FORECAST_ESTIMATE) as lease:
-                    return await self._forecast(request, built, channels, samples, lease)
-            return await self._forecast(request, built, channels, samples, run_lease)
+                    return await self._forecast(request, built, channels, samples, lease, levels)
+            return await self._forecast(request, built, channels, samples, run_lease, levels)
         finally:
             slot.pending_runs = max(0, slot.pending_runs - 1)
             if slot.pending_runs == 0 and slot.state == "ready":
@@ -490,6 +528,7 @@ class ModelManager:
         channels: list[str],
         samples: int,
         lease: Lease,
+        levels: list[float] | None = None,
     ) -> ForecastResult:
         slot = self._slots.setdefault(request.model_id, _Slot())
         if slot.state == "failed" and slot.error is not None:
@@ -525,7 +564,7 @@ class ModelManager:
                 slot.last_used = time.monotonic()
                 try:
                     result = await self._draw(
-                        request, slot, samples, channels, lease, built, run_dir, files, cold
+                        request, slot, samples, channels, lease, built, run_dir, files, cold, levels
                     )
                 except WorkerFailure as exc:
                     if slot.abandoned:
@@ -565,6 +604,7 @@ class ModelManager:
         run_dir: Path,
         files: dict[str, str],
         cold: bool,
+        levels: list[float] | None = None,
     ) -> ForecastResult:
         assert slot.worker is not None and slot.weights_dir is not None
         peaks: list[int] = []
@@ -573,7 +613,7 @@ class ModelManager:
         result: ForecastResult | None = None
         try:
             result = await self._draw_forecast(
-                request, slot, samples, channels, lease, built, run_dir, files, cold
+                request, slot, samples, channels, lease, built, run_dir, files, cold, levels
             )
             return result
         finally:
@@ -595,6 +635,7 @@ class ModelManager:
         run_dir: Path,
         files: dict[str, str],
         cold: bool,
+        levels: list[float] | None = None,
     ) -> ForecastResult:
         assert slot.worker is not None and slot.weights_dir is not None
         spec = get_spec(request.model_id)
@@ -619,7 +660,7 @@ class ModelManager:
                         seed=seed,
                         sampling=request.sampling.model_dump(),
                         channels=channels,
-                        quantiles=request.quantiles,
+                        quantiles=levels if levels is not None else request.quantiles,
                         tz=built.tz,
                     ),
                 )
@@ -677,7 +718,8 @@ class ModelManager:
                 assert slot.worker is not None
                 continue
             break
-        loaded = await asyncio.to_thread(_stack, run_dir, batches, samples)
+        expected = samples if levels is None else len(levels)
+        loaded = await asyncio.to_thread(_stack, run_dir, batches, expected)
         invalid, negative = count_output_problems(loaded, channels)
         reduced = sized < full and any(item.count < full for item in batches)
         notes = [note for note in lease.notes if note != HALVED_NOTE]
@@ -698,7 +740,11 @@ class ModelManager:
             volume_used=built.volume_used,
             volume_reason=built.volume_reason,
             missing_volume_bars=built.missing_volume_bars,
-            caveats=[CAVEAT_PATHS, CAVEAT_AGREEMENT],
+            caveats=(
+                [CAVEAT_QUANTILES, QUANTILE_SAMPLES_NOTE, CAVEAT_AGREEMENT]
+                if levels is not None
+                else [CAVEAT_PATHS, CAVEAT_AGREEMENT]
+            ),
             ohlc_invalid_outputs=invalid,
             negative_volume_outputs=negative,
             requested_id=request.model_id,
@@ -715,6 +761,7 @@ class ModelManager:
             last_bar_ts=built.last_ts,
             weights_revisions={weight.repo_id: weight.revision for weight in spec.weights},
             code_commit=spec.code_commit,
+            quantile_levels=None if levels is None else list(levels),
         )
         timings: dict[str, Any] = {
             "load_ms": None if not cold else slot.load_ms,
@@ -726,6 +773,10 @@ class ModelManager:
         resolved["seed"] = seed
         resolved["source"] = source
         resolved["as_of"] = built.last_ts
+        if levels is not None:
+            resolved["quantiles"] = list(levels)
+            if QUANTILE_SAMPLES_NOTE not in notes:
+                notes.append(QUANTILE_SAMPLES_NOTE)
         weight = next((item for item in spec.weights if item.path == "model.safetensors"), None)
         return ForecastResult(
             run_id,

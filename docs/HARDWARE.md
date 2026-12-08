@@ -216,3 +216,11 @@ Least squares `t = a + b*H` in the same key, 12 points each. At context 512: CPU
 **Memory after exit.** Same machine, `spike2_memory.json` key `memory_returned`, commit `988d81d`. Clean exit of `cpu-c128-h1-b1`: pid gone, reclaimable delta -44236800 bytes. The SIGKILL record says `pid_gone` false at 5.012 s. The harness reaps the child only after that poll, and `kill(pid, 0)` is true for an unreaped zombie, so that field is not a claim that a live worker outlasted SIGKILL.
 
 **MPS in the footprint.** Same file, key `mps_footprint_ratio`, cell `mps-c512-h120-b25`. `torch.mps.driver_allocated_memory` / footprint at the end is 1.059 (file `driver_over_footprint_end` 1.0589019649026; driver 3877601280 bytes, footprint end 3661907720 bytes, peak 3779086088 bytes). `current_allocated_memory` / footprint at the end is 0.118 (file `allocated_over_footprint_end` 0.11798835389549357; allocated 432062464 bytes). Allocated memory alone understates the footprint. The driver ratio is inside 25%.
+
+## Phase 3D Chronos-Bolt spike
+
+Machine: macOS 27.2.1, arm64. This is not a 16 GB measurement. The 16 GB check stays with the owner. Evidence: `engine/bench/results/phase3d/spike5_alternative.json`.
+
+Chronos-Bolt small, CPU, context 512: peak `phys_footprint` 543262256 bytes. Horizon-48 latency after warmup 0.0104 seconds. The gate is 1 GB and 5 seconds. Both measured numbers sit inside it. MPS peak on the same run is 599065944 bytes. Catalog `peak_mb` is 648, the CPU peak in MiB times the residency factor, rounded up, and still at most 1024. `context_length` is 2048 and `prediction_length` is 64.
+
+TimesFM 3 (`google/timesfm-3.0-pytorch`, 330710976 parameters) was measured and not shipped. Its CPU peak on the corrected run is 1565329520 bytes and its horizon-48 latency is 0.0863 seconds. Both are worse than Chronos-Bolt. Its MPS peak on the first pass is 1638729672 bytes.

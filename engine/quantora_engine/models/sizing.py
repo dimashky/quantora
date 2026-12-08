@@ -18,7 +18,8 @@ CANCEL_GRACE_S = 25.0
 # (engine/bench/results/phase3b/spike3_contract.json key g_cost).
 BATCH_DEADLINE_S = 30.0
 RESIDENCY_SAFETY = 1.25
-PLATFORM_MAX_CONTEXT = 512
+# Chronos-Bolt small reads 2048 bars (spike 5). Kronos stays at 512 on its own spec.
+PLATFORM_MAX_CONTEXT = 2048
 PLATFORM_MAX_HORIZON = 120
 PLATFORM_MAX_SAMPLES = 100
 

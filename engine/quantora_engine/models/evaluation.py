@@ -289,11 +289,16 @@ def _score(
     channels = result.channels or ["close"]
     index = channels.index("close") if "close" in channels else len(channels) - 1
     closes = np.asarray(result.values[:, :, index], dtype=np.float64)
-    predicted = np.median(closes, axis=0)
-    lows = highs = None
-    if closes.shape[0] >= 2:
-        lows = closes.min(axis=0)
-        highs = closes.max(axis=0)
+    interval_low = interval_high = None
+    if result.distribution == "quantiles":
+        levels = list(result.evidence.quantile_levels or [])
+        predicted, lows, highs, interval_low, interval_high = _quantile_view(closes, levels)
+    else:
+        predicted = np.median(closes, axis=0)
+        lows = highs = None
+        if closes.shape[0] >= 2:
+            lows = closes.min(axis=0)
+            highs = closes.max(axis=0)
     elapsed = result.timings.get("forecast_ms") or 0.0
     add_origin(
         accum,
@@ -304,6 +309,8 @@ def _score(
         highs=highs,
         forecast_ms=float(elapsed),
         peak_mb=result.peak_footprint_mb,
+        interval_low=interval_low,
+        interval_high=interval_high,
     )
 
 
@@ -311,3 +318,21 @@ def _close_at(width: int) -> int:
     if width >= 4:
         return 3
     return width - 1
+
+
+def _quantile_view(
+    closes: np.ndarray, levels: list[float]
+) -> tuple[np.ndarray, np.ndarray | None, np.ndarray | None, float | None, float | None]:
+    """Point is the stored level nearest 0.5. Coverage uses the outer stored levels."""
+    if not levels or closes.shape[0] != len(levels):
+        return np.median(closes, axis=0), None, None, None, None
+    point = min(range(len(levels)), key=lambda index: (abs(float(levels[index]) - 0.5), index))
+    low = min(range(len(levels)), key=lambda index: (float(levels[index]), index))
+    high = max(range(len(levels)), key=lambda index: (float(levels[index]), index))
+    return (
+        closes[point],
+        closes[low],
+        closes[high],
+        float(levels[low]),
+        float(levels[high]),
+    )

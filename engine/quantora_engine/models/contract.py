@@ -33,6 +33,11 @@ CAVEAT_PATHS = (
     "These are possible paths sampled from a model. They are not calibrated probabilities "
     "unless an evaluation says so, and they say nothing certain about what follows."
 )
+CAVEAT_QUANTILES = (
+    "These are quantile levels from a model. They are not calibrated probabilities, "
+    "and they say nothing certain about what follows."
+)
+QUANTILE_SAMPLES_NOTE = "The requested sample count is not used. These rows are quantile levels."
 CAVEAT_AGREEMENT = "Agreement between models is not evidence that either is right."
 
 _FORBIDDEN = re.compile(
@@ -118,6 +123,7 @@ class ForecastEvidence(_Strict):
     last_bar_ts: int | None = None
     weights_revisions: dict[str, str] = Field(default_factory=dict)
     code_commit: str | None = None
+    quantile_levels: list[float] | None = None
 
     @model_validator(mode="after")
     def _ids_and_calibration(self) -> ForecastEvidence:
@@ -169,6 +175,40 @@ def check_request_limits(
             "Choose a count in that range.",
             status=422,
         )
+
+
+def resolve_quantile_levels(
+    trained: tuple[float, ...], requested: list[float] | None
+) -> list[float]:
+    """`None` means every trained level, in order. Any other level is refused."""
+    if requested is None:
+        return [float(level) for level in trained]
+    if not requested:
+        raise ModelError(
+            "request.invalid",
+            "Name at least one quantile level.",
+            "Leave quantiles empty to use every trained level.",
+            status=422,
+        )
+    chosen: list[float] = []
+    for level in requested:
+        match = _match_level(float(level), trained)
+        if match is None:
+            raise ModelError(
+                "request.invalid",
+                "That quantile level is not one this model returns.",
+                "Leave quantiles empty to use every trained level.",
+                status=422,
+            )
+        chosen.append(match)
+    return chosen
+
+
+def _match_level(level: float, trained: tuple[float, ...]) -> float | None:
+    for item in trained:
+        if abs(level - float(item)) <= 1e-6:
+            return float(item)
+    return None
 
 
 def context_hash(values: np.ndarray) -> str:

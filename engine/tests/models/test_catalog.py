@@ -76,7 +76,7 @@ def test_bad_pin_fails_when_the_catalog_is_built() -> None:
 
 def test_catalog_ids_do_not_include_kronos_mlx() -> None:
     assert "kronos-mlx" not in CATALOG
-    assert set(CATALOG) <= {"kronos-base"}
+    assert set(CATALOG) == {"kronos-base", "chronos-bolt-small"}
 
 
 def test_only_install_route_submits_model_install() -> None:

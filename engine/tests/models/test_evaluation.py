@@ -5,18 +5,22 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 
+import numpy as np
 import pytest
 
 from quantora_engine.context import EngineContext
 from quantora_engine.models.baselines import forecast_baseline
-from quantora_engine.models.contract import ForecastRequest
+from quantora_engine.models.contract import ForecastEvidence, ForecastRequest
 from quantora_engine.models.evaluation import (
+    _score,
     evaluation_handler,
     interrupt_abandoned,
     load_series,
     submit_evaluation,
 )
 from quantora_engine.models.inputs import load_context
+from quantora_engine.models.manager import ForecastResult
+from quantora_engine.models.metrics import empty_accum, metrics_from
 from quantora_engine.tasks.model import TaskInterrupted
 from tests.api.seed import add_instrument, seed_bars
 from tests.models.test_baselines import _built
@@ -105,6 +109,8 @@ async def test_walk_resumes_at_the_next_origin_and_does_not_reread_the_series(
     assert row.metrics is not None
     assert row.small_sample is True
     assert row.metrics["interval_coverage"] == pytest.approx(1)
+    assert row.metrics["interval_low"] is None
+    assert row.metrics["interval_high"] is None
     assert row.metrics["mae"] == pytest.approx(0)
     assert row.metrics["calibration"]["calibrated"] is False
     assert row.metrics["elapsed_ms"] >= float(state["elapsed_ms"])
@@ -198,3 +204,45 @@ async def test_fake_worker_walk_completes(
     assert snap["model_used_mb"] == 0
     assert snap["used_mb"] == 0
     assert snap["active"] == []
+
+
+def test_quantile_walk_scores_the_half_level_and_names_the_outer_levels() -> None:
+    levels = [0.1, 0.5, 0.9]
+    values = np.array([[[5.0], [5.0]], [[0.0], [0.0]], [[6.0], [6.0]]], dtype=np.float64)
+    actual = np.array([0.0, 0.0], dtype=np.float64)
+    for samples in (10, 50):
+        evidence = ForecastEvidence(
+            engine_version="0.1.0",
+            instrument_id=1,
+            timeframe="1m",
+            source="binance",
+            adjust="raw",
+            sessions="all",
+            volume_scope="single_venue",
+            context_bars=4,
+            context_hash="abc",
+            volume_used=False,
+            volume_reason="This model reads the close only, so volume was left out.",
+            missing_volume_bars=0,
+            caveats=["These are quantile levels from a model."],
+            requested_id="chronos-bolt-small",
+            used_id="chronos-bolt-small",
+            backend_used="cpu",
+            quantile_levels=list(levels),
+        )
+        result = ForecastResult(
+            "run",
+            "chronos-bolt-small",
+            "chronos-bolt-small",
+            evidence,
+            values,
+            channels=["close"],
+            distribution="quantiles",
+            request={"samples": samples},
+        )
+        accum = empty_accum()
+        _score(accum, result, actual, 1.0)
+        metrics = metrics_from(accum, evaluation_id="walk", step=2, elapsed_ms=1.0)
+        assert metrics["mae"] == 0
+        assert metrics["interval_low"] == 0.1
+        assert metrics["interval_high"] == 0.9

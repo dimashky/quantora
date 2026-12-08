@@ -32,6 +32,9 @@ def worker_command(spec: ModelSpec) -> tuple[Path, list[str]]:
     if spec.worker == "kronos":
         python = worker_root("kronos") / ".venv" / "bin" / "python"
         return python, ["-m", "quantora_kronos"]
+    if spec.worker == "chronos":
+        python = worker_root("chronos") / ".venv" / "bin" / "python"
+        return python, ["-m", "quantora_chronos"]
     raise ModelError(
         "models.no_worker",
         f"{spec.name} has no runner yet.",
@@ -44,9 +47,14 @@ def require_environment(spec: ModelSpec) -> None:
     if spec.worker in {None, "fake"}:
         return
     if not environment_ready(spec.worker):
+        message = (
+            "The Kronos environment is not set up."
+            if spec.worker == "kronos"
+            else f"The {spec.name} environment is not set up."
+        )
         raise ModelError(
             "models.env_missing",
-            "The Kronos environment is not set up.",
+            message,
             "Run `make setup-models` in a terminal, then load again.",
             status=409,
         )

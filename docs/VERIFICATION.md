@@ -302,3 +302,12 @@ Spike 6 did not import statsmodels (`engine/bench/results/phase3c/spike6_baselin
 - `POST /forecasts/clear` removes interactive rows, writes an audit row, and leaves evaluation rows.
 - `cd engine && QUANTORA_HF_CACHE=<hub dir> uv run pytest -m model -q` still covers the Kronos walk. The marker stays out of `make test`.
 
+## Phase 3D owner checks
+
+Spike 5 passed Chronos-Bolt small on this Mac (macOS 27.2.1, arm64). The file is `engine/bench/results/phase3d/spike5_alternative.json`. The gate is 1 GB and 5 seconds. The measured CPU peak is 543262256 bytes and the measured horizon-48 latency is 0.0104 seconds. 16 GB was not measured. That check stays with the owner.
+
+- `make setup-models` from the repo root. The stamp `engine/workers/chronos/.venv/.quantora-lock-sha` should equal the SHA-256 of `engine/workers/chronos/uv.lock` (`9ca14e39fa36442ff16519b178603a93116085be854f4afe85a12d1928e7a658`).
+- Place `amazon/chronos-bolt-small` revision `772f3d25d38aec6d914c8949dab4462e2d46f5d8` in a hub cache. Do not download it from the test. Then `cd engine && QUANTORA_HF_CACHE=<hub dir> HF_HUB_OFFLINE=1 uv run pytest tests/models/real/test_chronos_worker.py -m model -q`.
+- Load `chronos-bolt-small` and forecast a short close. The stored row is distribution `quantiles`, channel `close`, shape `[9, H, 1]`. A context of 2049 bars is `models.context_too_long`. A horizon of 65 is refused. Kronos still refuses 513 bars.
+- A 16 GB Economy run of this model is still an owner check. The 1 GB gate was measured on this machine, not on a 16 GB machine.
+

@@ -109,7 +109,7 @@ Alpaca market data terms (account required) and Binance API terms. Personal rese
 
 ## Phase 3
 
-The engine package does not depend on torch. Kronos runs in a separate worker environment, `engine/workers/kronos/`, created by `make setup-models`.
+The engine package does not depend on torch. Kronos runs in `engine/workers/kronos/` and Chronos-Bolt runs in `engine/workers/chronos/`. `make setup-models` creates both. The engine does not import torch, transformers, huggingface_hub, safetensors, or chronos.
 
 ## Model worker (phase 3A spike)
 
@@ -131,3 +131,18 @@ Pins live in `engine/workers/kronos/pyproject.toml` and `engine/workers/kronos/u
 | safetensors | 0.6.2 | The catalog weight files are `model.safetensors`. On the same requirements list. The vendored modules do not import this name. |
 | tqdm | 4.67.1 | `trange` in `vendor/model/kronos.py`. |
 | quantora-protocol | path `../protocol`, editable | The shared stdio JSON and Arrow IPC package. One source, used by the engine and the worker. |
+
+## Chronos worker (phase 3D)
+
+`engine/workers/chronos/` installs `chronos-forecasting` 3.0.0. It is a pip package, not a vendored tree. The code licence is Apache-2.0 (`chronos_forecasting-3.0.0.dist-info/licenses/LICENSE`). The weights licence is Apache-2.0, read from the model card at revision `772f3d25d38aec6d914c8949dab4462e2d46f5d8`. Pins live in `engine/workers/chronos/pyproject.toml` and `engine/workers/chronos/uv.lock`. The lock hash is `9ca14e39fa36442ff16519b178603a93116085be854f4afe85a12d1928e7a658`. `make setup-models` stamps `.venv/.quantora-lock-sha` with that hash.
+
+| Package | Pin | Why this pin |
+|---|---|---|
+| chronos-forecasting | 3.0.0 | `ChronosBoltPipeline` for `amazon/chronos-bolt-small`. |
+| torch | 2.15.0 | The spike loaded the model with this torch. The engine does not import it. |
+| transformers | 5.27.0 | Resolved with chronos-forecasting 3.0.0. |
+| huggingface-hub | 2.6.0 | Local snapshot loads. Inference stays offline (`HF_HUB_OFFLINE=1`). |
+| safetensors | 0.8.0 | The weight file is `model.safetensors`. |
+| numpy | 2.5.5 | The quantile array written to Arrow. |
+| pandas | 3.1.2 | Resolved with chronos-forecasting 3.0.0. |
+| quantora-protocol | path `../protocol`, editable | The same stdio JSON and Arrow IPC package the engine uses. |

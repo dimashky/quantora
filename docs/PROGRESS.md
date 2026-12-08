@@ -131,12 +131,19 @@ Plan: `docs/superpowers/plans/2026-12-07-phase3b-kronos.md`. Design: `docs/super
 - **Adapter (merged):** official Kronos vendored at `67b630e67f6a18c9e9be918d9b4337c960db1e9a` (`vendor_tree_sha256` `5a0704cdd708803d8fc6b518f7477d5e207a0f83fc38156c4e867de6f46ea4eb`), its own worker environment (torch 2.15.0; the engine does not import torch), forecast inputs from stored bars, MPS preferred and CPU as the recorded fallback. Catalog `peak_mb` is 2072 and residency is 2590 MiB. `SAMPLE_BATCH` is 1 on economy, balanced and performance. `CANCEL_GRACE_S` is 25 and `BATCH_DEADLINE_S` is 30. Owner checks are pending: [VERIFICATION.md](VERIFICATION.md).
 - **Measurements** on an Apple M3 Pro, 18 GB (19327352832 bytes), macOS 27.2.1. This is not a 16 GB machine. The 16 GB Economy claim stays budget-argued, and the real 16 GB run remains an owner check. Files: `engine/bench/results/phase3b/spike2_memory.json` and `spike3_contract.json` (commit `988d81d`), `spike4a_protocol.json` (commit `ab32ddd`) and `spike4b_cancel.json` (commit `650aa6a`). Numbers: [HARDWARE.md](HARDWARE.md). Samples are not calibrated probabilities.
 
-## Phase 3C Baselines, storage, and evaluation (branch `feat/phase3c-evaluation`)
+## Phase 3C Baselines, storage, and evaluation (merged on local main as `a73b8c2`)
 
 Plan: the phase 3C evaluation plan. Design: `docs/superpowers/specs/2026-12-07-phase3a-models-design.md` §8.6. Rulings: `docs/superpowers/rulings/2026-12-08-phase3c-rulings.md`.
 
 - **Store and routes (in code):** migration `006_forecasts.sql`, interactive history of 200 rows and 256 MB, evaluations keep the last 10, outcomes joined at read time, `POST /forecasts`, `GET /forecasts`, `GET /forecasts/{id}`, `POST /forecasts/clear`, `POST /evaluations`, `GET /evaluations/{id}`. No Forecast Lab screen.
 - **Baselines (in code):** `baseline:last`, `baseline:drift`, `baseline:ma`, and `baseline:seasonal` run in process on numpy. Evidence kind is `statistical_estimate`. Spike 6 did not import statsmodels, so smoothing and ARIMA are out (`engine/bench/results/phase3c/spike6_baselines.json`).
-- **Walk-forward (in code):** one resumable task, a checkpoint between origins, a save every 5 origins, metrics on classified origins, `small_sample` below 20, and `calibrated` left false. A real Kronos walk stays marker `model`. Owner checks: [VERIFICATION.md](VERIFICATION.md).
+- **Walk-forward (merged):** one resumable task, a checkpoint and a stored forecast at every origin, metrics on classified origins, `small_sample` below 20, and `calibrated` left false. A real Kronos walk stays marker `model`. Owner checks: [VERIFICATION.md](VERIFICATION.md).
+
+## Phase 3D Chronos-Bolt adapter (branch `feat/phase3d-chronos`)
+
+Design: `docs/superpowers/specs/2026-12-07-phase3a-models-design.md` section 5.4 and spike 5. Rulings: `docs/superpowers/rulings/2026-12-08-phase3d-rulings.md`.
+
+- **Spike 5 (measured):** Chronos-Bolt small passes. TimesFM 3 does not replace it. CPU peak 543262256 bytes, horizon-48 CPU latency 0.0104 s, both inside the 1 GB and 5 s gates. Evidence: `engine/bench/results/phase3d/spike5_alternative.json`.
+- **Adapter (in code):** `chronos-bolt-small` returns the nine trained quantile levels of the close. It does not draw paths and it does not forecast volume. Context cap 2048, horizon cap 64. Catalog `peak_mb` is 648. The engine does not import torch. Owner checks: [VERIFICATION.md](VERIFICATION.md). 16 GB stays an owner check.
 
 

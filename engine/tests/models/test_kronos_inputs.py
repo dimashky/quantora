@@ -2,6 +2,7 @@
 
 import asyncio
 import threading
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime
 
@@ -42,7 +43,7 @@ def _store(
     scope: str,
     turnover_kind: str,
     volume: list[float] | None = None,
-    turnover: list[float] | None = None,
+    turnover: Sequence[float | None] | None = None,
     close: list[float] | None = None,
     high: list[float] | None = None,
     low: list[float] | None = None,
@@ -61,7 +62,7 @@ def _store(
         "session": [session] * n,
     }
     if turnover is not None:
-        columns["turnover"] = turnover
+        columns["turnover"] = pa.array(turnover, type=pa.float64())
     merge_bars(ctx.market_db, instrument_id, tf, source, pa.table(columns))
     ctx.coverage.upsert_from_bars(
         instrument_id, tf, source, volume_scope=scope, turnover_kind=turnover_kind
@@ -316,6 +317,29 @@ def test_crypto_measured_turnover_is_sent(ctx: EngineContext) -> None:
     assert built.turnover is not None
     assert np.allclose(built.turnover, amounts)
     assert built.tz == "UTC"
+
+
+def test_crypto_null_turnover_is_withheld(ctx: EngineContext) -> None:
+    iid = add_instrument(ctx, "BTCUSDT", "crypto")
+    ts = [1_700_000_000_000 + i * MIN for i in range(4)]
+    amounts: list[float | None] = [10.0, None, 30.0, 40.0]
+    _store(
+        ctx,
+        iid,
+        "1m",
+        "binance",
+        ts,
+        session="na",
+        scope="single_venue",
+        turnover_kind="measured",
+        turnover=amounts,
+    )
+    stored = read_bars(ctx.market_db, iid, "1m", "binance")
+    assert stored.column("turnover").null_count == 1
+    assert 0.0 not in stored.column("turnover").to_pylist()
+    built = load_context(ctx, _request(iid, source="binance"), CATALOG["kronos-base"])
+    assert built.turnover is None
+    assert built.turnover_kind == "derived_by_model"
 
 
 def test_equity_does_not_send_turnover(ctx: EngineContext) -> None:

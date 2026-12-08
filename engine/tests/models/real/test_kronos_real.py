@@ -39,6 +39,7 @@ from quantora_engine.models.errors import ModelError
 from quantora_engine.models.inputs import load_context
 from quantora_engine.models.manager import ForecastResult
 from quantora_engine.models.registry import worker_command, worker_root
+from quantora_engine.models.sizing import CANCEL_GRACE_S
 from quantora_engine.models.worker import WorkerProcess
 
 pytestmark = pytest.mark.model
@@ -196,10 +197,10 @@ async def test_forced_mps_failure_falls_back(
 
 async def test_cancel_at_a_batch_boundary(kronos_ctx: tuple[EngineContext, int]) -> None:
     ctx, instrument_id = kronos_ctx
-    # One in-flight horizon-120 batch has to finish after Cancel. A CPU batch is
-    # longer than the shipped 5 s grace, so this test waits long enough to see
-    # Cancelled and leave the worker idle.
-    ctx.models.cancel_grace = 30.0
+    # One in-flight horizon-120 batch has to finish after Cancel and leave the
+    # worker idle. The wait is the shipped CANCEL_GRACE_S, so widening or
+    # shrinking the grace this path uses fails the test.
+    assert ctx.models.cancel_grace == CANCEL_GRACE_S
     seen: list[Batch] = []
     original = WorkerProcess.read_message
 

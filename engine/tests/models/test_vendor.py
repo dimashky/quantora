@@ -1,6 +1,5 @@
 """The vendored Kronos tree is the pinned upstream tree and nothing else."""
 
-import hashlib
 from pathlib import Path
 
 from quantora_engine.models.catalog import CATALOG
@@ -41,4 +40,3 @@ def test_kronos_catalog_code_pin() -> None:
     spec = CATALOG["kronos-base"]
     assert spec.code_repo == "shiyu-coder/Kronos"
     assert spec.code_commit == "67b630e67f6a18c9e9be918d9b4337c960db1e9a"
-    assert hashlib.sha256(b"").hexdigest()  # sanity: hashlib available

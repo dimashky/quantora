@@ -109,6 +109,15 @@ class ForecastEvidence(_Strict):
     backend_used: str
     seed: int | None = None
     fallback: dict[str, str | int] | None = None
+    tz: str = "UTC"
+    turnover_kind: Literal["measured", "derived_by_model", "none"] = "none"
+    versions: dict[str, str] = Field(default_factory=dict)
+    device: str = ""
+    sample_batches: list[int] = Field(default_factory=list)
+    first_bar_ts: int | None = None
+    last_bar_ts: int | None = None
+    weights_revisions: dict[str, str] = Field(default_factory=dict)
+    code_commit: str | None = None
 
     @model_validator(mode="after")
     def _ids_and_calibration(self) -> ForecastEvidence:

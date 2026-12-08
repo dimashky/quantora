@@ -2,6 +2,8 @@
 
 from fastapi.testclient import TestClient
 
+from quantora_engine.models.registry import environment_ready
+
 
 def test_models_requires_token_and_host(client: TestClient, auth: dict[str, str]) -> None:
     assert client.get("/models").status_code == 401
@@ -16,7 +18,7 @@ def test_get_models_lists_kronos_base(client: TestClient, auth: dict[str, str]) 
     assert item["state"] == "not_installed"
     assert item["installed"] is False
     assert item["family"] == "kronos"
-    assert item["environment_ready"] is False
+    assert item["environment_ready"] is environment_ready("kronos")
     assert "weights" in item["missing"]
     for key in (
         "variant",

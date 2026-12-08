@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 
 from quantora_protocol import PROTOCOL_VERSION
-from quantora_protocol.arrays import write_array
+from quantora_protocol.arrays import read_array, write_array
 from quantora_protocol.guard import NetworkAttempt
 from quantora_protocol.messages import (
     Batch,
@@ -116,6 +116,18 @@ class FakeAdapter:
         if self.weights_dir:
             with (Path(self.weights_dir) / "batches.txt").open("a", encoding="utf-8") as handle:
                 handle.write(f"{params.samples},{params.sample_batch}\n")
+            columns: int | None = None
+            context_name = cmd.files.get("context")
+            if context_name is not None:
+                try:
+                    context = read_array(Path(cmd.out_dir) / context_name, Path(cmd.out_dir))
+                    columns = int(context.shape[1]) if context.ndim == 2 else 1
+                except (OSError, ValueError, KeyError, RuntimeError):
+                    columns = None
+            (Path(self.weights_dir) / "files.json").write_text(
+                json.dumps({"files": cmd.files, "context_columns": columns, "tz": params.tz}),
+                encoding="utf-8",
+            )
         first = 0
         index = 0
         while first < params.samples:

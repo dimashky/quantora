@@ -193,19 +193,20 @@ async def test_normal_forecast_does_not_note_a_reduced_batch(
     result = await ctx.models.forecast(_forecast(spec.id, samples=6), _values(), ["close"])
     assert SAMPLE_REDUCED_NOTE not in result.notes
     assert HALVED_NOTE not in result.notes
-    assert (ctx.paths.models / spec.id / "batches.txt").read_text().strip() == "6,5"
+    assert (ctx.paths.models / spec.id / "batches.txt").read_text().strip() == "6,1"
 
 
-async def test_elevated_halves_the_batch_and_notes_only_then(
+async def test_elevated_does_not_shrink_a_one_row_sample_batch(
     ctx: EngineContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     spec = _spec(b"{}", worker="fake")
     _pin(ctx, spec, b"{}", monkeypatch)
     ctx.rm.on_pressure(PressureState.ELEVATED)
     result = await ctx.models.forecast(_forecast(spec.id, samples=6), _values(), ["close"])
-    assert result.notes == [SAMPLE_REDUCED_NOTE]
+    assert SAMPLE_REDUCED_NOTE not in result.notes
+    assert HALVED_NOTE not in result.notes
     assert result.values.shape[0] == 6
-    assert (ctx.paths.models / spec.id / "batches.txt").read_text().strip() == "6,2"
+    assert (ctx.paths.models / spec.id / "batches.txt").read_text().strip() == "6,1"
 
 
 async def test_critical_holds_without_dropping_the_model_lease(
@@ -279,7 +280,7 @@ async def test_mps_error_during_run_restarts_from_sample_zero(
     )
     assert result.evidence.backend_used == "cpu"
     assert result.evidence.fallback is not None
-    assert result.evidence.fallback["after_samples"] == 2
+    assert result.evidence.fallback["after_samples"] == 1
     assert result.evidence.fallback["to"] == "cpu"
     assert result.values.shape[0] == 6
     assert result.values[0, 0, 0] == 9
@@ -401,7 +402,7 @@ async def test_spawn_uses_profile_threads_and_refuses_other_workers(
     assert init["threads"] == PROFILES["balanced"].duckdb_threads
     assert init["backend"] == "cpu"
     await ctx.models.unload(spec.id)
-    other = replace(spec, id="other-model", worker="kronos")
+    other = replace(spec, id="other-model", worker="other")
     _pin(ctx, other, b"{}", monkeypatch)
     with pytest.raises(ModelError) as caught:
         await ctx.models.load(other.id, "cpu")

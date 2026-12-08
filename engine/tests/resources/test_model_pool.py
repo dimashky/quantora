@@ -28,19 +28,19 @@ def test_profile_model_fields() -> None:
         1,
         0,
     )
-    assert economy.default_samples == 10 and economy.sample_batch == 5
+    assert economy.default_samples == 10 and economy.sample_batch == 1
     assert (balanced.model_budget_mb, balanced.model_slots, balanced.model_idle_unload_s) == (
         4096,
         2,
         120,
     )
-    assert balanced.default_samples == 20 and balanced.sample_batch == 10
+    assert balanced.default_samples == 20 and balanced.sample_batch == 1
     assert (
         performance.model_budget_mb,
         performance.model_slots,
         performance.model_idle_unload_s,
     ) == (6144, 3, 600)
-    assert performance.default_samples == 50 and performance.sample_batch == 25
+    assert performance.default_samples == 50 and performance.sample_batch == 1
 
 
 async def test_model_pool_is_separate_from_engine_pool() -> None:

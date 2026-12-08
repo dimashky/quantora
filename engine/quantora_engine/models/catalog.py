@@ -89,7 +89,7 @@ def _kronos_base() -> ModelSpec:
                 15842368,
             ),
         ),
-        worker=None,
+        worker="kronos",
         peak_mb=902,
         code_repo="shiyu-coder/Kronos",
         code_commit="67b630e67f6a18c9e9be918d9b4337c960db1e9a",

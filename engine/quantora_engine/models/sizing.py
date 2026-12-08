@@ -1,9 +1,8 @@
-"""Provisional model sizing. Spike 2 replaces sample_batch; see ruling R8.
+"""Model sizing. Profiles and the manager read these numbers from here."""
 
-These numbers are the only copy. Profiles and the manager read them from here.
-"""
-
-SAMPLE_BATCH: dict[str, int] = {"economy": 5, "balanced": 10, "performance": 25}
+# The cap is the memory ruling, not the distribution gate.
+# See engine/bench/results/phase3b/spike2_memory.json.
+SAMPLE_BATCH: dict[str, int] = {"economy": 1, "balanced": 1, "performance": 1}
 UNLOAD_GRACE_S = 2.0
 HANDSHAKE_TIMEOUT_S = 60.0
 CANCEL_GRACE_S = 5.0

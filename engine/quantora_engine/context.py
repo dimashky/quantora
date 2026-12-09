@@ -59,6 +59,7 @@ from quantora_engine.models.sink import SqliteForecastSink
 from quantora_engine.models.task import FORECAST_TASK, forecast_handler
 from quantora_engine.net.gateway import MODEL_HOSTS, PROVIDER_HOSTS, EgressGateway, NetworkMode
 from quantora_engine.net.llm_transport import make_llm_client
+from quantora_engine.research.store import ResearchStore
 from quantora_engine.resources.manager import ResourceManager
 from quantora_engine.resources.pressure import PressureMachine
 from quantora_engine.resources.profiles import PROFILES, Profile, suggest_profile
@@ -182,6 +183,11 @@ class EngineContext:
         self.models.sink = SqliteForecastSink(self.forecasts)
         self.queue.register(FORECAST_TASK, forecast_handler(self), resumable=False)
         self.queue.register(EVAL_TASK, evaluation_handler(self))
+        self.research = ResearchStore(app_db)
+        # Imported here: the research tools import the API routes, which import this module.
+        from quantora_engine.research.task import RESEARCH_TASK, research_handler
+
+        self.queue.register(RESEARCH_TASK, research_handler(self))
         self.monitor = SystemMonitor(sample_fn)
         self.monitor.subscribe(self._on_sample)
 

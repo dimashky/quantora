@@ -47,3 +47,10 @@ a call fails with `llm.model_unknown`, and the UI says "Choose a model".
 - **R7.** A window is "the latest N stored bars" of one dataset (`read_latest`), so `as_of_ms` is the last bar's open time and nothing after it can be read.
 - **R8.** `price_summary` counts every flag kind on the window as `kind:count` quality flags.
 - **R9.** Summaries round to 4 significant figures, cut lists to 8 (keeping `<key>_total`), and are fitted to 2 KB; a cut is named in `reduced`. This is the tool's own summary, not a trim of an outbound payload.
+
+## Phase 4C (orchestrator) rulings
+
+- **R10.** Awaiting-confirmation tasks are not "active" in `TaskQueue.active`, so the one-run limit and the confirm route use `research.task.live_runs`, which reads unfinished research tasks from the tasks table, a confirmation wait included.
+- **R11.** `context.py` registers the `research_run` handler with a local import, because the research tools import the API routes, which import `context`.
+- **R12.** The honesty filter is a word list plus an evidence-id check, applied after the report is written (model or template). A fact that cites model output or an estimate is reclassed as interpretation. A model `claim_check` call is not made: the deterministic checks cover it with no extra cost.
+- **R13.** Deferred: a socket-guard test over a full run, and a pause/resume no-second-charge test. The model cache makes a resumed call free, but this is covered only by the 4A cache tests.

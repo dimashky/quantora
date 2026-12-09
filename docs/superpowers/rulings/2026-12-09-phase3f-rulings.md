@@ -35,3 +35,7 @@ cd engine && uv run python bench/phase3_workload.py --profile economy \
 ```
 
 `approximated_16gb` is true. `ballast_gb` is 2. The hold is inside the engine process, so the peaks include it: 2270284464 and 2270825136 bytes. This is not a 16 GB measurement.
+
+## Fix wave
+
+- Ruling: the review named no product defect to fix (stalled status, a leaked pid, a dead worker as `engine.internal`, or a wrong number). `make lint` was already failing at `4360c89` because `app/src/screens/Models/Models.test.tsx` exceeded Prettier's print width on one call. That line is wrapped. No behavior change.

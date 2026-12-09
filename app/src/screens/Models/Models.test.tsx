@@ -232,7 +232,9 @@ describe("Models screen", () => {
       </QueryClientProvider>,
     );
     fireEvent.click(await screen.findByRole("button", { name: COPY.load }));
-    const buttons = await screen.findAllByRole("button", { name: COPY.loading });
+    const buttons = await screen.findAllByRole("button", {
+      name: COPY.loading,
+    });
     expect(buttons).toHaveLength(2);
     expect(buttons[0]?.getAttribute("aria-busy")).toBe("true");
     expect(screen.getByRole("status").textContent).toContain(COPY.loading);

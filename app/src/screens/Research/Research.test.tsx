@@ -195,6 +195,32 @@ describe("Research screen", () => {
     });
   });
 
+  it("sends with Enter, keeps a newline for Shift+Enter, and shows the question at once", async () => {
+    const asked: unknown[] = [];
+    engine({ asked });
+    mount();
+    const box = await screen.findByLabelText("Research question");
+    fireEvent.change(box, { target: { value: "Overview of BTCUSDT" } });
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    expect(asked).toHaveLength(0);
+    fireEvent.keyDown(box, { key: "Enter" });
+    await vi.waitFor(() => {
+      expect(asked).toHaveLength(1);
+    });
+    expect((box as HTMLTextAreaElement).value).toBe("");
+  });
+
+  it("fills the box from an example question", async () => {
+    engine({});
+    mount();
+    fireEvent.click(
+      await screen.findByRole("button", { name: COPY.examples[0] }),
+    );
+    expect(
+      screen.getByLabelText<HTMLTextAreaElement>("Research question").value,
+    ).toBe(COPY.examples[0]);
+  });
+
   it("shows the preview and waits for a confirmation", async () => {
     const confirmed: string[] = [];
     engine({ status: "running", awaiting: true, confirmed });

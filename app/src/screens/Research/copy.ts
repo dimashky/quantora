@@ -64,4 +64,17 @@ export const COPY = {
   cost: "Cost",
   free: "No cost",
   loading: "Loading",
+  examples: [
+    "Is volume confirming the trend?",
+    "Give me an overview of this asset",
+    "How reliable were the recent forecasts?",
+    "Are there data quality problems I should know about?",
+  ],
+  examplesTitle: "Try asking",
+  composerHint: "Enter to send, Shift+Enter for a new line",
+  you: "You",
+  quantora: "Quantora",
+  working: "Working",
+  newTitle: "New conversation",
+  stopRun: "Stop",
 } as const;

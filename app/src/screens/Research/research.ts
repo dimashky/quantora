@@ -128,7 +128,19 @@ export function useTaskResult(taskId: string | null | undefined) {
         signal,
       }),
     enabled: ready && Boolean(taskId),
-    refetchInterval: 1000,
+    refetchInterval: (query) => {
+      const state = query.state.data?.state;
+      return typeof state === "string" && TERMINAL.has(state) ? false : 1000;
+    },
+  });
+}
+
+export function useCancelRun() {
+  const qc = useQueryClient();
+  return useMutation<unknown, EngineApiError, string>({
+    mutationFn: (taskId) =>
+      api("post", "/tasks/{task_id}/cancel", { path: { task_id: taskId } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["research"] }),
   });
 }
 

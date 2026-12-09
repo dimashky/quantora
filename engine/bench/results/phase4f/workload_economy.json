@@ -1,0 +1,14 @@
+{
+  "profile": "economy",
+  "status": "completed",
+  "seconds": 1.31,
+  "mode": "ai",
+  "evidence": 6,
+  "dangling_citations": [],
+  "max_resident_models": 0,
+  "peak_footprint_mb": 196.0,
+  "model_budget_mb": 3072,
+  "cost_usd_micros": 864,
+  "git_commit": "49da9b3ee8390517269c761d0398be50fce3ac01",
+  "git_dirty": true
+}

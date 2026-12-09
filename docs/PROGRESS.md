@@ -158,3 +158,9 @@ Design: `docs/superpowers/specs/2026-12-07-phase3a-models-design.md` section 4 a
 - **Chronos on this path:** the worker environment was ready and the pinned snapshot was not in the local hub caches the bench searches, so that cell is `skipped_no_weights`. Weights were not downloaded. The owner command is in the rulings and in VERIFICATION.
 
 
+
+## Phase 4 (branches `feat/phase4a-llm-platform` to `feat/phase4f-close`)
+
+- **4A to 4D done:** LLM platform and Cost Manager, research tools and evidence, orchestrator, validator and report, Research screen, AI settings and usage panel.
+- **4E not built:** ChatGPT sign-in waits on the owner's terms decision. **4F:** benchmark `engine/bench/phase4_workload.py`, [PHASE4_REVIEW.md](PHASE4_REVIEW.md), ADR 009.
+- Owner checks: [VERIFICATION.md](VERIFICATION.md).

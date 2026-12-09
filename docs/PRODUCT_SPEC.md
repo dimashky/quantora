@@ -409,6 +409,8 @@ Lightweight models should handle simple tasks, while more capable reasoning mode
 
 Programmatic application integration should use supported OpenAI APIs with separate billing and usage controls.
 
+**Amendment (Phase 4).** The OpenAI API key is the only shipped backend. Sign-in with a ChatGPT subscription was investigated and is not built: whether a third-party desktop app may use it is the owner's terms decision, and it is unresolved (see `docs/superpowers/rulings/2026-12-09-phase4e-rulings.md`). Model calls use LangChain's `ChatOpenAI` behind Quantora's own fixed pipeline. Fundamentals, news and financial-document reading stay out until a later phase.
+
 The existing ChatGPT subscription may be used separately for manual research and development assistance.
 
 The application must not rely on unofficial ChatGPT session tokens or unsupported authentication mechanisms.

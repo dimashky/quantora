@@ -45,7 +45,12 @@ const coverage = [
   },
 ] as components["schemas"]["Coverage"][];
 
-function renderForm(models: CapModel[] = [KRONOS]) {
+function renderForm(
+  models: CapModel[] = [KRONOS],
+  busy = false,
+  pending: "run" | "compare" | null = null,
+  coveragePending = false,
+) {
   const onRun = vi.fn();
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -57,7 +62,9 @@ function renderForm(models: CapModel[] = [KRONOS]) {
         coverage={coverage}
         models={models}
         profile="economy"
-        busy={false}
+        busy={busy}
+        pending={pending}
+        coveragePending={coveragePending}
         onInstrument={() => undefined}
         onPickSymbol={() => Promise.resolve(7)}
         onRun={onRun}
@@ -69,6 +76,28 @@ function renderForm(models: CapModel[] = [KRONOS]) {
 }
 
 describe("Lab form", () => {
+  it("names the run button as running while a forecast is in flight", () => {
+    renderForm([KRONOS], true);
+    const button = screen.getByRole("button", { name: COPY.runningForecast });
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(button.hasAttribute("disabled")).toBe(true);
+  });
+
+  it("names compare while a walk is in flight", () => {
+    renderForm([KRONOS], true, "compare");
+    const button = screen.getByRole("button", { name: COPY.comparing });
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(button.hasAttribute("disabled")).toBe(true);
+  });
+
+  it("says stored bars are loading", () => {
+    renderForm([KRONOS], false, null, true);
+    expect(screen.getAllByText(COPY.loadingCoverage).length).toBeGreaterThan(0);
+    expect(screen.getByRole("status").textContent).toContain(
+      COPY.loadingCoverage,
+    );
+  });
+
   it("starts from the timeframe default and the profile sample count", async () => {
     const user = userEvent.setup();
     renderForm();

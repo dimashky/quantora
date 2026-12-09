@@ -8,6 +8,7 @@ import shutil
 import httpx
 import pytest
 import respx
+from fastapi.testclient import TestClient
 
 from quantora_engine.context import EngineContext
 from quantora_engine.models.catalog import CATALOG, ModelSpec, WeightFile
@@ -147,3 +148,17 @@ async def test_install_interrupted_keeps_partial(
     assert record.state is TaskState.INTERRUPTED
     assert partial.read_bytes() == b"part"
     assert ctx.app_db.execute("SELECT model_id FROM model_installs") == []
+
+
+def test_install_route_returns_a_task(
+    client: TestClient, auth: dict[str, str], ctx: EngineContext, spec: ModelSpec
+) -> None:
+    """The route runs in FastAPI's threadpool unless it is async, and the queue needs the loop."""
+    target = ctx.paths.models / spec.id / spec.weights[0].revision / "config.json"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"{}")
+    response = client.post(f"/models/{spec.id}/install", headers=auth)
+    assert response.status_code == 202
+    body = response.json()
+    assert body["reused"] is False
+    assert isinstance(body["task_id"], str) and body["task_id"]

@@ -83,7 +83,8 @@ def list_models(ctx: Ctx) -> ModelsResponse:
 
 
 @router.post("/models/{model_id}/install", status_code=202)
-def install_model(model_id: str, ctx: Ctx) -> dict[str, object]:
+async def install_model(model_id: str, ctx: Ctx) -> dict[str, object]:
+    # On the event loop, like the other routes that call queue.submit.
     started = submit_model_install(ctx, model_id)
     return {"task_id": started.task_id, "reused": started.reused}
 

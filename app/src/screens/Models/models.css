@@ -50,3 +50,52 @@
   flex-wrap: wrap;
   gap: var(--q-space-2);
 }
+
+.q-models-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-1);
+}
+
+.q-models-progress-line {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--q-space-2);
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-16);
+}
+
+.q-models-progress-pct {
+  font-variant-numeric: tabular-nums;
+}
+
+.q-models-meter {
+  display: block;
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--q-hairline);
+}
+
+.q-models-meter-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 2px;
+  background: var(--q-snow);
+}
+
+.q-models-meter-fill[data-busy] {
+  width: 35%;
+  background: linear-gradient(
+    90deg,
+    transparent 35%,
+    color-mix(in srgb, var(--q-snow) 70%, transparent) 50%,
+    transparent 65%
+  );
+  background-size: 200% 100%;
+  animation: q-shimmer 1.8s ease-in-out infinite;
+}

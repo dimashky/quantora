@@ -19,12 +19,15 @@ import { ErrorState } from "../../shared/states";
 import { zoneFor } from "../../shared/time";
 import { ensureInstrument } from "../../shared/symbols";
 import { useEngineStatus } from "../../state/engineStatus";
+import { useSystem } from "../../state/system";
 import { useUi } from "../../state/ui";
 import { COPY } from "../forecastCopy";
-import { type CapModel } from "../labDefaults";
+import { BASELINES, type CapModel } from "../labDefaults";
+import { TERMINAL_STATES } from "../Data/data";
 import { displayPoints, summaryLines } from "../summaryLines";
 import { LabChart, type LabSeries } from "./LabChart";
 import { LabForm } from "./LabForm";
+import { RunProgress } from "./RunProgress";
 
 type ForecastRequest = components["schemas"]["ForecastRequest"];
 type ForecastDetail = components["schemas"]["ForecastDetail"];
@@ -83,6 +86,24 @@ function sessionMode(value: unknown): "all" | "regular" {
   return value === "all" ? "all" : "regular";
 }
 
+function distributionLabel(value: string): string {
+  if (value === "quantiles") return COPY.quantileLevels;
+  if (value === "sample_paths") return COPY.samplePaths;
+  return value;
+}
+
+function displayName(id: string, models: readonly CapModel[]): string {
+  return (
+    models.find((model) => model.id === id)?.name ??
+    BASELINES.find((model) => model.id === id)?.name ??
+    id
+  );
+}
+
+function stillRunning(state: TaskRecord["state"] | undefined): boolean {
+  return state === undefined || !TERMINAL_STATES.has(state);
+}
+
 function asModel(model: ModelStatus): CapModel {
   return {
     id: model.id,
@@ -131,8 +152,10 @@ export function ForecastLab() {
   const [slots, setSlots] = useState<{ modelId: string; taskId: string }[]>([]);
   const [evalTask, setEvalTask] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [kind, setKind] = useState<"run" | "compare" | null>(null);
 
   const taskQueries = useQueries({
     queries: slots.map((slot) => ({
@@ -314,6 +337,7 @@ export function ForecastLab() {
   ]);
 
   const postAll = async (bodies: ForecastRequest[]) => {
+    setKind("run");
     setBusy(true);
     setError(null);
     try {
@@ -332,6 +356,7 @@ export function ForecastLab() {
   };
 
   const compare = async (body: ForecastRequest) => {
+    setKind("compare");
     setBusy(true);
     setError(null);
     try {
@@ -345,16 +370,37 @@ export function ForecastLab() {
   };
 
   const clearHistory = async () => {
-    if (!clearing) {
-      setClearing(true);
+    if (!confirmClear) {
+      setConfirmClear(true);
       return;
     }
-    await api("post", "/forecasts/clear");
-    setClearing(false);
-    setSlots([]);
-    void qc.invalidateQueries({ queryKey: queryKeys.forecasts() });
+    setClearing(true);
+    setError(null);
+    try {
+      await api("post", "/forecasts/clear");
+      setSlots([]);
+      setConfirmClear(false);
+      void qc.invalidateQueries({ queryKey: queryKeys.forecasts() });
+    } catch (err) {
+      setError(err instanceof Error ? err : new Error(COPY.clearing));
+    } finally {
+      setClearing(false);
+    }
   };
 
+  const messages = useSystem((s) => s.taskMessages);
+  const forecastPending =
+    slots.length > 0 &&
+    slots.some((_, index) => stillRunning(taskQueries[index]?.data?.state));
+  const walkPending = evalTask !== null && stillRunning(evalQuery.data?.state);
+  const inFlight = busy || forecastPending || walkPending;
+  const pending =
+    walkPending || (busy && kind === "compare")
+      ? "compare"
+      : forecastPending || (busy && kind === "run")
+        ? "run"
+        : null;
+  const screenLoading = models.isLoading || instruments.isLoading;
   const catalog = (models.data?.models ?? []).map(asModel);
   const quantile = details.some(
     (detail) => detail.distribution === "quantiles",
@@ -375,6 +421,10 @@ export function ForecastLab() {
               void models.refetch();
             }}
           />
+        ) : screenLoading ? (
+          <p className="q-lab-pad q-lab-note" role="status" aria-busy="true">
+            {COPY.loading}
+          </p>
         ) : (
           <LabForm
             instruments={instruments.data ?? []}
@@ -384,7 +434,9 @@ export function ForecastLab() {
             initialInstrumentId={assetInstrumentId}
             initialTf={assetTf}
             initialSource={assetSource}
-            busy={busy}
+            busy={inFlight}
+            pending={pending}
+            coveragePending={coverageFor.isFetching}
             onInstrument={setPickedId}
             onPickSymbol={async (hit) => {
               const id = await ensureInstrument(hit);
@@ -414,37 +466,98 @@ export function ForecastLab() {
             }}
           />
         ) : null}
-        {slots.map((slot, index) => {
+        {slots.some((_, index) => {
           const task = taskQueries[index]?.data;
+          const runId = taskResultId(task, "run_id");
           return (
-            <p key={slot.taskId} className="q-lab-note">
-              {slot.modelId}: {task?.state ?? COPY.loading}
-              {task?.error ? ` — ${task.error.message}` : ""}
-            </p>
+            runId === null || !details.some((detail) => detail.id === runId)
           );
-        })}
-        {details.length > 1 ? (
-          <p className="q-lab-note">{COPY.agreement}</p>
+        }) ? (
+          <ul className="q-lab-runs">
+            {slots.map((slot, index) => {
+              const task = taskQueries[index]?.data;
+              const runId = taskResultId(task, "run_id");
+              if (
+                runId !== null &&
+                details.some((detail) => detail.id === runId)
+              )
+                return null;
+              return (
+                <li key={slot.taskId}>
+                  <RunProgress
+                    name={displayName(slot.modelId, catalog)}
+                    task={task}
+                    message={messages[slot.taskId]}
+                  />
+                </li>
+              );
+            })}
+          </ul>
         ) : null}
-        {quantile ? (
-          <p className="q-lab-note">
-            {COPY.quantileChart} {COPY.quantileNote} {COPY.noCandles}
-          </p>
-        ) : null}
-        {estimate ? <p className="q-lab-note">{COPY.statistical}</p> : null}
-        {details.flatMap((detail) =>
-          stringList(detail.evidence, "caveats").map((line) => (
-            <p key={`${detail.id}:${line}`} className="q-lab-note">
-              {line}
-            </p>
-          )),
+        {series.length === 0 ? (
+          <div
+            className="q-lab-chart q-lab-chart-wait"
+            role={inFlight || screenLoading ? "status" : undefined}
+            aria-busy={inFlight || screenLoading}
+          >
+            <div className="q-lab-chart-wait-copy">
+              <p className="q-lab-note">
+                {inFlight
+                  ? COPY.drawingWhenReady
+                  : screenLoading
+                    ? COPY.loading
+                    : COPY.labEmpty}
+              </p>
+              {inFlight || screenLoading ? (
+                <span className="q-lab-meter" aria-hidden="true">
+                  <span className="q-lab-meter-fill" data-live="" />
+                </span>
+              ) : null}
+            </div>
+          </div>
+        ) : (
+          <LabChart series={series} />
         )}
-        {details.some((detail) =>
+        {details.length > 1 ||
+        quantile ||
+        estimate ||
+        details.some((detail) =>
           detail.outcomes.some((point) => point.pending),
+        ) ||
+        details.some(
+          (detail) => stringList(detail.evidence, "caveats").length > 0,
         ) ? (
-          <p className="q-lab-note">{COPY.pendingBlank}</p>
+          <div className="q-lab-notes">
+            {details.length > 1 ? (
+              <p className="q-lab-note">{COPY.agreement}</p>
+            ) : null}
+            {quantile ? (
+              <p className="q-lab-note">
+                {COPY.quantileChart} {COPY.quantileNote} {COPY.noCandles}
+              </p>
+            ) : null}
+            {estimate ? <p className="q-lab-note">{COPY.statistical}</p> : null}
+            {details.flatMap((detail) =>
+              stringList(detail.evidence, "caveats").map((line) => (
+                <p key={`${detail.id}:${line}`} className="q-lab-note">
+                  {line}
+                </p>
+              )),
+            )}
+            {details.some((detail) =>
+              detail.outcomes.some((point) => point.pending),
+            ) ? (
+              <p className="q-lab-note">{COPY.pendingBlank}</p>
+            ) : null}
+          </div>
         ) : null}
-        <LabChart series={series} />
+        {evalTask !== null && evaluation.data === undefined ? (
+          <RunProgress
+            name={COPY.compare}
+            task={evalQuery.data}
+            message={messages[evalTask]}
+          />
+        ) : null}
         {evaluation.data ? (
           <WalkReadout
             metrics={evaluation.data.metrics}
@@ -452,33 +565,46 @@ export function ForecastLab() {
             origins={evaluation.data.origin_index}
             status={evaluation.data.status}
           />
-        ) : evalQuery.data ? (
-          <p className="q-lab-note">
-            {COPY.walks}: {evalQuery.data.state}
-          </p>
         ) : null}
-        <h2 className="q-lab-heading">{COPY.history}</h2>
-        {(history.data ?? []).length === 0 ? (
+        <div className="q-lab-history-head">
+          <h2 className="q-lab-heading">{COPY.history}</h2>
+          {(history.data ?? []).length > 0 ? (
+            <Button
+              type="button"
+              variant={confirmClear ? "destructive" : "quiet"}
+              aria-busy={clearing}
+              disabled={clearing}
+              onClick={() => {
+                void clearHistory();
+              }}
+            >
+              {clearing
+                ? COPY.clearing
+                : confirmClear
+                  ? COPY.clearConfirm
+                  : COPY.clearAsk}
+            </Button>
+          ) : null}
+        </div>
+        {confirmClear ? <p className="q-lab-note">{COPY.clearNote}</p> : null}
+        {history.isLoading ? (
+          <p className="q-lab-note" role="status" aria-busy="true">
+            {COPY.loading}
+          </p>
+        ) : (history.data ?? []).length === 0 ? (
           <p className="q-lab-note">{COPY.noForecasts}</p>
         ) : (
           <ul className="q-lab-history">
             {(history.data ?? []).map((row) => (
-              <li key={row.id}>
-                {row.model_name} · {row.tf} · {row.distribution}
+              <li key={row.id} className="q-lab-history-row">
+                <span className="q-lab-history-name">{row.model_name}</span>
+                <span className="q-lab-note">
+                  {row.tf}. {distributionLabel(row.distribution)}
+                </span>
               </li>
             ))}
           </ul>
         )}
-        <p className="q-lab-note">{clearing ? COPY.clearNote : null}</p>
-        <Button
-          type="button"
-          variant={clearing ? "destructive" : "quiet"}
-          onClick={() => {
-            void clearHistory();
-          }}
-        >
-          {clearing ? COPY.clearConfirm : COPY.clearAsk}
-        </Button>
       </div>
     </section>
   );
@@ -508,11 +634,20 @@ function WalkReadout({
       </p>
       <p className="q-lab-note">{COPY.uncalibrated}</p>
       {smallSample ? <p className="q-lab-note">{COPY.smallSample}</p> : null}
-      <p className="q-lab-note">
-        mae {mae === null ? "—" : mae.toFixed(4)}. rmse{" "}
-        {rmse === null ? "—" : rmse.toFixed(4)}. coverage{" "}
-        {coverage === null ? "—" : coverage.toFixed(2)}.
-      </p>
+      <dl className="q-lab-facts">
+        <div className="q-lab-fact">
+          <dt>mae</dt>
+          <dd>{mae === null ? "—" : mae.toFixed(4)}</dd>
+        </div>
+        <div className="q-lab-fact">
+          <dt>rmse</dt>
+          <dd>{rmse === null ? "—" : rmse.toFixed(4)}</dd>
+        </div>
+        <div className="q-lab-fact">
+          <dt>coverage</dt>
+          <dd>{coverage === null ? "—" : coverage.toFixed(2)}</dd>
+        </div>
+      </dl>
       {low !== null && high !== null ? (
         <p className="q-lab-note">
           {COPY.outerLevels} {low} and {high}.

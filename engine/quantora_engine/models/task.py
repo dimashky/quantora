@@ -52,6 +52,7 @@ def forecast_handler(
 ) -> Callable[[TaskContext, dict[str, Any]], Awaitable[None]]:
     async def handler(task: TaskContext, params: dict[str, Any]) -> None:
         request = ForecastRequest.model_validate(params["request"])
+        task.progress(0.08, "Reading the stored bars.")
         if is_baseline(request.model_id):
             spec = baseline_spec(request.model_id)
             if "key" in params:
@@ -62,16 +63,20 @@ def forecast_handler(
             else:
                 built = await asyncio.to_thread(load_context, ectx, request, spec)
             samples = request.samples or ectx.rm.profile.default_samples
+            task.progress(0.35, "Running the model.")
             result = forecast_baseline(request, built, samples)
         elif "key" in params:
             values, channels = ectx.models.pop_input(str(params["key"]))
+            task.progress(0.35, "Running the model.")
             result = await ectx.models.forecast(request, values, channels, run_lease=task.lease)
         else:
             spec_model = get_spec(request.model_id)
             built = await asyncio.to_thread(load_context, ectx, request, spec_model)
+            task.progress(0.35, "Running the model.")
             result = await ectx.models.forecast_input(
                 request, built, list(spec_model.channels), run_lease=task.lease
             )
+        task.progress(0.92, "Saving the forecast.")
         saved = await ectx.models.sink.save(result)
         task.set_result({"run_id": saved})
 

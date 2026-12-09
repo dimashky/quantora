@@ -10,10 +10,12 @@ import { useState } from "react";
 
 import { Button } from "../../design/primitives";
 import { api } from "../../engine/client";
-import { queryKeys } from "../../engine/queries";
+import { queryKeys, type TaskRecord } from "../../engine/queries";
 import type { components } from "../../engine/schema";
 import { ErrorState } from "../../shared/states";
 import { useEngineStatus } from "../../state/engineStatus";
+import { useSystem } from "../../state/system";
+import { useTask, TERMINAL_STATES } from "../Data/data";
 import { COPY } from "../forecastCopy";
 
 type ModelStatus = components["schemas"]["ModelStatusBody"];
@@ -56,10 +58,12 @@ export function Models() {
   const act = async (run: () => Promise<unknown>) => {
     setError(null);
     try {
-      await run();
+      const value = await run();
       refresh();
+      return value;
     } catch (err) {
       setError(err instanceof Error ? err : new Error(COPY.loading));
+      return undefined;
     }
   };
 
@@ -100,29 +104,29 @@ export function Models() {
           <li key={model.id} className="q-models-card">
             <ModelCard
               model={model}
-              onInstall={() => {
-                void act(() =>
+              onInstall={() =>
+                act(() =>
                   api("post", "/models/{model_id}/install", {
                     path: { model_id: model.id },
                   }),
-                );
-              }}
-              onLoad={(backend) => {
-                void act(() =>
+                )
+              }
+              onLoad={(backend) =>
+                act(() =>
                   api("post", "/models/{model_id}/load", {
                     path: { model_id: model.id },
                     body: { backend },
                   }),
-                );
-              }}
-              onUnload={() => {
-                void act(() =>
+                )
+              }
+              onUnload={() =>
+                act(() =>
                   api("post", "/models/{model_id}/unload", {
                     path: { model_id: model.id },
                     body: { force: false },
                   }),
-                );
-              }}
+                )
+              }
             />
           </li>
         ))}
@@ -151,11 +155,29 @@ function ModelCard({
   onUnload,
 }: {
   model: ModelStatus;
-  onInstall: () => void;
-  onLoad: (backend: "auto" | "cpu") => void;
-  onUnload: () => void;
+  onInstall: () => Promise<unknown>;
+  onLoad: (backend: "auto" | "cpu") => Promise<unknown>;
+  onUnload: () => Promise<unknown>;
 }) {
-  const busy = model.state === "loading" || model.state === "unloading";
+  const [installTaskId, setInstallTaskId] = useState<string | null>(null);
+  const [startingInstall, setStartingInstall] = useState(false);
+  const [loadPending, setLoadPending] = useState(false);
+  const [unloadPending, setUnloadPending] = useState(false);
+  const taskId = model.install_task_id ?? installTaskId ?? undefined;
+  const task = useTask(taskId);
+  const message = useSystem((s) =>
+    taskId === undefined ? undefined : s.taskMessages[taskId],
+  );
+  const failed =
+    task.data !== undefined &&
+    task.data.state !== "completed" &&
+    TERMINAL_STATES.has(task.data.state);
+  const installing =
+    !model.installed && !failed && (startingInstall || taskId !== undefined);
+  const loading =
+    loadPending || model.state === "loading" || model.state === "queued";
+  const unloading = unloadPending || model.state === "unloading";
+
   return (
     <article aria-labelledby={`model-${model.id}`}>
       <h3 id={`model-${model.id}`} className="q-models-name">
@@ -187,10 +209,47 @@ function ModelCard({
           {model.error.hint ? ` ${model.error.hint}` : ""}
         </p>
       ) : null}
+      {failed && task.data.error ? (
+        <p className="q-models-quiet" role="alert">
+          {task.data.error.message}
+          {task.data.error.hint ? ` ${task.data.error.hint}` : ""}
+        </p>
+      ) : null}
+      {installing ? (
+        <Activity
+          label={installLabel(task.data, message)}
+          progress={task.data?.progress}
+        />
+      ) : null}
+      {loading ? (
+        <Activity
+          label={
+            model.state === "queued" && !loadPending
+              ? COPY.states.queued
+              : COPY.loading
+          }
+        />
+      ) : null}
+      {unloading ? <Activity label={COPY.states.unloading} /> : null}
       <div className="q-models-actions">
         {!model.installed ? (
-          <Button type="button" onClick={onInstall} disabled={busy}>
-            {COPY.install}
+          <Button
+            type="button"
+            aria-busy={installing}
+            disabled={installing}
+            onClick={() => {
+              setStartingInstall(true);
+              void onInstall()
+                .then((accepted) => {
+                  const id = taskIdOf(accepted);
+                  if (id !== null) setInstallTaskId(id);
+                })
+                .finally(() => {
+                  setStartingInstall(false);
+                });
+            }}
+          >
+            {installing ? COPY.installing : COPY.install}
           </Button>
         ) : null}
         {model.installed &&
@@ -199,32 +258,108 @@ function ModelCard({
           <>
             <Button
               type="button"
+              aria-busy={loading}
+              disabled={loading || unloading}
               onClick={() => {
-                onLoad("auto");
+                setLoadPending(true);
+                void onLoad("auto").finally(() => {
+                  setLoadPending(false);
+                });
               }}
-              disabled={busy}
             >
-              {COPY.load}
+              {model.state === "queued"
+                ? COPY.states.queued
+                : loading
+                  ? COPY.loading
+                  : COPY.load}
             </Button>
             <Button
               type="button"
               variant="quiet"
+              aria-busy={loading}
+              disabled={loading || unloading}
               onClick={() => {
-                onLoad("cpu");
+                setLoadPending(true);
+                void onLoad("cpu").finally(() => {
+                  setLoadPending(false);
+                });
               }}
-              disabled={busy}
             >
-              {COPY.loadCpu}
+              {model.state === "queued"
+                ? COPY.states.queued
+                : loading
+                  ? COPY.loading
+                  : COPY.loadCpu}
             </Button>
           </>
         ) : null}
         {model.state === "ready" || model.state === "running" ? (
-          <Button type="button" variant="quiet" onClick={onUnload}>
-            {COPY.unload}
+          <Button
+            type="button"
+            variant="quiet"
+            aria-busy={unloading}
+            disabled={unloading}
+            onClick={() => {
+              setUnloadPending(true);
+              void onUnload().finally(() => {
+                setUnloadPending(false);
+              });
+            }}
+          >
+            {unloading ? COPY.states.unloading : COPY.unload}
           </Button>
         ) : null}
       </div>
     </article>
+  );
+}
+
+function taskIdOf(accepted: unknown): string | null {
+  if (
+    typeof accepted !== "object" ||
+    accepted === null ||
+    !("task_id" in accepted)
+  )
+    return null;
+  const id = accepted.task_id;
+  return typeof id === "string" && id.length > 0 ? id : null;
+}
+
+function installLabel(
+  task: TaskRecord | undefined,
+  message: string | undefined,
+): string {
+  if (task?.state === "queued") return COPY.states.queued;
+  if (task?.state === "waiting_resources") return COPY.waitingMemory;
+  if (task?.state === "paused") return COPY.paused;
+  return message ?? COPY.downloading;
+}
+
+function Activity({
+  label,
+  progress,
+}: {
+  label: string;
+  progress?: number | undefined;
+}) {
+  const determinate = progress !== undefined && progress > 0;
+  const pct = determinate ? Math.round(progress * 100) : 0;
+  return (
+    <div className="q-models-progress">
+      <p className="q-models-progress-line" role="status">
+        <span>{label}</span>
+        {determinate ? (
+          <span className="q-models-progress-pct">{`${String(pct)}%`}</span>
+        ) : null}
+      </p>
+      <span className="q-models-meter" aria-hidden="true">
+        <span
+          className="q-models-meter-fill"
+          data-busy={determinate ? undefined : true}
+          style={determinate ? { width: `${String(pct)}%` } : undefined}
+        />
+      </span>
+    </div>
   );
 }
 

@@ -13,6 +13,7 @@ from quantora_engine import __version__
 from quantora_engine.api import events
 from quantora_engine.api.routes import (
     analysis,
+    assistant,
     audit,
     bars,
     forecasts,
@@ -125,6 +126,7 @@ def create_app(ctx: EngineContext, token: str, port_getter: Callable[[], int]) -
     app.include_router(providers.router)
     app.include_router(llm.router)
     app.include_router(research.router)
+    app.include_router(assistant.router)
     app.include_router(watchlists.router)
     app.include_router(events.router)
     return app

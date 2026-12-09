@@ -5,13 +5,14 @@ from typing import Literal
 from quantora_engine.core.settings import Settings
 from quantora_engine.llm.errors import LlmModelUnknown
 
-Purpose = Literal["intent", "claim_check", "synthesis", "test"]
+Purpose = Literal["intent", "claim_check", "synthesis", "test", "assistant"]
 Tier = Literal["light", "reasoning"]
 
 _TIER: dict[str, Tier] = {
     "intent": "light",
     "claim_check": "light",
     "test": "light",
+    "assistant": "light",
     "synthesis": "reasoning",
 }
 

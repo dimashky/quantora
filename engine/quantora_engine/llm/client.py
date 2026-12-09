@@ -6,6 +6,7 @@ and nothing is sent without a Cost Manager reservation.
 """
 
 import asyncio
+import json
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -252,7 +253,8 @@ class LlmClient:
                 raise signed_out()
             api_key, account = await self._chatgpt.access()  # renews through the gateway
 
-        estimate = self._cost.estimate(backend_name, model, chars, max_output_tokens)
+        schema_chars = len(json.dumps(schema.model_json_schema())) if schema else 0
+        estimate = self._cost.estimate(backend_name, model, chars + schema_chars, max_output_tokens)
         with self._cost.reserve(
             backend=backend_name,
             model=model,

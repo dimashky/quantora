@@ -394,6 +394,97 @@
         "title": "ChatGptStatus",
         "type": "object"
       },
+      "ChatIn": {
+        "properties": {
+          "question": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "view": {
+            "$ref": "#/components/schemas/ViewState"
+          }
+        },
+        "required": [
+          "question",
+          "view"
+        ],
+        "title": "ChatIn",
+        "type": "object"
+      },
+      "ChatOut": {
+        "properties": {
+          "actions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "cost_usd_micros": {
+            "title": "Cost Usd Micros",
+            "type": "integer"
+          },
+          "evidence": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "fell_back_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fell Back From"
+          },
+          "llm_calls": {
+            "title": "Llm Calls",
+            "type": "integer"
+          },
+          "rejected": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Rejected",
+            "type": "array"
+          },
+          "reply": {
+            "title": "Reply",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reply",
+          "evidence_ids",
+          "evidence",
+          "actions",
+          "rejected",
+          "llm_calls",
+          "cost_usd_micros",
+          "fell_back_from"
+        ],
+        "title": "ChatOut",
+        "type": "object"
+      },
       "Cleared": {
         "properties": {
           "removed": {
@@ -1199,6 +1290,80 @@
           "bars_since_correction"
         ],
         "title": "DrawdownNow",
+        "type": "object"
+      },
+      "DrawingOut": {
+        "properties": {
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "shape": {
+            "title": "Shape",
+            "type": "string"
+          },
+          "tf": {
+            "title": "Tf",
+            "type": "string"
+          },
+          "ts": {
+            "title": "Ts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "instrument_id",
+          "tf",
+          "shape",
+          "points",
+          "label",
+          "created_by",
+          "session_id",
+          "evidence_ids",
+          "ts"
+        ],
+        "title": "DrawingOut",
         "type": "object"
       },
       "EvaluationBody": {
@@ -2336,6 +2501,27 @@
         "title": "IndicatorInstance",
         "type": "object"
       },
+      "IndicatorState": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Params",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "IndicatorState",
+        "type": "object"
+      },
       "Instrument": {
         "properties": {
           "added_at": {
@@ -2969,41 +3155,6 @@
           }
         },
         "title": "LoadBody",
-        "type": "object"
-      },
-      "MessageOut": {
-        "properties": {
-          "content": {
-            "title": "Content",
-            "type": "string"
-          },
-          "role": {
-            "title": "Role",
-            "type": "string"
-          },
-          "run_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Run Id"
-          },
-          "ts": {
-            "title": "Ts",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "role",
-          "content",
-          "run_id",
-          "ts"
-        ],
-        "title": "MessageOut",
         "type": "object"
       },
       "Metrics": {
@@ -3964,6 +4115,25 @@
           "evidence"
         ],
         "title": "PatternsResponse",
+        "type": "object"
+      },
+      "Pin": {
+        "additionalProperties": false,
+        "properties": {
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "ts": {
+            "title": "Ts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ts",
+          "price"
+        ],
+        "title": "Pin",
         "type": "object"
       },
       "PivotCounts": {
@@ -5359,13 +5529,13 @@
         "properties": {
           "messages": {
             "items": {
-              "$ref": "#/components/schemas/MessageOut"
+              "$ref": "#/components/schemas/quantora_engine__api__routes__research__MessageOut"
             },
             "title": "Messages",
             "type": "array"
           },
           "session": {
-            "$ref": "#/components/schemas/SessionOut"
+            "$ref": "#/components/schemas/quantora_engine__api__routes__research__SessionOut"
           }
         },
         "required": [
@@ -5375,32 +5545,16 @@
         "title": "SessionDetail",
         "type": "object"
       },
-      "SessionOut": {
+      "SessionIn": {
         "properties": {
-          "created": {
-            "title": "Created",
-            "type": "integer"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "updated": {
-            "title": "Updated",
-            "type": "integer"
+          "view": {
+            "$ref": "#/components/schemas/ViewState"
           }
         },
         "required": [
-          "id",
-          "title",
-          "created",
-          "updated"
+          "view"
         ],
-        "title": "SessionOut",
+        "title": "SessionIn",
         "type": "object"
       },
       "Settings": {
@@ -6897,6 +7051,122 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "ViewState": {
+        "additionalProperties": false,
+        "description": "The chart as the owner sees it. Small by design: this goes to the model.",
+        "properties": {
+          "forecast": {
+            "default": false,
+            "title": "Forecast",
+            "type": "boolean"
+          },
+          "indicators": {
+            "items": {
+              "$ref": "#/components/schemas/IndicatorState"
+            },
+            "maxItems": 8,
+            "title": "Indicators",
+            "type": "array"
+          },
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "integer"
+          },
+          "panel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "evidence",
+                  "statistics",
+                  "structure",
+                  "timeframes",
+                  "relationships",
+                  "regimes"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Panel"
+          },
+          "patterns": {
+            "default": false,
+            "title": "Patterns",
+            "type": "boolean"
+          },
+          "pin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Pin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "structure": {
+            "default": false,
+            "title": "Structure",
+            "type": "boolean"
+          },
+          "tf": {
+            "enum": [
+              "1m",
+              "5m",
+              "15m",
+              "30m",
+              "1h",
+              "4h",
+              "1D",
+              "1W",
+              "1M"
+            ],
+            "title": "Tf",
+            "type": "string"
+          },
+          "visible_from_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible From Ms"
+          },
+          "visible_to_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible To Ms"
+          }
+        },
+        "required": [
+          "instrument_id",
+          "tf"
+        ],
+        "title": "ViewState",
+        "type": "object"
+      },
       "VolatilityNow": {
         "properties": {
           "atr_pct": {
@@ -7219,6 +7489,130 @@
           "message"
         ],
         "title": "_ModelProblem",
+        "type": "object"
+      },
+      "quantora_engine__api__routes__assistant__MessageOut": {
+        "properties": {
+          "actions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "ts": {
+            "title": "Ts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "role",
+          "content",
+          "actions",
+          "ts"
+        ],
+        "title": "MessageOut",
+        "type": "object"
+      },
+      "quantora_engine__api__routes__assistant__SessionOut": {
+        "properties": {
+          "awaiting_confirmation": {
+            "title": "Awaiting Confirmation",
+            "type": "boolean"
+          },
+          "payload_preview": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Payload Preview",
+            "type": "array"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "awaiting_confirmation",
+          "payload_preview"
+        ],
+        "title": "SessionOut",
+        "type": "object"
+      },
+      "quantora_engine__api__routes__research__MessageOut": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "ts": {
+            "title": "Ts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "role",
+          "content",
+          "run_id",
+          "ts"
+        ],
+        "title": "MessageOut",
+        "type": "object"
+      },
+      "quantora_engine__api__routes__research__SessionOut": {
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "created",
+          "updated"
+        ],
+        "title": "SessionOut",
         "type": "object"
       }
     }
@@ -7711,6 +8105,194 @@
         ]
       }
     },
+    "/assistant/clear": {
+      "post": {
+        "operationId": "clear_assistant_clear_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Clear",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/assistant/sessions": {
+      "post": {
+        "operationId": "create_session_assistant_sessions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/quantora_engine__api__routes__assistant__SessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Session",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/assistant/sessions/{session_id}/chat": {
+      "post": {
+        "operationId": "chat_assistant_sessions__session_id__chat_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Chat",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/assistant/sessions/{session_id}/confirm": {
+      "post": {
+        "operationId": "confirm_session_assistant_sessions__session_id__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Session",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/assistant/sessions/{session_id}/messages": {
+      "get": {
+        "operationId": "messages_assistant_sessions__session_id__messages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/quantora_engine__api__routes__assistant__MessageOut"
+                  },
+                  "title": "Response Messages Assistant Sessions  Session Id  Messages Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Messages",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
     "/audit": {
       "get": {
         "description": "The audit log, newest first. `kind` filters, e.g. `egress` or `egress_blocked`.",
@@ -8021,6 +8603,138 @@
         "summary": "List Coverage",
         "tags": [
           "bars"
+        ]
+      }
+    },
+    "/drawings": {
+      "get": {
+        "operationId": "get_drawings_drawings_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "instrument_id",
+            "required": true,
+            "schema": {
+              "title": "Instrument Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tf"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DrawingOut"
+                  },
+                  "title": "Response Get Drawings Drawings Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Drawings",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/drawings/{drawing_id}": {
+      "delete": {
+        "operationId": "delete_drawing_drawings__drawing_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drawing_id",
+            "required": true,
+            "schema": {
+              "title": "Drawing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Drawing",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/drawings/{drawing_id}/restore": {
+      "post": {
+        "operationId": "restore_drawing_drawings__drawing_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drawing_id",
+            "required": true,
+            "schema": {
+              "title": "Drawing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Drawing",
+        "tags": [
+          "assistant"
         ]
       }
     },
@@ -9477,7 +10191,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/SessionOut"
+                    "$ref": "#/components/schemas/quantora_engine__api__routes__research__SessionOut"
                   },
                   "title": "Response Get Sessions Research Sessions Get",
                   "type": "array"

@@ -263,6 +263,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assistant/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear */
+        post: operations["clear_assistant_clear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Session */
+        post: operations["create_session_assistant_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/sessions/{session_id}/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Chat */
+        post: operations["chat_assistant_sessions__session_id__chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/sessions/{session_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Session */
+        post: operations["confirm_session_assistant_sessions__session_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/sessions/{session_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Messages */
+        get: operations["messages_assistant_sessions__session_id__messages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/audit": {
         parameters: {
             query?: never;
@@ -314,6 +399,57 @@ export interface paths {
         get: operations["list_coverage_coverage_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/drawings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Drawings */
+        get: operations["get_drawings_drawings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/drawings/{drawing_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Drawing */
+        delete: operations["delete_drawing_drawings__drawing_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/drawings/{drawing_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Drawing */
+        post: operations["restore_drawing_drawings__drawing_id__restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1414,6 +1550,37 @@ export interface components {
             /** Signing In */
             signing_in: boolean;
         };
+        /** ChatIn */
+        ChatIn: {
+            /** Question */
+            question: string;
+            view: components["schemas"]["ViewState"];
+        };
+        /** ChatOut */
+        ChatOut: {
+            /** Actions */
+            actions: {
+                [key: string]: unknown;
+            }[];
+            /** Cost Usd Micros */
+            cost_usd_micros: number;
+            /** Evidence */
+            evidence: {
+                [key: string]: unknown;
+            }[];
+            /** Evidence Ids */
+            evidence_ids: string[];
+            /** Fell Back From */
+            fell_back_from: string | null;
+            /** Llm Calls */
+            llm_calls: number;
+            /** Rejected */
+            rejected: {
+                [key: string]: string;
+            }[];
+            /** Reply */
+            reply: string;
+        };
         /** Cleared */
         Cleared: {
             /** Removed */
@@ -1640,6 +1807,31 @@ export interface components {
             high: number | null;
             /** Label */
             label: ("correction" | "recovery" | "none") | null;
+        };
+        /** DrawingOut */
+        DrawingOut: {
+            /** Created By */
+            created_by: string;
+            /** Evidence Ids */
+            evidence_ids: string[];
+            /** Id */
+            id: string;
+            /** Instrument Id */
+            instrument_id: number;
+            /** Label */
+            label: string;
+            /** Points */
+            points: {
+                [key: string]: number;
+            }[];
+            /** Session Id */
+            session_id: string | null;
+            /** Shape */
+            shape: string;
+            /** Tf */
+            tf: string;
+            /** Ts */
+            ts: number;
         };
         /** EvaluationBody */
         EvaluationBody: {
@@ -2068,6 +2260,15 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** IndicatorState */
+        IndicatorState: {
+            /** Id */
+            id: string;
+            /** Params */
+            params?: {
+                [key: string]: number;
+            };
+        };
         /** Instrument */
         Instrument: {
             /** Added At */
@@ -2299,17 +2500,6 @@ export interface components {
              * @enum {string}
              */
             backend: "auto" | "cpu";
-        };
-        /** MessageOut */
-        MessageOut: {
-            /** Content */
-            content: string;
-            /** Role */
-            role: string;
-            /** Run Id */
-            run_id: string | null;
-            /** Ts */
-            ts: number;
         };
         /** Metrics */
         Metrics: {
@@ -2612,6 +2802,13 @@ export interface components {
             rules: {
                 [key: string]: string;
             };
+        };
+        /** Pin */
+        Pin: {
+            /** Price */
+            price: number;
+            /** Ts */
+            ts: number;
         };
         /** PivotCounts */
         PivotCounts: {
@@ -3081,19 +3278,12 @@ export interface components {
         /** SessionDetail */
         SessionDetail: {
             /** Messages */
-            messages: components["schemas"]["MessageOut"][];
-            session: components["schemas"]["SessionOut"];
+            messages: components["schemas"]["quantora_engine__api__routes__research__MessageOut"][];
+            session: components["schemas"]["quantora_engine__api__routes__research__SessionOut"];
         };
-        /** SessionOut */
-        SessionOut: {
-            /** Created */
-            created: number;
-            /** Id */
-            id: string;
-            /** Title */
-            title: string;
-            /** Updated */
-            updated: number;
+        /** SessionIn */
+        SessionIn: {
+            view: components["schemas"]["ViewState"];
         };
         /** Settings */
         Settings: {
@@ -3558,6 +3748,45 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /**
+         * ViewState
+         * @description The chart as the owner sees it. Small by design: this goes to the model.
+         */
+        ViewState: {
+            /**
+             * Forecast
+             * @default false
+             */
+            forecast: boolean;
+            /** Indicators */
+            indicators?: components["schemas"]["IndicatorState"][];
+            /** Instrument Id */
+            instrument_id: number;
+            /** Panel */
+            panel?: ("evidence" | "statistics" | "structure" | "timeframes" | "relationships" | "regimes") | null;
+            /**
+             * Patterns
+             * @default false
+             */
+            patterns: boolean;
+            pin?: components["schemas"]["Pin"] | null;
+            /** Source */
+            source?: string | null;
+            /**
+             * Structure
+             * @default false
+             */
+            structure: boolean;
+            /**
+             * Tf
+             * @enum {string}
+             */
+            tf: "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1D" | "1W" | "1M";
+            /** Visible From Ms */
+            visible_from_ms?: number | null;
+            /** Visible To Ms */
+            visible_to_ms?: number | null;
+        };
         /** VolatilityNow */
         VolatilityNow: {
             /** Atr Pct */
@@ -3639,6 +3868,52 @@ export interface components {
             hint?: string | null;
             /** Message */
             message: string;
+        };
+        /** MessageOut */
+        quantora_engine__api__routes__assistant__MessageOut: {
+            /** Actions */
+            actions: {
+                [key: string]: unknown;
+            }[];
+            /** Content */
+            content: string;
+            /** Role */
+            role: string;
+            /** Ts */
+            ts: number;
+        };
+        /** SessionOut */
+        quantora_engine__api__routes__assistant__SessionOut: {
+            /** Awaiting Confirmation */
+            awaiting_confirmation: boolean;
+            /** Payload Preview */
+            payload_preview: {
+                [key: string]: string;
+            }[];
+            /** Session Id */
+            session_id: string;
+        };
+        /** MessageOut */
+        quantora_engine__api__routes__research__MessageOut: {
+            /** Content */
+            content: string;
+            /** Role */
+            role: string;
+            /** Run Id */
+            run_id: string | null;
+            /** Ts */
+            ts: number;
+        };
+        /** SessionOut */
+        quantora_engine__api__routes__research__SessionOut: {
+            /** Created */
+            created: number;
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Updated */
+            updated: number;
         };
     };
     responses: never;
@@ -4033,6 +4308,152 @@ export interface operations {
             };
         };
     };
+    clear_assistant_clear_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_session_assistant_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["quantora_engine__api__routes__assistant__SessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chat_assistant_sessions__session_id__chat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_session_assistant_sessions__session_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    messages_assistant_sessions__session_id__messages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["quantora_engine__api__routes__assistant__MessageOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_audit_audit_get: {
         parameters: {
             query?: {
@@ -4126,6 +4547,96 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CoveragePage"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_drawings_drawings_get: {
+        parameters: {
+            query: {
+                instrument_id: number;
+                tf?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawingOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_drawing_drawings__drawing_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                drawing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_drawing_drawings__drawing_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                drawing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -5197,7 +5708,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionOut"][];
+                    "application/json": components["schemas"]["quantora_engine__api__routes__research__SessionOut"][];
                 };
             };
             /** @description Validation Error */

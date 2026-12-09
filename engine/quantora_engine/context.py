@@ -66,6 +66,7 @@ from quantora_engine.resources.pressure import PressureMachine
 from quantora_engine.resources.profiles import PROFILES, Profile, suggest_profile
 from quantora_engine.store import duckdb as market_store
 from quantora_engine.store import sqlite as app_store
+from quantora_engine.store.assistant import AssistantStore
 from quantora_engine.store.duckdb import CACHE_SCHEMA_VERSION, MarketDB
 from quantora_engine.store.forecasts import ForecastStore
 from quantora_engine.store.scans import ScanRepo
@@ -193,6 +194,7 @@ class EngineContext:
         self.queue.register(FORECAST_TASK, forecast_handler(self), resumable=False)
         self.queue.register(EVAL_TASK, evaluation_handler(self))
         self.research = ResearchStore(app_db)
+        self.assistant = AssistantStore(app_db)
         # Imported here: the research tools import the API routes, which import this module.
         from quantora_engine.research.task import RESEARCH_TASK, research_handler
 

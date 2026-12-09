@@ -39,3 +39,11 @@ a call fails with `llm.model_unknown`, and the UI says "Choose a model".
   whole by a PUT, like any other key.
 - **R4.** Dollar caps are stored as USD floats and compared in integer micro-dollars. A price in
   dollars per million tokens equals micro-dollars per token.
+
+## Phase 4B (tools and evidence) rulings
+
+- **R5.** Indicator families already exist on `IndicatorDef.family` (trend, momentum, volatility, volume), so 4B-T4 adds nothing to the registry. `indicators` evidence carries each column's family for the validator. Structure evidence (levels, patterns) is its own family at validator level.
+- **R6.** Tools call the route handlers themselves (`post_stats`, `post_series`, `get_forecast` ...), not HTTP. Leases, limits and errors stay the routes' own, and no analysis logic is copied.
+- **R7.** A window is "the latest N stored bars" of one dataset (`read_latest`), so `as_of_ms` is the last bar's open time and nothing after it can be read.
+- **R8.** `price_summary` counts every flag kind on the window as `kind:count` quality flags.
+- **R9.** Summaries round to 4 significant figures, cut lists to 8 (keeping `<key>_total`), and are fitted to 2 KB; a cut is named in `reduced`. This is the tool's own summary, not a trim of an outbound payload.

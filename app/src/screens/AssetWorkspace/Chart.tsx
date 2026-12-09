@@ -88,6 +88,8 @@ import {
   patternLines,
 } from "./patternLines";
 import { ProvenanceMarks } from "./gapPrimitive";
+import { type Drawing, drawingSpecs } from "./drawings";
+import { ZonesPrimitive } from "./zonePrimitive";
 import { NO_VOLUME_TEXT, deriveStates } from "./deriveStates";
 import type { IndicatorStatus } from "./useIndicators";
 import {
@@ -181,6 +183,12 @@ export interface ChartProps {
    * One stored forecast drawn forward of the candles. `key` is the window key it belongs
    * to. Null (the overlay is off, or the forecast is for another dataset) draws nothing.
    */
+  /**
+   * The assistant's drawings for this chart: levels, trend lines, zones and marks. `key` is
+   * the window key they belong to; they only draw while it is the key of `win`. Each is named
+   * "AI" on the chart.
+   */
+  drawings?: { key: string; items: readonly Drawing[] } | null;
   forecast?: {
     key: string;
     lines: readonly {
@@ -666,6 +674,7 @@ export function Chart({
   onIndicatorsMisaligned,
   levels,
   patterns,
+  drawings,
   forecast,
 }: ChartProps) {
   const colors = useChartColors();
@@ -734,6 +743,23 @@ export function Chart({
   // The pattern lines (and their end labels) on the price pane, kept to remove them.
   const patternSeries = useRef<PatternDrawing[]>([]);
   const forecastSeries = useRef<ISeriesApi<"Line">[]>([]);
+  const drawnLines = useRef<IPriceLine[]>([]);
+  const drawnSeries = useRef<PatternDrawing[]>([]);
+  const drawnZones = useRef<ZonesPrimitive | null>(null);
+  const clearDrawings = () => {
+    const h = handles.current;
+    for (const line of drawnLines.current) h?.candles.removePriceLine(line);
+    drawnLines.current = [];
+    for (const d of drawnSeries.current) {
+      d.label?.detach();
+      h?.chart.removeSeries(d.api);
+    }
+    drawnSeries.current = [];
+    if (drawnZones.current) {
+      h?.candles.detachPrimitive(drawnZones.current);
+      drawnZones.current = null;
+    }
+  };
   const clearPatternSeries = () => {
     const h = handles.current;
     for (const d of patternSeries.current) {
@@ -843,6 +869,15 @@ export function Chart({
       patternSeries.current = [];
       for (const series of forecastSeries.current) chart.removeSeries(series);
       forecastSeries.current = [];
+      for (const line of drawnLines.current) candles.removePriceLine(line);
+      drawnLines.current = [];
+      for (const d of drawnSeries.current) {
+        d.label?.detach();
+        chart.removeSeries(d.api);
+      }
+      drawnSeries.current = [];
+      if (drawnZones.current) candles.detachPrimitive(drawnZones.current);
+      drawnZones.current = null;
       chart.unsubscribeCrosshairMove(onMove);
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
       candles.detachPrimitive(marks);
@@ -1173,6 +1208,91 @@ export function Chart({
       });
     }
   }, [patternKey, patternItems, win, colors]);
+
+  // The assistant's drawings: made again (never added to) when they, the window or the colours
+  // change. Each has its own series, so nothing shares the candles' marks.
+  const drawingKey = drawings?.key;
+  const drawingItems = drawings?.items;
+  useEffect(() => {
+    const h = handles.current;
+    if (!h) return;
+    clearDrawings();
+    if (drawingKey !== win.key || !drawingItems?.length) return;
+    const color = colors.amber;
+    const zones: {
+      t0: number;
+      t1: number;
+      p0: number;
+      p1: number;
+      title: string;
+    }[] = [];
+    for (const spec of drawingSpecs(drawingItems, win)) {
+      const [a, b] = spec.points;
+      if (a === undefined) continue;
+      if (spec.shape === "hline") {
+        drawnLines.current.push(
+          h.candles.createPriceLine({
+            price: a.price,
+            color,
+            lineWidth: 1,
+            lineStyle: LineStyle.LargeDashed,
+            axisLabelVisible: true,
+            title: spec.title,
+          }),
+        );
+      } else if (spec.shape === "zone") {
+        if (b !== undefined)
+          zones.push({
+            t0: a.time,
+            t1: b.time,
+            p0: a.price,
+            p1: b.price,
+            title: spec.title,
+          });
+      } else {
+        const pts = spec.shape === "trend" && b !== undefined ? [a, b] : [a];
+        const api = h.chart.addSeries(
+          LineSeries,
+          {
+            color,
+            lineWidth: 2,
+            lineStyle: LineStyle.Solid,
+            lineVisible: spec.shape === "trend",
+            priceLineVisible: false,
+            lastValueVisible: false,
+            crosshairMarkerVisible: false,
+          },
+          0,
+        );
+        api.setData(
+          pts.map((p) => ({ time: p.time as UTCTimestamp, value: p.price })),
+        );
+        const end = pts[pts.length - 1];
+        drawnSeries.current.push({
+          api,
+          label:
+            end === undefined
+              ? null
+              : createSeriesMarkers(api, [
+                  {
+                    time: end.time as UTCTimestamp,
+                    position: "aboveBar",
+                    shape: spec.shape === "marker" ? "arrowDown" : "circle",
+                    color,
+                    size: spec.shape === "marker" ? 1 : 0.5,
+                    text: spec.title,
+                  },
+                ]),
+        });
+      }
+    }
+    if (zones.length > 0) {
+      const prim = new ZonesPrimitive();
+      h.candles.attachPrimitive(prim);
+      prim.setZones(zones, color, colors.snow);
+      drawnZones.current = prim;
+    }
+  }, [drawingKey, drawingItems, win, colors]);
 
   const forecastKey = forecast?.key;
   const forecastLines = forecast?.lines;

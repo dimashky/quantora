@@ -194,6 +194,7 @@ describe("EvidenceDrawer Statistics tab", () => {
       "Timeframes",
       "Relationships",
       "Regimes",
+      "Assistant",
     ]);
     const [evidence, statistics] = tabs as [HTMLElement, HTMLElement];
     expect(evidence.getAttribute("aria-selected")).toBe("true");
@@ -254,6 +255,9 @@ describe("EvidenceDrawer Structure and Timeframes tabs", () => {
 
     evidence.focus();
     fireEvent.keyDown(evidence, { key: "End" });
+    const assistant = screen.getByRole("tab", { name: "Assistant" });
+    expect(assistant.getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(assistant, { key: "ArrowLeft" });
     expect(regimes.getAttribute("aria-selected")).toBe("true");
     fireEvent.keyDown(regimes, { key: "ArrowLeft" });
     expect(relationships.getAttribute("aria-selected")).toBe("true");
@@ -281,6 +285,7 @@ describe("EvidenceDrawer Structure and Timeframes tabs", () => {
     fireEvent.keyDown(timeframes, { key: "ArrowRight" });
     fireEvent.keyDown(relationships, { key: "ArrowRight" });
     fireEvent.keyDown(regimes, { key: "ArrowRight" });
+    fireEvent.keyDown(assistant, { key: "ArrowRight" }); // wraps round to the first tab
     expect(evidence.getAttribute("aria-selected")).toBe("true");
   });
 

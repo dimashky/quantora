@@ -227,7 +227,7 @@ const lwc = vi.hoisted(() => {
       LineSeries: { kind: "line" },
       ColorType: { Solid: "solid" },
       CrosshairMode: { Normal: 0 },
-      LineStyle: { Solid: 0, Dashed: 2 },
+      LineStyle: { Solid: 0, Dashed: 2, LargeDashed: 3 },
       createSeriesMarkers: (
         host: unknown,
         initial: Record<string, unknown>[],
@@ -1794,5 +1794,111 @@ describe("Chart pattern lines", () => {
     // The first has one point left, so no line; the second is drawn whole.
     expect(drawn().map((l) => l.data.length)).toEqual([3]);
     expect(labels()).toEqual(["double top"]);
+  });
+});
+
+describe("Chart: the assistant's drawings", () => {
+  const mk = (
+    id: string,
+    shape: "hline" | "trend" | "zone" | "marker",
+    pts: [number, number][],
+    label = "Key level",
+  ) => ({
+    id,
+    instrument_id: 2,
+    tf: "1h",
+    shape,
+    points: pts.map(([ts, price]) => ({ ts, price })),
+    label,
+    created_by: "ai",
+    evidence_ids: [],
+  });
+  const props = (
+    w: BarWindow,
+    items: ReturnType<typeof mk>[] | null,
+    key = w.key,
+  ) => ({
+    win: w,
+    precision: 2,
+    onEdge: () => undefined,
+    drawings: items === null ? null : { key, items },
+  });
+  const candleLines = () =>
+    (lwc.seriesOf("candles")[0]?.priceLines ?? []) as {
+      price: number;
+      title: string;
+      color: string;
+    }[];
+
+  it("draws a level as a named dashed line, and marks and trends on series of their own", () => {
+    const w = fullWindow(20);
+    const t = (i: number) => w.ts[i] ?? 0;
+    render(
+      <Chart
+        {...props(w, [
+          mk("a", "hline", [[t(19), 120]]),
+          mk("b", "trend", [
+            [t(2), 100],
+            [t(10), 110],
+          ]),
+          mk("c", "marker", [[t(5), 105]], "Pivot"),
+        ])}
+      />,
+    );
+    expect(candleLines()).toEqual([
+      expect.objectContaining({
+        price: 120,
+        title: "AI · Key level",
+        color: BASE_COLORS.amber,
+      }),
+    ]);
+    // candles and volume, then the trend line and the mark
+    expect(lwc.seriesCount()).toBe(4);
+    const text = lwc.markerPlugins.flatMap((m) => m.markers.map((x) => x.text));
+    expect(text).toEqual(
+      expect.arrayContaining(["AI · Key level", "AI · Pivot"]),
+    );
+  });
+
+  it("draws nothing for another window, and clears when the drawings go", () => {
+    const w = fullWindow(20);
+    const items = [mk("a", "hline", [[w.ts[19] ?? 0, 120]])];
+    const view = render(<Chart {...props(w, items, "other-key")} />);
+    expect(candleLines()).toEqual([]);
+    view.rerender(<Chart {...props(w, items)} />);
+    expect(candleLines()).toHaveLength(1);
+    view.rerender(<Chart {...props(w, [])} />);
+    expect(candleLines()).toEqual([]);
+  });
+
+  it("redraws on a theme change without leaving series behind, and removes all on unmount", () => {
+    const w = fullWindow(20);
+    const items = [
+      mk("b", "trend", [
+        [w.ts[2] ?? 0, 100],
+        [w.ts[10] ?? 0, 110],
+      ]),
+    ];
+    const view = render(<Chart {...props(w, items)} />);
+    const before = lwc.seriesCount();
+    lwc.state.colors = { ...BASE_COLORS, amber: "#112233" };
+    view.rerender(<Chart {...props(w, items)} />);
+    expect(lwc.seriesCount()).toBe(before);
+    view.unmount();
+    expect(lwc.seriesCount()).toBe(2); // the chart's own candles and volume remain in the mock
+  });
+
+  it("attaches one zone primitive and detaches it when cleared", () => {
+    const w = fullWindow(20);
+    const zone = mk("z", "zone", [
+      [w.ts[3] ?? 0, 100],
+      [w.ts[9] ?? 0, 108],
+    ]);
+    const view = render(<Chart {...props(w, [zone])} />);
+    const live = () =>
+      ((lwc.seriesOf("candles")[0] as { live?: unknown[] }).live ?? []).length;
+    const base = live();
+    view.rerender(<Chart {...props(w, [])} />);
+    expect(live()).toBe(base - 1);
   });
 });

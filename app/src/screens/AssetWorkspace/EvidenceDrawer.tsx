@@ -16,11 +16,12 @@ import {
   type ReactNode,
   useId,
   useMemo,
+  useEffect,
   useRef,
-  useState,
 } from "react";
 
 import { Button } from "../../design/primitives";
+import { type DrawerTab as TabId, useDrawerTab } from "./drawerTab";
 import { DRAWER_MAX, DRAWER_MIN, DRAWER_STEP } from "./layout";
 import { Splitter } from "./Splitter";
 import { Chevron, Close } from "../../shared/icons";
@@ -83,6 +84,8 @@ export interface Loadable<T> {
 
 export interface EvidenceDrawerProps {
   id: string;
+  /** The Assistant tab's content (the chat); the tab is empty without it. */
+  assistant?: ReactNode;
   open: boolean;
   onClose: () => void;
   instrument: Instrument | undefined;
@@ -138,13 +141,6 @@ export interface EvidenceDrawerProps {
   } | null;
 }
 
-type TabId =
-  | "evidence"
-  | "statistics"
-  | "structure"
-  | "timeframes"
-  | "relationships"
-  | "regimes";
 const TABS: readonly { id: TabId; label: string }[] = [
   { id: "evidence", label: "Evidence" },
   { id: "statistics", label: "Statistics" },
@@ -152,6 +148,7 @@ const TABS: readonly { id: TabId; label: string }[] = [
   { id: "timeframes", label: "Timeframes" },
   { id: "relationships", label: "Relationships" },
   { id: "regimes", label: "Regimes" },
+  { id: "assistant", label: "Assistant" },
 ];
 
 const ROW_HEIGHT = 52;
@@ -199,7 +196,14 @@ const MARK_KEY: readonly {
 export function EvidenceDrawer(props: EvidenceDrawerProps) {
   const { id, open, instrument, tf, sources, source, win, issues } = props;
   const current = sources.find((s) => s.source === source);
-  const [tab, setTab] = useState<TabId>("evidence");
+  const { tab, setTab } = useDrawerTab();
+  // The drawer starts on Evidence each time it is mounted.
+  useEffect(
+    () => () => {
+      useDrawerTab.getState().setTab("evidence");
+    },
+    [],
+  );
   const tabsId = useId();
   const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({
     evidence: null,
@@ -208,6 +212,7 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
     timeframes: null,
     relationships: null,
     regimes: null,
+    assistant: null,
   });
 
   /** Arrow keys, Home and End move between tabs (and select them). */
@@ -403,6 +408,16 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
           stats={props.stats ?? null}
           win={win}
         />
+      </div>
+      <div
+        className="q-drawer-body"
+        role="tabpanel"
+        id={`${tabsId}-panel-assistant`}
+        aria-labelledby={`${tabsId}-tab-assistant`}
+        hidden={tab !== "assistant"}
+        tabIndex={0}
+      >
+        {props.assistant}
       </div>
     </aside>
   );

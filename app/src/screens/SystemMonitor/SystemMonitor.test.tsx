@@ -236,6 +236,33 @@ function engineAnswers(a: Answers = {}) {
             asset_class: "crypto",
           },
         ]);
+      case "/llm/status":
+        return Promise.resolve({
+          backend: "api_key",
+          blocked_by: "llm.offline",
+          can_send: false,
+          credential_present: false,
+          prices_as_of: "",
+          tiers: [],
+        });
+      case "/llm/usage":
+        return Promise.resolve({
+          period: (o.query as { period?: string } | undefined)?.period ?? "day",
+          since_ms: 0,
+          cost_usd_micros: 1_500_000,
+          calls: 3,
+          tokens: 1200,
+          by_model: { "m-small": 3 },
+          caps: {
+            month_usd: 20,
+            day_usd: 2,
+            run_usd: 0.5,
+            call_usd: 0.1,
+            chatgpt_day_requests: 200,
+            chatgpt_day_tokens: 2_000_000,
+          },
+          last_refusal: null,
+        });
       case "/models":
         return Promise.resolve({
           models: [
@@ -419,7 +446,7 @@ describe("SystemMonitor", () => {
     }
   });
 
-  it("shows loaded models and the phase 4 line", async () => {
+  it("shows loaded models and the AI usage panel", async () => {
     engineAnswers();
     renderScreen();
     expect(
@@ -427,8 +454,9 @@ describe("SystemMonitor", () => {
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Open Models" })).toBeTruthy();
     expect(
-      screen.getByText("OpenAI budget — available in Phase 4"),
+      await screen.findByRole("region", { name: "AI usage" }),
     ).toBeTruthy();
+    expect(await screen.findByText(/Today: \$1\.50 of \$2\.00/)).toBeTruthy();
   });
 
   it("profile override calls engine and updates status", async () => {

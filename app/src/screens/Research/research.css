@@ -1,0 +1,128 @@
+/* Research: history on the left, the conversation on the right. */
+
+.q-research {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr);
+  gap: var(--q-space-4);
+  height: 100%;
+  min-height: 0;
+  padding: var(--q-space-4);
+}
+
+.q-research-side,
+.q-research-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-3);
+  min-height: 0;
+  overflow: auto;
+}
+
+.q-research-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-research-item {
+  width: 100%;
+  text-align: left;
+}
+
+.q-research-intro,
+.q-research-blocked,
+.q-run-cost {
+  margin: 0;
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-16);
+}
+
+.q-research-q {
+  margin: 0;
+  font-weight: 600;
+}
+
+.q-research-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-2);
+  margin-top: auto;
+}
+
+.q-run,
+.q-report {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-3);
+}
+
+.q-run-steps {
+  display: flex;
+  gap: var(--q-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--q-mist);
+}
+
+.q-report-banner,
+.q-report-box {
+  padding: var(--q-space-3);
+  border: 1px solid var(--q-line, currentColor);
+  border-radius: var(--q-radius-card);
+}
+
+.q-report-h {
+  margin: 0 0 var(--q-space-2);
+  font-size: var(--q-text-14);
+}
+
+.q-report-claims {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-claim {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--q-space-2);
+}
+
+.q-claim-kind {
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  text-transform: uppercase;
+}
+
+.q-claim-interpretation .q-claim-text {
+  font-style: italic;
+}
+
+.q-chip {
+  padding: 0 var(--q-space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--q-radius-pill);
+  font-size: var(--q-text-12);
+}
+
+.q-evidence {
+  padding: var(--q-space-3);
+  border: 1px solid currentColor;
+  border-radius: var(--q-radius-card);
+}
+
+.q-evidence-json {
+  max-height: 14rem;
+  margin: 0;
+  overflow: auto;
+  font-size: var(--q-text-12);
+}

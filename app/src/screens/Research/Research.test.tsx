@@ -1,0 +1,255 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { useEngineStatus } from "../../state/engineStatus";
+import { COPY } from "./copy";
+import { Research } from "./index";
+
+const apiCall = vi.hoisted(() =>
+  vi.fn<(method: string, path: string, opts?: unknown) => Promise<unknown>>(),
+);
+vi.mock("../../engine/client", () => ({ api: apiCall }));
+
+const REPORT = {
+  version: "1",
+  mode: "ai",
+  banner: "",
+  as_of_ms: 1,
+  skipped: ["Kronos-base was not run: it is not installed."],
+  concerns: [
+    {
+      code: "forecast_uncalibrated",
+      severity: "info",
+      text: "A model's output is not calibrated.",
+      evidence_ids: [],
+    },
+  ],
+  sections: [
+    {
+      key: "executive_summary",
+      title: "Executive summary",
+      note: "",
+      claims: [
+        { text: "The close rose.", kind: "fact", evidence_ids: ["E1"] },
+        {
+          text: "Momentum looks firm.",
+          kind: "interpretation",
+          evidence_ids: ["E2"],
+        },
+      ],
+    },
+    {
+      key: "fundamentals",
+      title: "Fundamental analysis",
+      note: "Not available until a later phase.",
+      claims: [],
+    },
+  ],
+};
+
+const EVIDENCE = [
+  {
+    id: "E1",
+    kind: "observed",
+    tool: "price_summary",
+    as_of_ms: 1_700_000_000_000,
+    dataset: {
+      instrument_id: 1,
+      tf: "1D",
+      source: "binance",
+      symbol: "BTCUSDT",
+    },
+    quality_flags: ["gap:2"],
+    summary: { last_close: 100 },
+  },
+  {
+    id: "E2",
+    kind: "calculated",
+    tool: "indicators",
+    as_of_ms: 1_700_000_000_000,
+    dataset: { instrument_id: 1, tf: "1D", source: "binance" },
+    quality_flags: [],
+    summary: {},
+  },
+];
+
+interface Scenario {
+  status?: "running" | "completed";
+  report?: unknown;
+  awaiting?: boolean;
+  blockedBy?: string | null;
+  asked?: unknown[];
+  confirmed?: string[];
+}
+
+function engine(s: Scenario) {
+  apiCall.mockImplementation((method, path, opts) => {
+    if (path === "/llm/status") {
+      return Promise.resolve({
+        backend: "api_key",
+        blocked_by: s.blockedBy ?? null,
+        can_send: s.blockedBy == null,
+        credential_present: s.blockedBy == null,
+        prices_as_of: "2026-12-09",
+        tiers: [],
+      });
+    }
+    if (path === "/research/sessions") {
+      return Promise.resolve([
+        { id: "s1", title: "BTC trend", created: 1, updated: 2 },
+      ]);
+    }
+    if (path === "/research/sessions/{session_id}") {
+      return Promise.resolve({
+        session: { id: "s1", title: "BTC trend", created: 1, updated: 2 },
+        messages: [
+          {
+            role: "user",
+            content: "Is BTCUSDT trending?",
+            run_id: "r1",
+            ts: 1,
+          },
+          { role: "assistant", content: "Done", run_id: "r1", ts: 2 },
+        ],
+      });
+    }
+    if (path === "/research/runs/{run_id}") {
+      return Promise.resolve({
+        run: { id: "r1", status: s.status ?? "completed", cost_usd_micros: 0 },
+        evidence: EVIDENCE,
+        report: s.report ?? null,
+        rendered_md: "# md",
+        validator: null,
+        task_id: s.awaiting === true ? "t1" : null,
+      });
+    }
+    if (path === "/tasks/{task_id}") {
+      return Promise.resolve({
+        id: "t1",
+        state: s.awaiting === true ? "awaiting_confirmation" : "running",
+        result: {
+          kind: "research_confirm",
+          payload_preview: [{ role: "user", content: "Is BTCUSDT trending?" }],
+          est_cost_usd_micros: 1234,
+          est_peak_mb: 0,
+          steps: ["price_summary"],
+          skipped: ["Kronos-base was not run: it is not installed."],
+        },
+      });
+    }
+    if (method === "post" && path === "/research") {
+      s.asked?.push(opts);
+      return Promise.resolve({ task_id: "t1", run_id: "r1", session_id: "s1" });
+    }
+    if (method === "post" && path === "/research/runs/{run_id}/confirm") {
+      s.confirmed?.push("r1");
+      return Promise.resolve(undefined);
+    }
+    return Promise.reject(new Error(path));
+  });
+}
+
+function mount() {
+  useEngineStatus.getState().applyShellState({ kind: "ready", port: 7 });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <Research />
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  useEngineStatus.getState().reset();
+  apiCall.mockReset();
+});
+
+describe("Research screen", () => {
+  it("says why AI is off and still lets a question be asked", async () => {
+    const asked: unknown[] = [];
+    engine({ blockedBy: "llm.needs_hybrid", asked });
+    mount();
+    expect(
+      await screen.findByText(COPY.blocked["llm.needs_hybrid"] ?? ""),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Research question"), {
+      target: { value: "Overview of BTCUSDT" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: COPY.ask }));
+    await vi.waitFor(() => {
+      expect(asked).toHaveLength(1);
+    });
+    expect(asked[0]).toMatchObject({
+      body: { question: "Overview of BTCUSDT", session_id: null },
+    });
+  });
+
+  it("shows the preview and waits for a confirmation", async () => {
+    const confirmed: string[] = [];
+    engine({ status: "running", awaiting: true, confirmed });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "BTC trend" }));
+    const group = await screen.findByRole("group", { name: COPY.confirmTitle });
+    expect(within(group).getByText(/\$0\.0012/)).toBeTruthy();
+    expect(within(group).getByText(/not installed/)).toBeTruthy();
+    fireEvent.click(within(group).getByRole("button", { name: COPY.confirm }));
+    await vi.waitFor(() => {
+      expect(confirmed).toEqual(["r1"]);
+    });
+  });
+
+  it("renders facts and interpretations apart, with evidence chips", async () => {
+    engine({ report: REPORT });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "BTC trend" }));
+    const article = await screen.findByRole("article", {
+      name: "Research report",
+    });
+    expect(within(article).getByText("Fact")).toBeTruthy();
+    expect(within(article).getByText("Interpretation")).toBeTruthy();
+    expect(
+      within(article).getByText("Not available until a later phase."),
+    ).toBeTruthy();
+    expect(within(article).getByText(/Kronos-base was not run/)).toBeTruthy();
+    expect(within(article).getByText(/not calibrated/)).toBeTruthy();
+    fireEvent.click(
+      within(article).getByRole("button", { name: "Evidence E1" }),
+    );
+    const panel = within(article).getByRole("complementary", {
+      name: "Evidence E1",
+    });
+    expect(within(panel).getByText(/gap:2/)).toBeTruthy();
+    expect(within(panel).getByText(/binance/)).toBeTruthy();
+  });
+
+  it("labels a local report", async () => {
+    engine({
+      report: {
+        ...REPORT,
+        mode: "local",
+        banner: "Local report: no AI interpretation.",
+      },
+    });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "BTC trend" }));
+    expect(await screen.findByText(/Local report: no AI/)).toBeTruthy();
+  });
+
+  it("uses no advice wording in its own copy", () => {
+    const text = JSON.stringify(COPY).toLowerCase();
+    for (const word of ["buy", "sell", "recommend", "guarantee", "will "]) {
+      expect(text).not.toContain(word);
+    }
+  });
+});

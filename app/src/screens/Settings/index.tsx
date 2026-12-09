@@ -9,6 +9,7 @@ import "./settings.css";
 import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
 
 import { Button } from "../../design/primitives";
+import { AiSection } from "./AiSection";
 import { AlpacaKeyForm } from "../../shared/AlpacaKeyForm";
 import { useChangeAppearance } from "../../shared/changeAppearance";
 import { useModeChange } from "../../shared/modeChange";
@@ -94,6 +95,11 @@ export function Settings() {
         <Section title="Provider keys">
           <AlpacaKeyForm />
         </Section>
+        {data && (
+          <Section title="AI" note="Needs Hybrid mode">
+            <AiSection data={data} />
+          </Section>
+        )}
         {data && <Privacy data={data} />}
       </div>
     </div>

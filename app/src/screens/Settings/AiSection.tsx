@@ -1,0 +1,284 @@
+/**
+ * Settings -> AI: the key, the model per tier, prices, caps and the run options.
+ * Prices are typed in by the owner from OpenAI's price page and are never fetched.
+ */
+
+import { isTauri } from "@tauri-apps/api/core";
+import { type SubmitEvent, useId, useRef, useState } from "react";
+
+import { Button } from "../../design/primitives";
+import { api } from "../../engine/client";
+import { ConfirmDialog } from "../../shared/ConfirmDialog";
+import { shellMessage } from "../../shared/alpacaKey";
+import {
+  removeOpenAiKey,
+  saveOpenAiKey,
+  useOpenAiKeyStatus,
+  useRefreshOpenAiKey,
+} from "../../shared/openAiKey";
+import { type Settings, useUpdateSettings } from "../../shared/settings";
+import { useLlmStatus } from "../Research/research";
+
+type Prices = NonNullable<Settings["llm_prices"]>;
+
+export function AiSection({ data }: { data: Settings }) {
+  const desktop = isTauri();
+  const id = useId();
+  const keyRef = useRef<HTMLInputElement>(null);
+  const shell = useOpenAiKeyStatus();
+  const refresh = useRefreshOpenAiKey();
+  const llm = useLlmStatus();
+  const update = useUpdateSettings();
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [testNote, setTestNote] = useState<string | null>(null);
+  const models = data.llm_models?.api_key ?? { light: "", reasoning: "" };
+  const prices: Prices = data.llm_prices ?? { as_of: "", models: {} };
+  const budget = {
+    month_usd: 20,
+    day_usd: 2,
+    run_usd: 0.5,
+    call_usd: 0.1,
+    chatgpt_day_requests: 200,
+    chatgpt_day_tokens: 2_000_000,
+    ...data.budget,
+  };
+  const keyPresent = desktop ? shell.data : llm.data?.credential_present;
+
+  const onSave = (e: SubmitEvent) => {
+    e.preventDefault();
+    const input = keyRef.current;
+    if (!desktop || saving || input === null) return;
+    if (input.value.trim() === "") {
+      setError("Enter the key.");
+      return;
+    }
+    const pending = saveOpenAiKey(input.value.trim());
+    input.value = "";
+    setError(null);
+    setSaving(true);
+    pending
+      .catch((err: unknown) => {
+        setError(shellMessage(err, "The key could not be saved."));
+      })
+      .finally(() => {
+        setSaving(false);
+        void refresh();
+      });
+  };
+
+  const patchModels = (next: Partial<typeof models>) => {
+    update.mutate({
+      llm_models: {
+        ...data.llm_models,
+        api_key: { ...models, ...next },
+      },
+    });
+  };
+  const patchPrice = (
+    model: string,
+    field: "input" | "cached_input" | "output",
+    value: number,
+  ) => {
+    const row = prices.models?.[model] ?? {
+      input: 0,
+      cached_input: 0,
+      output: 0,
+    };
+    update.mutate({
+      llm_prices: {
+        ...prices,
+        as_of: new Date().toISOString().slice(0, 10),
+        models: { ...prices.models, [model]: { ...row, [field]: value } },
+      },
+    });
+  };
+  const testConnection = async () => {
+    setTestNote(null);
+    try {
+      const plan = await api("post", "/llm/test", { body: { confirm: false } });
+      const ok = window.confirm(
+        `Send one small test request? ${JSON.stringify(plan)}`,
+      );
+      if (!ok) return;
+      const out = await api("post", "/llm/test", { body: { confirm: true } });
+      setTestNote(`Connected: ${JSON.stringify(out)}`);
+    } catch (err) {
+      setTestNote(err instanceof Error ? err.message : "The test failed.");
+    }
+  };
+
+  const tiers = ["light", "reasoning"] as const;
+  const names = [...new Set(Object.values(models).filter((m) => m !== ""))];
+  return (
+    <div className="q-ai">
+      <form
+        className="q-key-form"
+        aria-label="OpenAI key"
+        onSubmit={onSave}
+        autoComplete="off"
+      >
+        <p className="q-key-status" aria-live="polite">
+          {keyPresent === undefined
+            ? "Checking for a saved key"
+            : keyPresent
+              ? "A key is saved in the Keychain"
+              : "No key saved"}
+        </p>
+        <label className="q-key-field" htmlFor={`${id}-key`}>
+          <span className="q-key-label">OpenAI API key</span>
+          <input
+            ref={keyRef}
+            id={`${id}-key`}
+            className="q-input"
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            disabled={!desktop || saving}
+          />
+        </label>
+        <div className="q-key-actions">
+          <Button type="submit" disabled={!desktop || saving}>
+            Save key
+          </Button>
+          {keyPresent === true && (
+            <Button
+              variant="quiet"
+              onClick={() => {
+                setConfirmRemove(true);
+              }}
+            >
+              Remove key
+            </Button>
+          )}
+        </div>
+        {!desktop && (
+          <p className="q-key-note">Keys are saved by the desktop app</p>
+        )}
+        {error !== null && (
+          <p className="q-key-error" role="alert">
+            {error}
+          </p>
+        )}
+      </form>
+      <fieldset className="q-ai-tiers">
+        <legend>Models</legend>
+        {tiers.map((tier) => (
+          <label key={tier} className="q-key-field">
+            <span className="q-key-label">
+              {tier === "light"
+                ? "Light model (plans)"
+                : "Reasoning model (reports)"}
+            </span>
+            <input
+              className="q-input"
+              defaultValue={models[tier]}
+              key={models[tier]}
+              placeholder="Choose a model"
+              onBlur={(e) => {
+                if (e.target.value.trim() !== models[tier])
+                  patchModels({ [tier]: e.target.value.trim() });
+              }}
+            />
+          </label>
+        ))}
+      </fieldset>
+      <fieldset className="q-ai-prices">
+        <legend>
+          Prices, USD per million tokens (as of {prices.as_of || "not set"})
+        </legend>
+        <p className="q-key-note">
+          Type these from OpenAI&apos;s price page. Quantora never fetches them,
+          and a model with no price cannot be used.
+        </p>
+        {names.map((m) => (
+          <div key={m} className="q-ai-price-row">
+            <span>{m}</span>
+            {(["input", "cached_input", "output"] as const).map((f) => (
+              <label key={f}>
+                <span className="q-visually-hidden">{`${m} ${f}`}</span>
+                <input
+                  className="q-input"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  aria-label={`${m} ${f.replace("_", " ")}`}
+                  defaultValue={prices.models?.[m]?.[f] ?? 0}
+                  onBlur={(e) => {
+                    patchPrice(m, f, Number(e.target.value));
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+        ))}
+      </fieldset>
+      <fieldset className="q-ai-caps">
+        <legend>Spending caps, USD</legend>
+        {(["month_usd", "day_usd", "run_usd", "call_usd"] as const).map((k) => (
+          <label key={k} className="q-key-field">
+            <span className="q-key-label">{k.replace("_usd", "")}</span>
+            <input
+              className="q-input"
+              type="number"
+              min={0}
+              step="0.01"
+              aria-label={`Cap per ${k.replace("_usd", "")}`}
+              defaultValue={budget[k]}
+              onBlur={(e) => {
+                update.mutate({
+                  budget: { ...budget, [k]: Number(e.target.value) },
+                });
+              }}
+            />
+          </label>
+        ))}
+      </fieldset>
+      <label className="q-key-radio">
+        <input
+          type="checkbox"
+          checked={data.llm_confirm_each_run}
+          onChange={(e) => {
+            update.mutate({ llm_confirm_each_run: e.target.checked });
+          }}
+        />
+        Ask me before each run sends anything
+      </label>
+      <label className="q-key-field">
+        <span className="q-key-label">Largest request, characters</span>
+        <input
+          className="q-input"
+          type="number"
+          min={1000}
+          defaultValue={data.llm_max_input_chars}
+          onBlur={(e) => {
+            update.mutate({ llm_max_input_chars: Number(e.target.value) });
+          }}
+        />
+      </label>
+      <div className="q-key-actions">
+        <Button variant="quiet" onClick={() => void testConnection()}>
+          Test connection
+        </Button>
+      </div>
+      {testNote !== null && <p role="status">{testNote}</p>}
+      {update.isError && <p role="alert">{update.error.message}</p>}
+      <ConfirmDialog
+        open={confirmRemove}
+        onOpenChange={setConfirmRemove}
+        title="Remove the OpenAI key?"
+        body="Quantora deletes the key from the Keychain. Research then uses local analysis only."
+        confirmLabel="Remove the key"
+        destructive
+        onConfirm={async () => {
+          try {
+            await removeOpenAiKey();
+          } finally {
+            void refresh();
+          }
+        }}
+      />
+    </div>
+  );
+}

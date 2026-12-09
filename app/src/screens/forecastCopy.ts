@@ -89,7 +89,6 @@ export const COPY = {
   poolLine: "loaded. Pool",
   of: "of",
   mib: "MiB.",
-  phase4: "OpenAI budget — available in Phase 4",
   states: {
     not_installed: "Not installed",
     installed: "Installed but unloaded",

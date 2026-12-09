@@ -100,6 +100,16 @@ function ModelsIcon() {
   );
 }
 
+/** A speech bubble with a spark: ask a question, get a report. */
+function ResearchIcon() {
+  return (
+    <Icon>
+      <path d="M3.5 4.5h13v9h-6l-3 3v-3h-4z" />
+      <path d="M8 9h4" />
+    </Icon>
+  );
+}
+
 /** A chip: this Mac's memory and processes. */
 function SystemIcon() {
   return (
@@ -127,6 +137,7 @@ export const SCREEN_ICONS: Readonly<Record<Screen, () => ReactElement>> = {
   asset: AssetIcon,
   watchlists: WatchlistsIcon,
   scanner: ScannerIcon,
+  research: ResearchIcon,
   data: DataIcon,
   lab: LabIcon,
   models: ModelsIcon,

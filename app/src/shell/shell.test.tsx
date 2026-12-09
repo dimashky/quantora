@@ -55,6 +55,9 @@ vi.mock("../screens/Data", () => ({
 vi.mock("../screens/ForecastLab", () => ({
   ForecastLab: () => <p>Forecast Lab screen</p>,
 }));
+vi.mock("../screens/Research", () => ({
+  Research: () => <p>Research screen</p>,
+}));
 vi.mock("../screens/Models", () => ({
   Models: () => <p>Models screen</p>,
 }));
@@ -265,6 +268,7 @@ describe("Rail", () => {
     "Asset",
     "Watchlists",
     "Scanner",
+    "Research",
     "Data",
     "Forecast Lab",
     "Models",
@@ -309,7 +313,7 @@ describe("Rail", () => {
     expect(items.map((b) => b.getAttribute("aria-label"))).toEqual(NAMES);
     // Roving tabindex: only the current screen is in the tab order.
     expect(items.map((b) => b.tabIndex)).toEqual([
-      0, -1, -1, -1, -1, -1, -1, -1, -1,
+      0, -1, -1, -1, -1, -1, -1, -1, -1, -1,
     ]);
     expect(items[0]?.getAttribute("aria-current")).toBe("page");
 
@@ -321,7 +325,7 @@ describe("Rail", () => {
     await user.keyboard("{ArrowDown}");
     expect(document.activeElement).toBe(items[1]);
     await user.keyboard("{ArrowUp}{ArrowUp}");
-    expect(document.activeElement).toBe(items[8]); // wraps to the end
+    expect(document.activeElement).toBe(items[9]); // wraps to the end
     await user.keyboard("{Home}");
     expect(document.activeElement).toBe(items[0]);
     await user.keyboard("{End}{ArrowDown}");
@@ -330,7 +334,7 @@ describe("Rail", () => {
     await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
     expect(items[2]?.getAttribute("aria-current")).toBe("page");
     expect(items.map((b) => b.tabIndex)).toEqual([
-      -1, -1, 0, -1, -1, -1, -1, -1, -1,
+      -1, -1, 0, -1, -1, -1, -1, -1, -1, -1,
     ]);
     const main = screen.getByRole("main");
     expect(within(main).getByRole("heading", { level: 1 }).textContent).toBe(
@@ -386,13 +390,15 @@ describe("Rail", () => {
                 ? "Watchlists screen"
                 : name === "Scanner"
                   ? "Scanner screen"
-                  : name === "Data"
-                    ? "Data screen"
-                    : name === "Forecast Lab"
-                      ? "Forecast Lab screen"
-                      : name === "Models"
-                        ? "Models screen"
-                        : "Resources",
+                  : name === "Research"
+                    ? "Research screen"
+                    : name === "Data"
+                      ? "Data screen"
+                      : name === "Forecast Lab"
+                        ? "Forecast Lab screen"
+                        : name === "Models"
+                          ? "Models screen"
+                          : "Resources",
         ),
       ).toBeTruthy();
     }

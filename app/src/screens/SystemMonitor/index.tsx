@@ -40,6 +40,7 @@ import { LastKnown, SectionHeading, Value } from "./parts";
 import { Pressure } from "./Pressure";
 import { Processes } from "./Processes";
 import { Tasks } from "./Tasks";
+import { UsagePanel } from "./UsagePanel";
 
 const MIB = 1024 ** 2;
 
@@ -123,7 +124,7 @@ function LoadedModels() {
       >
         {COPY.openModels}
       </Button>
-      <p className="q-later">{COPY.phase4}</p>
+      <UsagePanel />
     </section>
   );
 }

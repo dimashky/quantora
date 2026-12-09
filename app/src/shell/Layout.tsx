@@ -46,6 +46,12 @@ const ForecastLab = lazy(() =>
   })),
 );
 
+const Research = lazy(() =>
+  import("../screens/Research").then((m) => ({
+    default: m.Research,
+  })),
+);
+
 const Models = lazy(() =>
   import("../screens/Models").then((m) => ({
     default: m.Models,
@@ -98,6 +104,10 @@ export function Layout() {
               <Watchlists />
             ) : screen === "scanner" ? (
               <Scanner />
+            ) : screen === "research" ? (
+              <Suspense fallback={null}>
+                <Research />
+              </Suspense>
             ) : screen === "data" ? (
               <Data />
             ) : screen === "lab" ? (

@@ -101,3 +101,17 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.q-model-pick {
+  display: flex;
+  gap: 8px;
+}
+
+.q-model-pick select {
+  flex: 0 0 9rem;
+}
+
+.q-model-pick input {
+  flex: 1 1 auto;
+  min-width: 0;
+}

@@ -117,6 +117,14 @@ export function AiSection({ data }: { data: Settings }) {
   };
 
   const tiers = ["light", "reasoning"] as const;
+  // Starting points only: any model id your account offers can be typed instead.
+  const SUGGESTED_MODELS = [
+    "gpt-5",
+    "gpt-5-mini",
+    "gpt-5-nano",
+    "gpt-4.1",
+    "gpt-4.1-mini",
+  ];
   const names = [
     ...new Set(Object.values(modelsOf("api_key")).filter((m) => m !== "")),
   ];
@@ -213,16 +221,41 @@ export function AiSection({ data }: { data: Settings }) {
                   ? "Light model (plans)"
                   : "Reasoning model (reports)"}
               </span>
-              <input
-                className="q-input"
-                defaultValue={modelsOf(b)[tier]}
-                key={modelsOf(b)[tier]}
-                placeholder="Choose a model"
-                onBlur={(e) => {
-                  if (e.target.value.trim() !== modelsOf(b)[tier])
-                    patchModels(b, { [tier]: e.target.value.trim() });
-                }}
-              />
+              <span className="q-model-pick">
+                <select
+                  className="q-input"
+                  aria-label={`${tier === "light" ? "Light" : "Reasoning"} model, pick from the list`}
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value !== "")
+                      patchModels(b, { [tier]: e.target.value });
+                  }}
+                >
+                  <option value="">Pick…</option>
+                  {[
+                    ...new Set([
+                      ...SUGGESTED_MODELS,
+                      ...Object.keys(prices.models ?? {}),
+                      ...(modelsOf(b)[tier] !== "" ? [modelsOf(b)[tier]] : []),
+                    ]),
+                  ].map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className="q-input"
+                  aria-label={`${tier === "light" ? "Light" : "Reasoning"} model id`}
+                  defaultValue={modelsOf(b)[tier]}
+                  key={modelsOf(b)[tier]}
+                  placeholder="Or type a model id"
+                  onBlur={(e) => {
+                    if (e.target.value.trim() !== modelsOf(b)[tier])
+                      patchModels(b, { [tier]: e.target.value.trim() });
+                  }}
+                />
+              </span>
             </label>
           ))}
         </fieldset>

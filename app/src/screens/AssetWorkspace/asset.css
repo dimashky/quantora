@@ -1106,9 +1106,13 @@
   gap: var(--q-space-1);
   padding: 0 var(--q-space-3);
   border-bottom: 1px solid var(--q-hairline);
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 
 .q-drawer-tab {
+  flex: none;
+  white-space: nowrap;
   padding: var(--q-space-2) var(--q-space-3);
   border: 0;
   border-bottom: 2px solid transparent;

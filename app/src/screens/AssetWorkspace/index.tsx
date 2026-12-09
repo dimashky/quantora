@@ -69,6 +69,8 @@ import { useLevels } from "./useLevels";
 import { usePatterns } from "./usePatterns";
 import { ForecastBar } from "./ForecastOverlay";
 import { useForecastOverlay } from "./useForecastOverlay";
+import { AssistantPanel } from "./assistant/AssistantPanel";
+import { useDrawings } from "./assistant/useAssistant";
 import { Toolbar } from "./Toolbar";
 import { holdsTs, requestKey } from "./window";
 
@@ -399,6 +401,8 @@ export function AssetWorkspace() {
   const ready =
     listsLoaded && (instrument === undefined || coverage.data !== undefined);
 
+  const aiDrawings = useDrawings(instrument?.id, tf);
+
   const chart = (w: NonNullable<typeof shown>) => (
     <Chart
       win={w}
@@ -441,6 +445,11 @@ export function AssetWorkspace() {
       forecast={
         forecastOn && overlay.lines.length > 0
           ? { key: w.key, lines: overlay.lines }
+          : null
+      }
+      drawings={
+        aiDrawings.data !== undefined && aiDrawings.data.length > 0
+          ? { key: w.key, items: aiDrawings.data }
           : null
       }
     />
@@ -570,6 +579,28 @@ export function AssetWorkspace() {
         </div>
         <div className="q-drawer-slot">
           <EvidenceDrawer
+            assistant={
+              <AssistantPanel
+                key={`${String(instrument?.id)}:${tf}`}
+                instrumentId={instrument?.id}
+                symbol={instrument?.symbol}
+                tf={tf}
+                source={source}
+                datasetKey={structureKey}
+                layout={layout}
+                range={
+                  shown && shown.ts.length > 0
+                    ? {
+                        from: shown.ts[0] ?? 0,
+                        to: shown.ts[shown.ts.length - 1] ?? 0,
+                      }
+                    : null
+                }
+                onForecastStarted={() => {
+                  setForecast(true);
+                }}
+              />
+            }
             id={drawerId}
             open={drawerOpen}
             onClose={() => {

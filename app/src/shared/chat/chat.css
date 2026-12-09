@@ -1,0 +1,84 @@
+/* Shared chat styles: a scrolling thread, bubbles, example chips and the composer. */
+
+.q-thread {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--q-space-5);
+  min-height: 0;
+  padding-right: var(--q-space-2);
+  overflow-y: auto;
+}
+
+.q-turn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-3);
+}
+
+.q-bubble {
+  max-width: 80%;
+  margin: 0;
+  padding: var(--q-space-2) var(--q-space-3);
+  border-radius: var(--q-radius-card);
+  line-height: var(--q-leading-20, 1.4);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.q-bubble-user {
+  align-self: flex-end;
+  border: 1px solid var(--q-line, currentColor);
+  font-weight: 500;
+}
+
+.q-start {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-3);
+  margin: auto 0;
+}
+
+.q-start-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.q-start-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--q-space-2);
+}
+
+.q-example {
+  padding: var(--q-space-1) var(--q-space-3);
+  border: 1px solid var(--q-line, currentColor);
+  border-radius: var(--q-radius-pill);
+  text-align: left;
+}
+
+.q-composer-wrap {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--q-space-2);
+}
+
+.q-composer {
+  flex: 1 1 auto;
+  min-height: 3rem;
+  max-height: 10rem;
+  resize: vertical;
+}
+
+.q-composer-hint {
+  margin: 0;
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+}
+
+.q-chat-ask {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--q-space-2);
+}

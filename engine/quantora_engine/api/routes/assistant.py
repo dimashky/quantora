@@ -17,7 +17,7 @@ class SessionIn(BaseModel):
     view: ViewState
 
 
-class SessionOut(BaseModel):
+class AssistantSessionOut(BaseModel):
     session_id: str
     awaiting_confirmation: bool
     payload_preview: list[dict[str, str]]
@@ -39,7 +39,7 @@ class ChatOut(BaseModel):
     fell_back_from: str | None
 
 
-class MessageOut(BaseModel):
+class AssistantMessageOut(BaseModel):
     role: str
     content: str
     actions: list[dict[str, Any]]
@@ -59,13 +59,13 @@ class DrawingOut(BaseModel):
     ts: int
 
 
-@router.post("/assistant/sessions", status_code=201, response_model=SessionOut)
-async def create_session(body: SessionIn, ctx: Ctx) -> SessionOut:
+@router.post("/assistant/sessions", status_code=201, response_model=AssistantSessionOut)
+async def create_session(body: SessionIn, ctx: Ctx) -> AssistantSessionOut:
     need = ctx.settings_cache.llm_confirm_each_run
     sid = ctx.assistant.create_session("Chart chat", confirmed=not need)
     evidence: dict[str, Any] = {}
     base = await _base_context(ctx, body.view, evidence)
-    return SessionOut(
+    return AssistantSessionOut(
         session_id=sid,
         awaiting_confirmation=need,
         payload_preview=payload_preview(base, "(your question)"),
@@ -85,11 +85,11 @@ async def chat(session_id: str, body: ChatIn, ctx: Ctx) -> ChatOut:
     return ChatOut(**await chat_turn(ctx, session_id, body.question, body.view))
 
 
-@router.get("/assistant/sessions/{session_id}/messages", response_model=list[MessageOut])
-async def messages(session_id: str, ctx: Ctx) -> list[MessageOut]:
+@router.get("/assistant/sessions/{session_id}/messages", response_model=list[AssistantMessageOut])
+async def messages(session_id: str, ctx: Ctx) -> list[AssistantMessageOut]:
     if ctx.assistant.session(session_id) is None:
         raise NotFound("That assistant session doesn't exist.", code="assistant.not_found")
-    return [MessageOut(**m) for m in ctx.assistant.messages(session_id)]
+    return [AssistantMessageOut(**m) for m in ctx.assistant.messages(session_id)]
 
 
 @router.post("/assistant/clear", status_code=204)

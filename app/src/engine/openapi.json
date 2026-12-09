@@ -52,6 +52,67 @@
         "title": "AddInstrument",
         "type": "object"
       },
+      "AssistantMessageOut": {
+        "properties": {
+          "actions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "ts": {
+            "title": "Ts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "role",
+          "content",
+          "actions",
+          "ts"
+        ],
+        "title": "AssistantMessageOut",
+        "type": "object"
+      },
+      "AssistantSessionOut": {
+        "properties": {
+          "awaiting_confirmation": {
+            "title": "Awaiting Confirmation",
+            "type": "boolean"
+          },
+          "payload_preview": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Payload Preview",
+            "type": "array"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "awaiting_confirmation",
+          "payload_preview"
+        ],
+        "title": "AssistantSessionOut",
+        "type": "object"
+      },
       "AuditRow": {
         "properties": {
           "action": {
@@ -3157,6 +3218,41 @@
         "title": "LoadBody",
         "type": "object"
       },
+      "MessageOut": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "ts": {
+            "title": "Ts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "role",
+          "content",
+          "run_id",
+          "ts"
+        ],
+        "title": "MessageOut",
+        "type": "object"
+      },
       "Metrics": {
         "properties": {
           "app_footprint": {
@@ -5529,13 +5625,13 @@
         "properties": {
           "messages": {
             "items": {
-              "$ref": "#/components/schemas/quantora_engine__api__routes__research__MessageOut"
+              "$ref": "#/components/schemas/MessageOut"
             },
             "title": "Messages",
             "type": "array"
           },
           "session": {
-            "$ref": "#/components/schemas/quantora_engine__api__routes__research__SessionOut"
+            "$ref": "#/components/schemas/SessionOut"
           }
         },
         "required": [
@@ -5555,6 +5651,34 @@
           "view"
         ],
         "title": "SessionIn",
+        "type": "object"
+      },
+      "SessionOut": {
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "created",
+          "updated"
+        ],
+        "title": "SessionOut",
         "type": "object"
       },
       "Settings": {
@@ -7490,130 +7614,6 @@
         ],
         "title": "_ModelProblem",
         "type": "object"
-      },
-      "quantora_engine__api__routes__assistant__MessageOut": {
-        "properties": {
-          "actions": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Actions",
-            "type": "array"
-          },
-          "content": {
-            "title": "Content",
-            "type": "string"
-          },
-          "role": {
-            "title": "Role",
-            "type": "string"
-          },
-          "ts": {
-            "title": "Ts",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "role",
-          "content",
-          "actions",
-          "ts"
-        ],
-        "title": "MessageOut",
-        "type": "object"
-      },
-      "quantora_engine__api__routes__assistant__SessionOut": {
-        "properties": {
-          "awaiting_confirmation": {
-            "title": "Awaiting Confirmation",
-            "type": "boolean"
-          },
-          "payload_preview": {
-            "items": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
-            },
-            "title": "Payload Preview",
-            "type": "array"
-          },
-          "session_id": {
-            "title": "Session Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "session_id",
-          "awaiting_confirmation",
-          "payload_preview"
-        ],
-        "title": "SessionOut",
-        "type": "object"
-      },
-      "quantora_engine__api__routes__research__MessageOut": {
-        "properties": {
-          "content": {
-            "title": "Content",
-            "type": "string"
-          },
-          "role": {
-            "title": "Role",
-            "type": "string"
-          },
-          "run_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Run Id"
-          },
-          "ts": {
-            "title": "Ts",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "role",
-          "content",
-          "run_id",
-          "ts"
-        ],
-        "title": "MessageOut",
-        "type": "object"
-      },
-      "quantora_engine__api__routes__research__SessionOut": {
-        "properties": {
-          "created": {
-            "title": "Created",
-            "type": "integer"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "updated": {
-            "title": "Updated",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "created",
-          "updated"
-        ],
-        "title": "SessionOut",
-        "type": "object"
       }
     }
   },
@@ -8137,7 +8137,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/quantora_engine__api__routes__assistant__SessionOut"
+                  "$ref": "#/components/schemas/AssistantSessionOut"
                 }
               }
             },
@@ -8267,7 +8267,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/quantora_engine__api__routes__assistant__MessageOut"
+                    "$ref": "#/components/schemas/AssistantMessageOut"
                   },
                   "title": "Response Messages Assistant Sessions  Session Id  Messages Get",
                   "type": "array"
@@ -10191,7 +10191,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/quantora_engine__api__routes__research__SessionOut"
+                    "$ref": "#/components/schemas/SessionOut"
                   },
                   "title": "Response Get Sessions Research Sessions Get",
                   "type": "array"

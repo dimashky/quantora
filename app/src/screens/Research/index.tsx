@@ -3,11 +3,13 @@
  * Every assistant turn is a run card that follows its run until it ends.
  */
 
+import "../../shared/chat/chat.css";
 import "./research.css";
 
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "../../design/primitives";
+import { Composer } from "../../shared/chat/Composer";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { ErrorState } from "../../shared/states";
 import { COPY } from "./copy";
@@ -327,52 +329,24 @@ export function Research() {
             </div>
           )}
         </div>
-        <div className="q-composer-wrap">
-          {blocked && (
-            <p className="q-research-blocked" role="status">
-              {COPY.blocked[blocked] ?? COPY.runningLocal}
-            </p>
-          )}
-          {ask.isError && <ErrorState error={ask.error} retry={submit} />}
-          <form
-            className="q-research-ask"
-            onSubmit={(e) => {
-              e.preventDefault();
-              submit();
-            }}
-          >
-            <textarea
-              ref={inputRef}
-              className="q-input q-composer"
-              aria-label="Research question"
-              placeholder={COPY.placeholder}
-              value={question}
-              maxLength={2000}
-              rows={2}
-              onChange={(e) => {
-                setQuestion(e.target.value);
-              }}
-              onKeyDown={(e) => {
-                if (
-                  e.key === "Enter" &&
-                  !e.shiftKey &&
-                  !e.nativeEvent.isComposing
-                ) {
-                  e.preventDefault();
-                  submit();
-                }
-              }}
-            />
-            <Button
-              type="submit"
-              aria-busy={ask.isPending}
-              disabled={question.trim() === "" || ask.isPending}
-            >
-              {ask.isPending ? COPY.asking : COPY.ask}
-            </Button>
-          </form>
-          <p className="q-composer-hint">{COPY.composerHint}</p>
-        </div>
+        {blocked && (
+          <p className="q-research-blocked" role="status">
+            {COPY.blocked[blocked] ?? COPY.runningLocal}
+          </p>
+        )}
+        {ask.isError && <ErrorState error={ask.error} retry={submit} />}
+        <Composer
+          inputRef={inputRef}
+          value={question}
+          onChange={setQuestion}
+          onSubmit={submit}
+          label="Research question"
+          placeholder={COPY.placeholder}
+          hint={COPY.composerHint}
+          sendLabel={COPY.ask}
+          busyLabel={COPY.asking}
+          busy={ask.isPending}
+        />
       </section>
       <ConfirmDialog
         open={confirmClear}

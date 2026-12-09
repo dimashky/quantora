@@ -1418,6 +1418,30 @@ export interface components {
             /** Provider Symbol */
             provider_symbol: string;
         };
+        /** AssistantMessageOut */
+        AssistantMessageOut: {
+            /** Actions */
+            actions: {
+                [key: string]: unknown;
+            }[];
+            /** Content */
+            content: string;
+            /** Role */
+            role: string;
+            /** Ts */
+            ts: number;
+        };
+        /** AssistantSessionOut */
+        AssistantSessionOut: {
+            /** Awaiting Confirmation */
+            awaiting_confirmation: boolean;
+            /** Payload Preview */
+            payload_preview: {
+                [key: string]: string;
+            }[];
+            /** Session Id */
+            session_id: string;
+        };
         /** AuditRow */
         AuditRow: {
             /** Action */
@@ -2501,6 +2525,17 @@ export interface components {
              */
             backend: "auto" | "cpu";
         };
+        /** MessageOut */
+        MessageOut: {
+            /** Content */
+            content: string;
+            /** Role */
+            role: string;
+            /** Run Id */
+            run_id: string | null;
+            /** Ts */
+            ts: number;
+        };
         /** Metrics */
         Metrics: {
             /** App Footprint */
@@ -3278,12 +3313,23 @@ export interface components {
         /** SessionDetail */
         SessionDetail: {
             /** Messages */
-            messages: components["schemas"]["quantora_engine__api__routes__research__MessageOut"][];
-            session: components["schemas"]["quantora_engine__api__routes__research__SessionOut"];
+            messages: components["schemas"]["MessageOut"][];
+            session: components["schemas"]["SessionOut"];
         };
         /** SessionIn */
         SessionIn: {
             view: components["schemas"]["ViewState"];
+        };
+        /** SessionOut */
+        SessionOut: {
+            /** Created */
+            created: number;
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Updated */
+            updated: number;
         };
         /** Settings */
         Settings: {
@@ -3869,52 +3915,6 @@ export interface components {
             /** Message */
             message: string;
         };
-        /** MessageOut */
-        quantora_engine__api__routes__assistant__MessageOut: {
-            /** Actions */
-            actions: {
-                [key: string]: unknown;
-            }[];
-            /** Content */
-            content: string;
-            /** Role */
-            role: string;
-            /** Ts */
-            ts: number;
-        };
-        /** SessionOut */
-        quantora_engine__api__routes__assistant__SessionOut: {
-            /** Awaiting Confirmation */
-            awaiting_confirmation: boolean;
-            /** Payload Preview */
-            payload_preview: {
-                [key: string]: string;
-            }[];
-            /** Session Id */
-            session_id: string;
-        };
-        /** MessageOut */
-        quantora_engine__api__routes__research__MessageOut: {
-            /** Content */
-            content: string;
-            /** Role */
-            role: string;
-            /** Run Id */
-            run_id: string | null;
-            /** Ts */
-            ts: number;
-        };
-        /** SessionOut */
-        quantora_engine__api__routes__research__SessionOut: {
-            /** Created */
-            created: number;
-            /** Id */
-            id: string;
-            /** Title */
-            title: string;
-            /** Updated */
-            updated: number;
-        };
     };
     responses: never;
     parameters: never;
@@ -4345,7 +4345,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["quantora_engine__api__routes__assistant__SessionOut"];
+                    "application/json": components["schemas"]["AssistantSessionOut"];
                 };
             };
             /** @description Validation Error */
@@ -4440,7 +4440,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["quantora_engine__api__routes__assistant__MessageOut"][];
+                    "application/json": components["schemas"]["AssistantMessageOut"][];
                 };
             };
             /** @description Validation Error */
@@ -5708,7 +5708,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["quantora_engine__api__routes__research__SessionOut"][];
+                    "application/json": components["schemas"]["SessionOut"][];
                 };
             };
             /** @description Validation Error */

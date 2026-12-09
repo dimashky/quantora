@@ -1,0 +1,503 @@
+/**
+ * The chart assistant: chat about the open chart. Each turn can change the chart (indicators,
+ * layers, panels, timeframe) and draw on it; every change is listed with Undo. A forecast is
+ * only ever started by the owner's click.
+ */
+
+import "../../../shared/chat/chat.css";
+import "./assistant.css";
+
+import { useEffect, useRef, useState } from "react";
+
+import { Button } from "../../../design/primitives";
+import { api } from "../../../engine/client";
+import type { Timeframe } from "../../../engine/bars";
+import { Composer } from "../../../shared/chat/Composer";
+import { useUi } from "../../../state/ui";
+import { useLlmStatus } from "../../Research/research";
+import { useDrawerTab } from "../drawerTab";
+import type { Drawing } from "../drawings";
+import type { Layout } from "../layout";
+import {
+  type Applied,
+  type Batch,
+  type EngineAction,
+  type Pending,
+  applyActions,
+} from "./actions";
+import { COPY } from "./copy";
+import {
+  type ChatOut,
+  type ViewState,
+  useAssistantApi,
+  useDrawings,
+} from "./useAssistant";
+
+export interface AssistantPanelProps {
+  instrumentId: number | undefined;
+  symbol: string | undefined;
+  tf: Timeframe;
+  source: string | undefined;
+  /** `<tf>:<source>` of the open dataset. */
+  datasetKey: string | null;
+  layout: Layout;
+  /** The first and last bar of the window on the chart (UTC ms). */
+  range: { from: number; to: number } | null;
+  /** Called after the owner starts a forecast, so the overlay can be switched on. */
+  onForecastStarted?: () => void;
+}
+
+interface Turn {
+  id: number;
+  question: string;
+  reply?: string;
+  error?: string;
+  evidence?: ChatOut["evidence"];
+  rejected?: { type: string; reason: string }[];
+  fellBack?: string | null;
+  applied?: (Applied & { undone: boolean })[];
+  pending?: (Pending & { state: "ask" | "started" | "failed" })[];
+  batch?: Batch;
+}
+
+export function AssistantPanel(props: AssistantPanelProps) {
+  const { instrumentId, tf, source, datasetKey, layout } = props;
+  const llm = useLlmStatus();
+  const apiHooks = useAssistantApi();
+  const drawings = useDrawings(instrumentId, tf);
+  const pin = useUi((s) => s.assetPin);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [question, setQuestion] = useState("");
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<{
+    sessionId: string;
+    question: string;
+    preview: { role: string; content: string }[];
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const threadRef = useRef<HTMLDivElement>(null);
+  const nextId = useRef(1);
+
+  useEffect(() => {
+    const el = threadRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [turns, confirm, busy]);
+
+  const view = (): ViewState | null => {
+    if (instrumentId === undefined) return null;
+    const tab = useDrawerTab.getState().tab;
+    const on = (keys: readonly string[]) =>
+      datasetKey !== null && keys.includes(datasetKey);
+    return {
+      instrument_id: instrumentId,
+      tf,
+      ...(source ? { source } : {}),
+      ...(props.range
+        ? { visible_from_ms: props.range.from, visible_to_ms: props.range.to }
+        : {}),
+      indicators: layout.indicators.map((i) => ({
+        id: i.id,
+        params: i.params,
+      })),
+      structure: on(layout.structure),
+      patterns: on(layout.patterns),
+      forecast: on(layout.forecastOn),
+      panel: tab === "assistant" ? null : tab,
+      pin: pin ?? null,
+    };
+  };
+
+  const env = () =>
+    instrumentId === undefined || datasetKey === null
+      ? null
+      : {
+          instrumentId,
+          datasetKey,
+          tf,
+          deleteDrawing: apiHooks.deleteDrawing,
+          restoreDrawing: apiHooks.restoreDrawing,
+        };
+
+  const patch = (id: number, change: Partial<Record<keyof Turn, unknown>>) => {
+    setTurns((all) =>
+      all.map((t) => (t.id === id ? ({ ...t, ...change } as Turn) : t)),
+    );
+  };
+
+  const runTurn = async (sid: string, text: string, id: number) => {
+    const v = view();
+    const e = env();
+    if (!v || !e) return;
+    setBusy(true);
+    try {
+      const out = await apiHooks.chat.mutateAsync({
+        sessionId: sid,
+        question: text,
+        view: v,
+      });
+      const batch = applyActions(out.actions as EngineAction[], e);
+      patch(id, {
+        reply: out.reply,
+        evidence: out.evidence,
+        rejected: out.rejected,
+        fellBack: out.fell_back_from,
+        applied: batch.applied.map((a) => ({ ...a, undone: false })),
+        pending: batch.pending.map((p) => ({ ...p, state: "ask" as const })),
+        batch,
+      });
+      useUi.getState().setAssetPin(null);
+    } catch (err) {
+      patch(id, {
+        error:
+          err instanceof Error
+            ? err.message
+            : "The assistant could not answer.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const send = async () => {
+    const text = question.trim();
+    const v = view();
+    if (text === "" || busy || !v) return;
+    const id = nextId.current++;
+    setTurns((all) => [...all, { id, question: text }]);
+    setQuestion("");
+    try {
+      let sid = sessionId;
+      if (sid === null) {
+        setBusy(true);
+        const made = await apiHooks.createSession.mutateAsync(v);
+        sid = made.session_id;
+        setSessionId(sid);
+        setBusy(false);
+        if (made.awaiting_confirmation) {
+          setConfirm({
+            sessionId: sid,
+            question: text,
+            preview: made.payload_preview as unknown as {
+              role: string;
+              content: string;
+            }[],
+          });
+          return;
+        }
+      }
+      await runTurn(sid, text, id);
+    } catch (err) {
+      setBusy(false);
+      patch(id, {
+        error:
+          err instanceof Error ? err.message : "The assistant could not start.",
+      });
+    }
+  };
+
+  const confirmAndSend = async () => {
+    if (!confirm) return;
+    const { sessionId: sid, question: text } = confirm;
+    setConfirm(null);
+    try {
+      await apiHooks.confirmSession.mutateAsync(sid);
+      const last = turns[turns.length - 1];
+      if (last) await runTurn(sid, text, last.id);
+    } catch (err) {
+      const last = turns[turns.length - 1];
+      if (last)
+        patch(last.id, {
+          error:
+            err instanceof Error
+              ? err.message
+              : "The assistant could not start.",
+        });
+    }
+  };
+
+  const undoOne = async (turnId: number, index: number) => {
+    const turn = turns.find((t) => t.id === turnId);
+    const item = turn?.applied?.[index];
+    if (!turn || !item || item.undone) return;
+    await item.undo();
+    patch(turnId, {
+      applied: turn.applied?.map((a, i) =>
+        i === index ? { ...a, undone: true } : a,
+      ),
+    });
+  };
+
+  const undoAll = async (turnId: number) => {
+    const turn = turns.find((t) => t.id === turnId);
+    if (!turn?.applied) return;
+    for (const a of [...turn.applied].reverse()) {
+      if (!a.undone) await a.undo();
+    }
+    patch(turnId, {
+      applied: turn.applied.map((a) => ({ ...a, undone: true })),
+    });
+  };
+
+  const runForecast = async (turnId: number, index: number) => {
+    const turn = turns.find((t) => t.id === turnId);
+    const item = turn?.pending?.[index];
+    if (!turn || !item || instrumentId === undefined) return;
+    const a = item.action;
+    try {
+      await api("post", "/forecasts", {
+        body: {
+          model_id: String(a.model_id),
+          instrument_id: instrumentId,
+          tf: typeof a.tf === "string" ? a.tf : tf,
+          ...(source ? { source } : {}),
+          context_bars: 256,
+          horizon: Number(a.horizon ?? 12),
+          adjust: "split",
+          sessions: "regular",
+          volume: "auto",
+          backend: "auto",
+        },
+      });
+      props.onForecastStarted?.();
+      patch(turnId, {
+        pending: turn.pending?.map((p, i) =>
+          i === index ? { ...p, state: "started" } : p,
+        ),
+      });
+    } catch {
+      patch(turnId, {
+        pending: turn.pending?.map((p, i) =>
+          i === index ? { ...p, state: "failed" } : p,
+        ),
+      });
+    }
+  };
+
+  const blocked = llm.data && !llm.data.can_send ? llm.data.blocked_by : null;
+  const items = drawings.data ?? [];
+
+  if (instrumentId === undefined || datasetKey === null)
+    return <p className="q-asst-note">{COPY.noAsset}</p>;
+
+  return (
+    <div className="q-asst" aria-label={COPY.title}>
+      <div className="q-asst-bar">
+        <span className="q-asst-title">
+          {COPY.title}
+          {props.symbol ? ` · ${props.symbol} ${tf}` : ""}
+        </span>
+        <Button
+          variant="quiet"
+          onClick={() => {
+            setTurns([]);
+            setSessionId(null);
+            setConfirm(null);
+          }}
+        >
+          {COPY.newChat}
+        </Button>
+      </div>
+      <div
+        className="q-thread q-asst-thread"
+        ref={threadRef}
+        aria-live="polite"
+      >
+        {turns.length === 0 && (
+          <div className="q-start">
+            <p className="q-asst-note">{COPY.intro}</p>
+            <p className="q-start-title">{COPY.examplesTitle}</p>
+            <div className="q-start-examples">
+              {COPY.examples.map((ex) => (
+                <button
+                  key={ex}
+                  type="button"
+                  className="q-press q-example"
+                  onClick={() => {
+                    setQuestion(ex);
+                  }}
+                >
+                  {ex}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {turns.map((t) => (
+          <div key={t.id} className="q-turn">
+            <p className="q-bubble q-bubble-user">{t.question}</p>
+            {t.error && (
+              <p role="alert" className="q-asst-error">
+                {t.error}
+              </p>
+            )}
+            {t.reply && <p className="q-bubble q-asst-reply">{t.reply}</p>}
+            {t.fellBack && <p className="q-asst-note">{COPY.fellBack}</p>}
+            {t.applied && t.applied.length > 0 && (
+              <ul className="q-asst-actions" aria-label={COPY.done}>
+                {t.applied.map((a, i) => (
+                  <li key={`${String(i)}-${a.label}`} data-undone={a.undone}>
+                    <span>{a.label}</span>
+                    <Button
+                      variant="quiet"
+                      disabled={a.undone}
+                      onClick={() => {
+                        void undoOne(t.id, i);
+                      }}
+                    >
+                      {a.undone ? COPY.undone : COPY.undo}
+                    </Button>
+                  </li>
+                ))}
+                {t.applied.length > 1 && (
+                  <li>
+                    <Button
+                      variant="quiet"
+                      onClick={() => {
+                        void undoAll(t.id);
+                      }}
+                    >
+                      {COPY.revertAll}
+                    </Button>
+                  </li>
+                )}
+              </ul>
+            )}
+            {t.pending?.map((p, i) => (
+              <div
+                key={`${String(i)}-${p.label}`}
+                className="q-asst-card"
+                role="group"
+              >
+                <strong>{COPY.forecastTitle}</strong>
+                <p>
+                  {p.label}. {COPY.forecastBody}
+                </p>
+                {p.state === "started" ? (
+                  <p role="status">{COPY.forecastStarted}</p>
+                ) : (
+                  <Button
+                    onClick={() => {
+                      void runForecast(t.id, i);
+                    }}
+                  >
+                    {COPY.forecastRun}
+                  </Button>
+                )}
+                {p.state === "failed" && (
+                  <p role="alert">The forecast could not be started.</p>
+                )}
+              </div>
+            ))}
+            {t.rejected && t.rejected.length > 0 && (
+              <ul className="q-asst-rejected" aria-label={COPY.rejectedTitle}>
+                {t.rejected.map((r, i) => (
+                  <li key={`${String(i)}-${r.type}`}>{r.reason}</li>
+                ))}
+              </ul>
+            )}
+            {t.evidence && t.evidence.length > 0 && (
+              <details className="q-asst-evidence">
+                <summary>{COPY.evidence}</summary>
+                <pre className="q-evidence-json">
+                  {JSON.stringify(t.evidence, null, 2)}
+                </pre>
+              </details>
+            )}
+          </div>
+        ))}
+        {confirm && (
+          <div
+            className="q-asst-card"
+            role="group"
+            aria-label={COPY.confirmTitle}
+          >
+            <strong>{COPY.confirmTitle}</strong>
+            <p>{COPY.confirmBody}</p>
+            <details>
+              <summary>{COPY.payload}</summary>
+              <pre className="q-evidence-json">
+                {JSON.stringify(confirm.preview, null, 2)}
+              </pre>
+            </details>
+            <div className="q-asst-row">
+              <Button
+                onClick={() => {
+                  void confirmAndSend();
+                }}
+              >
+                {COPY.confirm}
+              </Button>
+              <Button
+                variant="quiet"
+                onClick={() => {
+                  setConfirm(null);
+                  setSessionId(null);
+                }}
+              >
+                {COPY.cancel}
+              </Button>
+            </div>
+          </div>
+        )}
+        {busy && (
+          <p className="q-asst-note" aria-busy="true">
+            {COPY.sending}
+          </p>
+        )}
+      </div>
+      <details className="q-asst-drawings">
+        <summary>
+          {COPY.drawingsTitle} ({items.length})
+        </summary>
+        {items.length === 0 ? (
+          <p className="q-asst-note">{COPY.noDrawings}</p>
+        ) : (
+          <ul>
+            {items.map((d: Drawing) => (
+              <li key={d.id}>
+                <span>
+                  {COPY.aiDrawn}: {d.shape} · {d.label}
+                  {d.points[0] ? ` · ${String(d.points[0].price)}` : ""}
+                </span>
+                <Button
+                  variant="quiet"
+                  onClick={() => {
+                    void apiHooks.deleteDrawing(d.id);
+                  }}
+                >
+                  {COPY.delete}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
+      {blocked && (
+        <p className="q-asst-note" role="status">
+          {COPY.blocked[blocked] ?? blocked}
+        </p>
+      )}
+      {pin && (
+        <p className="q-asst-note">
+          Pinned:{" "}
+          {new Date(pin.ts).toISOString().slice(0, 16).replace("T", " ")} UTC at{" "}
+          {pin.price}
+        </p>
+      )}
+      <Composer
+        value={question}
+        onChange={setQuestion}
+        onSubmit={() => {
+          void send();
+        }}
+        label="Ask the assistant"
+        placeholder={COPY.placeholder}
+        hint={COPY.hint}
+        sendLabel={COPY.send}
+        busyLabel={COPY.sending}
+        busy={busy}
+        disabled={confirm !== null}
+      />
+    </div>
+  );
+}

@@ -81,6 +81,9 @@ interface UiState {
   /** Set by the Asset workspace while it is mounted; null otherwise. */
   assetShown: AssetShown | null;
   setAssetShown: (shown: AssetShown | null) => void;
+  /** A point the owner pinned on the chart ("ask about this"), for the assistant's next turn. */
+  assetPin: { ts: number; price: number } | null;
+  setAssetPin: (pin: { ts: number; price: number } | null) => void;
   /** The Watchlists screen's open list, kept while another screen is open. */
   watchlistId: number | null;
   setWatchlistId: (id: number | null) => void;
@@ -133,6 +136,10 @@ export const useUi = create<UiState>()((set) => ({
   setAssetShown: (shown) => {
     set({ assetShown: shown });
   },
+  assetPin: null,
+  setAssetPin: (pin) => {
+    set({ assetPin: pin });
+  },
   watchlistId: null,
   setWatchlistId: (id) => {
     set({ watchlistId: id });
@@ -145,6 +152,7 @@ export const useUi = create<UiState>()((set) => ({
       assetSource: null,
       assetFocus: null,
       assetShown: null,
+      assetPin: null,
       watchlistId: null,
     });
   },

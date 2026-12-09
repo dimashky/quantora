@@ -1,0 +1,91 @@
+/* The assistant tab of the Evidence drawer. The chat classes are in shared/chat/chat.css. */
+
+.q-asst {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-2);
+  height: 100%;
+  min-height: 0;
+}
+
+.q-asst-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--q-space-2);
+}
+
+.q-asst-title {
+  font-weight: 600;
+}
+
+.q-asst-thread {
+  gap: var(--q-space-3);
+}
+
+.q-asst-note {
+  margin: 0;
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-16);
+}
+
+.q-asst-error {
+  margin: 0;
+  color: var(--q-fall-text, var(--q-fall));
+}
+
+.q-asst-reply {
+  border: 1px solid var(--q-line, currentColor);
+}
+
+.q-asst-actions,
+.q-asst-rejected,
+.q-asst-drawings ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--q-text-12);
+}
+
+.q-asst-actions li,
+.q-asst-drawings li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--q-space-2);
+}
+
+.q-asst-actions li[data-undone="true"] span {
+  color: var(--q-mist);
+  text-decoration: line-through;
+}
+
+.q-asst-rejected li {
+  color: var(--q-mist);
+}
+
+.q-asst-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-2);
+  padding: var(--q-space-3);
+  border: 1px solid var(--q-line, currentColor);
+  border-radius: var(--q-radius-card);
+}
+
+.q-asst-card p {
+  margin: 0;
+}
+
+.q-asst-row {
+  display: flex;
+  gap: var(--q-space-2);
+}
+
+.q-asst-drawings {
+  font-size: var(--q-text-12);
+}

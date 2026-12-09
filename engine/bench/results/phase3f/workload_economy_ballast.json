@@ -1,0 +1,50 @@
+{
+  "ok": true,
+  "machine": {
+    "memory_bytes": 19327352832,
+    "git_commit": "4360c892ccbac21bf8fa0b683b4117ee7e4ed0b4",
+    "git_dirty": true
+  },
+  "profile": "economy",
+  "model_budget_mb": 3072,
+  "ballast_gb": 2.0,
+  "approximated_16gb": true,
+  "ballast_skipped": null,
+  "bars": 80,
+  "cells": [
+    {
+      "model_id": "baseline:last",
+      "backend": "cpu",
+      "context": 64,
+      "horizon": 12,
+      "samples": 10,
+      "wall_s": 0.1398,
+      "peak_footprint_bytes": 2270284464,
+      "engine_peak_footprint_bytes": 2270284464,
+      "worker_peak_footprint_bytes": 0,
+      "status_latency_s": 0.0019,
+      "worker_pids_after": [],
+      "within_budget": true,
+      "status": "ran",
+      "task_state": "completed",
+      "status_http": 200
+    },
+    {
+      "model_id": "baseline:drift",
+      "backend": "cpu",
+      "context": 64,
+      "horizon": 12,
+      "samples": 10,
+      "wall_s": 0.0623,
+      "peak_footprint_bytes": 2270825136,
+      "engine_peak_footprint_bytes": 2270825136,
+      "worker_peak_footprint_bytes": 0,
+      "status_latency_s": 0.001,
+      "worker_pids_after": [],
+      "within_budget": true,
+      "status": "ran",
+      "task_state": "completed",
+      "status_http": 200
+    }
+  ]
+}

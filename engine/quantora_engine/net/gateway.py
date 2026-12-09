@@ -32,7 +32,9 @@ PROVIDER_HOSTS: frozenset[str] = frozenset(
 )
 # CDN host is the one spike 1 observed. A later host fails closed.
 MODEL_HOSTS: frozenset[str] = frozenset({"huggingface.co", "us.aws.cdn.hf.co"})
-EGRESS_ALLOWLIST: frozenset[str] = PROVIDER_HOSTS | MODEL_HOSTS
+# Language-model hosts. Reachable only in Hybrid mode, through `request_llm`.
+LLM_HOSTS: frozenset[str] = frozenset({"api.openai.com"})
+EGRESS_ALLOWLIST: frozenset[str] = PROVIDER_HOSTS | MODEL_HOSTS | LLM_HOSTS
 
 MAX_ATTEMPTS = 5
 MAX_BACKOFF_S = 30.0
@@ -43,7 +45,7 @@ CLOSE_TIMEOUT_S = 0.5
 class NetworkMode(StrEnum):
     OFFLINE = "offline"
     SYNC = "sync"
-    HYBRID = "hybrid"  # behaves exactly like sync in Phase 1
+    HYBRID = "hybrid"  # sync plus the language-model hosts (Phase 4)
 
 
 class EgressRefused(EngineError):
@@ -58,6 +60,15 @@ class BlockedByNetworkMode(EgressRefused):
             "network.blocked",
             message or "Quantora is offline, so nothing was sent.",
             hint or "Switch the network mode to Sync in Settings to fetch data.",
+        )
+
+
+class LlmNeedsHybrid(EgressRefused):
+    def __init__(self) -> None:
+        super().__init__(
+            "network.llm_needs_hybrid",
+            "AI requests are only sent in Hybrid mode, so nothing was sent.",
+            "Switch to Hybrid in Settings.",
         )
 
 
@@ -102,12 +113,14 @@ class EgressGateway:
         allowlist: frozenset[str] = PROVIDER_HOSTS,
         *,
         model_hosts: frozenset[str] = MODEL_HOSTS,
+        llm_hosts: frozenset[str] = LLM_HOSTS,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self._db = app_db
         self._mode = mode_getter
         self._allowlist = allowlist
         self._model_hosts = model_hosts
+        self._llm_hosts = llm_hosts
         self._sleep = sleep
         self._client: httpx.AsyncClient | None = None
         self._flights: set[_Flight] = set()
@@ -144,6 +157,43 @@ class EgressGateway:
                 raise BlockedByNetworkMode(
                     "Quantora went offline, so the request was stopped.",
                     "Switch the network mode back to Sync to continue.",
+                ) from None
+            raise
+        finally:
+            self._flights.discard(flight)
+
+    async def request_llm(
+        self,
+        method: str,
+        url: str,
+        *,
+        provider: str,
+        content: bytes | None = None,
+        headers: Mapping[str, str] | None = None,
+        timeout: float = 120.0,
+    ) -> httpx.Response:
+        """A language-model request: Hybrid mode only, LLM hosts only. The body is never audited."""
+        try:
+            parsed = httpx.URL(url)
+        except httpx.InvalidURL:
+            self._refuse(method, "", "", provider, HostNotAllowed(""))
+        host, path = (parsed.host or "").lower(), parsed.path or "/"
+        self._check_llm(method, host, path, parsed, provider)
+        flight = _Flight()
+        flight.task = asyncio.ensure_future(
+            self._send(
+                method, url, host, path, provider, None, headers, timeout, content=content, llm=True
+            )
+        )
+        self._flights.add(flight)
+        try:
+            response: httpx.Response = await flight.task
+            return response
+        except asyncio.CancelledError:
+            if flight.aborted:
+                raise BlockedByNetworkMode(
+                    "Quantora went offline, so the request was stopped.",
+                    "Switch the network mode back to Hybrid to continue.",
                 ) from None
             raise
         finally:
@@ -255,6 +305,28 @@ class EgressGateway:
         if refusal is not None:
             self._refuse("GET", host, path, provider, refusal)
 
+    def _llm_mode_refusal(self) -> EgressRefused | None:
+        mode = self._mode()
+        if mode is NetworkMode.OFFLINE:
+            return BlockedByNetworkMode(
+                hint="Switch the network mode to Hybrid in Settings to use AI."
+            )
+        if mode is NetworkMode.SYNC:
+            return LlmNeedsHybrid()
+        return None
+
+    def _check_llm(self, method: str, host: str, path: str, url: httpx.URL, provider: str) -> None:
+        refusal = self._llm_mode_refusal()
+        if refusal is None and (
+            url.scheme != "https"
+            or host not in self._llm_hosts
+            or url.port not in (None, 443)
+            or url.userinfo
+        ):
+            refusal = HostNotAllowed(host)
+        if refusal is not None:
+            self._refuse(method, host, path, provider, refusal)
+
     def _check(self, method: str, host: str, path: str, url: httpx.URL, provider: str) -> None:
         refusal: EgressRefused | None = None
         if self._mode() is NetworkMode.OFFLINE:
@@ -314,16 +386,23 @@ class EgressGateway:
         params: Mapping[str, Any] | None,
         headers: Mapping[str, str] | None,
         timeout: float,
+        *,
+        content: bytes | None = None,
+        llm: bool = False,
     ) -> httpx.Response:
         last_problem = "no response"
         for attempt in range(MAX_ATTEMPTS):
-            if self._mode() is NetworkMode.OFFLINE:  # switched while we were backing off
-                self._refuse(method, host, path, provider, BlockedByNetworkMode())
+            # The mode may have changed while we were backing off.
+            changed = self._llm_mode_refusal() if llm else None
+            if not llm and self._mode() is NetworkMode.OFFLINE:
+                changed = BlockedByNetworkMode()
+            if changed is not None:
+                self._refuse(method, host, path, provider, changed)
             started = time.monotonic()
             retry_after: float | None = None
             try:
                 response = await self._http().request(
-                    method, url, params=params, headers=headers, timeout=timeout
+                    method, url, params=params, headers=headers, content=content, timeout=timeout
                 )
             except asyncio.CancelledError:
                 # Aborted (offline switch or caller): it may already have been on the wire.

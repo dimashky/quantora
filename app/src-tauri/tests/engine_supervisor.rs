@@ -24,6 +24,7 @@ fn fake(mode: &str) -> EngineConfig {
         ready_timeout: Duration::from_secs(10),
         term_after: Duration::from_millis(500),
         kill_after: Duration::from_millis(500),
+        on_secret: quantora_lib::engine::SecretSink::default(),
     }
 }
 
@@ -901,4 +902,29 @@ async fn shutdown_during_restart_finishes_within_the_deadline_and_leaves_no_engi
         [EngineState::Starting, EngineState::Stopped],
         "{states:?}"
     );
+}
+
+/// `SECRET` lines after READY reach the sink; other stdout lines do not.
+#[tokio::test]
+async fn secret_lines_reach_the_sink_after_ready() {
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let sink_seen = Arc::clone(&seen);
+    let mut cfg = fake("secret_lines");
+    cfg.on_secret = quantora_lib::engine::SecretSink::new(move |line| {
+        sink_seen.lock().expect("lock").push(line.to_owned());
+    });
+    let engine = Engine::start(cfg, secrets()).await.expect("starts");
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while seen.lock().expect("lock").len() < 2 && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let lines = seen.lock().expect("lock").clone();
+    assert_eq!(
+        lines,
+        vec![
+            r#"{"set":{"chatgpt.refresh_token":"rt-1","evil.name":"x"}}"#.to_owned(),
+            r#"{"remove":["chatgpt.email"]}"#.to_owned(),
+        ]
+    );
+    engine.shutdown().await;
 }

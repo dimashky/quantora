@@ -18,6 +18,7 @@ import {
 } from "../../shared/openAiKey";
 import { type Settings, useUpdateSettings } from "../../shared/settings";
 import { useLlmStatus } from "../Research/research";
+import { ChatGptPanel } from "./ChatGptPanel";
 
 type Prices = NonNullable<Settings["llm_prices"]>;
 
@@ -33,7 +34,10 @@ export function AiSection({ data }: { data: Settings }) {
   const [saving, setSaving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [testNote, setTestNote] = useState<string | null>(null);
-  const models = data.llm_models?.api_key ?? { light: "", reasoning: "" };
+  const chatgpt = data.llm_backend === "chatgpt";
+  const models = (chatgpt
+    ? data.llm_models?.chatgpt
+    : data.llm_models?.api_key) ?? { light: "", reasoning: "" };
   const prices: Prices = data.llm_prices ?? { as_of: "", models: {} };
   const budget = {
     month_usd: 20,
@@ -72,7 +76,7 @@ export function AiSection({ data }: { data: Settings }) {
     update.mutate({
       llm_models: {
         ...data.llm_models,
-        api_key: { ...models, ...next },
+        [chatgpt ? "chatgpt" : "api_key"]: { ...models, ...next },
       },
     });
   };
@@ -113,55 +117,82 @@ export function AiSection({ data }: { data: Settings }) {
   const names = [...new Set(Object.values(models).filter((m) => m !== ""))];
   return (
     <div className="q-ai">
-      <form
-        className="q-key-form"
-        aria-label="OpenAI key"
-        onSubmit={onSave}
-        autoComplete="off"
+      <div
+        role="radiogroup"
+        aria-label="How Quantora signs in to OpenAI"
+        className="q-key-type"
       >
-        <p className="q-key-status" aria-live="polite">
-          {keyPresent === undefined
-            ? "Checking for a saved key"
-            : keyPresent
-              ? "A key is saved in the Keychain"
-              : "No key saved"}
-        </p>
-        <label className="q-key-field" htmlFor={`${id}-key`}>
-          <span className="q-key-label">OpenAI API key</span>
-          <input
-            ref={keyRef}
-            id={`${id}-key`}
-            className="q-input"
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            disabled={!desktop || saving}
-          />
-        </label>
-        <div className="q-key-actions">
-          <Button type="submit" disabled={!desktop || saving}>
-            Save key
-          </Button>
-          {keyPresent === true && (
-            <Button
-              variant="quiet"
-              onClick={() => {
-                setConfirmRemove(true);
+        {(
+          [
+            ["api_key", "API key"],
+            ["chatgpt", "ChatGPT sign-in"],
+          ] as const
+        ).map(([value, label]) => (
+          <label key={value} className="q-key-radio">
+            <input
+              type="radio"
+              name={`${id}-backend`}
+              checked={data.llm_backend === value}
+              onChange={() => {
+                update.mutate({ llm_backend: value });
               }}
-            >
-              Remove key
-            </Button>
-          )}
-        </div>
-        {!desktop && (
-          <p className="q-key-note">Keys are saved by the desktop app</p>
-        )}
-        {error !== null && (
-          <p className="q-key-error" role="alert">
-            {error}
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+      {chatgpt && <ChatGptPanel />}
+      {!chatgpt && (
+        <form
+          className="q-key-form"
+          aria-label="OpenAI key"
+          onSubmit={onSave}
+          autoComplete="off"
+        >
+          <p className="q-key-status" aria-live="polite">
+            {keyPresent === undefined
+              ? "Checking for a saved key"
+              : keyPresent
+                ? "A key is saved in the Keychain"
+                : "No key saved"}
           </p>
-        )}
-      </form>
+          <label className="q-key-field" htmlFor={`${id}-key`}>
+            <span className="q-key-label">OpenAI API key</span>
+            <input
+              ref={keyRef}
+              id={`${id}-key`}
+              className="q-input"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={!desktop || saving}
+            />
+          </label>
+          <div className="q-key-actions">
+            <Button type="submit" disabled={!desktop || saving}>
+              Save key
+            </Button>
+            {keyPresent === true && (
+              <Button
+                variant="quiet"
+                onClick={() => {
+                  setConfirmRemove(true);
+                }}
+              >
+                Remove key
+              </Button>
+            )}
+          </div>
+          {!desktop && (
+            <p className="q-key-note">Keys are saved by the desktop app</p>
+          )}
+          {error !== null && (
+            <p className="q-key-error" role="alert">
+              {error}
+            </p>
+          )}
+        </form>
+      )}
       <fieldset className="q-ai-tiers">
         <legend>Models</legend>
         {tiers.map((tier) => (
@@ -184,36 +215,38 @@ export function AiSection({ data }: { data: Settings }) {
           </label>
         ))}
       </fieldset>
-      <fieldset className="q-ai-prices">
-        <legend>
-          Prices, USD per million tokens (as of {prices.as_of || "not set"})
-        </legend>
-        <p className="q-key-note">
-          Type these from OpenAI&apos;s price page. Quantora never fetches them,
-          and a model with no price cannot be used.
-        </p>
-        {names.map((m) => (
-          <div key={m} className="q-ai-price-row">
-            <span>{m}</span>
-            {(["input", "cached_input", "output"] as const).map((f) => (
-              <label key={f}>
-                <span className="q-visually-hidden">{`${m} ${f}`}</span>
-                <input
-                  className="q-input"
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  aria-label={`${m} ${f.replace("_", " ")}`}
-                  defaultValue={prices.models?.[m]?.[f] ?? 0}
-                  onBlur={(e) => {
-                    patchPrice(m, f, Number(e.target.value));
-                  }}
-                />
-              </label>
-            ))}
-          </div>
-        ))}
-      </fieldset>
+      {!chatgpt && (
+        <fieldset className="q-ai-prices">
+          <legend>
+            Prices, USD per million tokens (as of {prices.as_of || "not set"})
+          </legend>
+          <p className="q-key-note">
+            Type these from OpenAI&apos;s price page. Quantora never fetches
+            them, and a model with no price cannot be used.
+          </p>
+          {names.map((m) => (
+            <div key={m} className="q-ai-price-row">
+              <span>{m}</span>
+              {(["input", "cached_input", "output"] as const).map((f) => (
+                <label key={f}>
+                  <span className="q-visually-hidden">{`${m} ${f}`}</span>
+                  <input
+                    className="q-input"
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    aria-label={`${m} ${f.replace("_", " ")}`}
+                    defaultValue={prices.models?.[m]?.[f] ?? 0}
+                    onBlur={(e) => {
+                      patchPrice(m, f, Number(e.target.value));
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+          ))}
+        </fieldset>
+      )}
       <fieldset className="q-ai-caps">
         <legend>Spending caps, USD</legend>
         {(["month_usd", "day_usd", "run_usd", "call_usd"] as const).map((k) => (

@@ -18,7 +18,7 @@ use std::time::Instant;
 
 use tauri::{AppHandle, Emitter, EventTarget, Manager, RunEvent, State, Webview};
 
-use crate::engine::EngineConfig;
+use crate::engine::{EngineConfig, SecretSink};
 use crate::secrets::{KeyStatus, KeyStore, KeychainStore, OpenAiStatus};
 use crate::supervisor::{EngineConnection, EngineState, Supervisor, SupervisorConfig};
 
@@ -142,6 +142,20 @@ async fn remove_openai_key(
     secrets::remove_openai_key(Arc::clone(&keys.0), &supervisor).await
 }
 
+/// Open ChatGPT's sign-in page in the system browser. Only `https://auth.openai.com/` pages
+/// are opened, so the webview cannot use this to open anything else.
+#[tauri::command]
+fn open_sign_in(url: String) -> Result<(), String> {
+    if !url.starts_with("https://auth.openai.com/") || url.chars().any(char::is_control) {
+        return Err("That address is not opened.".to_owned());
+    }
+    std::process::Command::new("/usr/bin/open")
+        .arg(&url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| "The browser could not be opened.".to_owned())
+}
+
 /// Whether an OpenAI key is stored (never the key itself).
 #[tauri::command]
 async fn openai_key_status(keys: State<'_, Keys>) -> Result<OpenAiStatus, String> {
@@ -186,7 +200,13 @@ fn new_supervisor(app: &AppHandle, keys: &Keys) -> Arc<Supervisor> {
             state,
         );
     };
-    let cfg = SupervisorConfig::new(EngineConfig::for_repo());
+    let mut engine_cfg = EngineConfig::for_repo();
+    // The engine hands over rotated ChatGPT tokens on stdout; they are kept in the Keychain.
+    let token_store = Arc::clone(&keys.0);
+    engine_cfg.on_secret = SecretSink::new(move |line| {
+        secrets::apply_secret_line(&*token_store, line);
+    });
+    let cfg = SupervisorConfig::new(engine_cfg);
     // Every start reads the Keychain, so a restarted engine gets the current key.
     let source = secrets::source(Arc::clone(&keys.0));
     Arc::new(Supervisor::new(cfg, source, emit))
@@ -276,6 +296,7 @@ pub fn run() {
             set_openai_key,
             remove_openai_key,
             openai_key_status,
+            open_sign_in,
             launch_timing
         ])
         .build(tauri::generate_context!())

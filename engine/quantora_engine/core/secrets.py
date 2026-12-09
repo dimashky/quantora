@@ -11,6 +11,9 @@ SECRET_NAMES = frozenset(
         "chatgpt.access_token",
         "chatgpt.refresh_token",
         "chatgpt.account_id",
+        "chatgpt.expires_at",
+        "chatgpt.email",
+        "chatgpt.plan",
     }
 )
 _KEY_TYPES = frozenset({"paper", "live"})

@@ -3,10 +3,11 @@
 import time
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from pydantic import BaseModel
 
 from quantora_engine.api.deps import Ctx
+from quantora_engine.llm.errors import LlmNeedsHybrid, LlmOffline
 from quantora_engine.llm.routing import Tier, model_for
 
 router = APIRouter(tags=["llm"])
@@ -69,17 +70,26 @@ class TestOut(BaseModel):
 @router.get("/llm/status", response_model=LlmStatus)
 async def llm_status(ctx: Ctx) -> LlmStatus:
     s = ctx.settings_cache
-    models = s.llm_models.api_key if s.llm_backend == "api_key" else s.llm_models.chatgpt
+    chatgpt = s.llm_backend == "chatgpt"  # a subscription has no per-token price
+    models = s.llm_models.chatgpt if chatgpt else s.llm_models.api_key
     tiers = [
-        TierStatus(tier="light", model=models.light, priced=models.light in s.llm_prices.models),
         TierStatus(
-            tier="reasoning", model=models.reasoning, priced=models.reasoning in s.llm_prices.models
+            tier="light", model=models.light, priced=chatgpt or models.light in s.llm_prices.models
+        ),
+        TierStatus(
+            tier="reasoning",
+            model=models.reasoning,
+            priced=chatgpt or models.reasoning in s.llm_prices.models,
         ),
     ]
     can_send, blocked_by = ctx.llm.available()
     return LlmStatus(
         backend=s.llm_backend,
-        credential_present=bool(ctx.secrets.get("openai.api_key")),
+        credential_present=bool(
+            ctx.secrets.get(
+                "chatgpt.refresh_token" if s.llm_backend == "chatgpt" else "openai.api_key"
+            )
+        ),
         can_send=can_send,
         blocked_by=blocked_by,
         tiers=tiers,
@@ -132,3 +142,39 @@ async def llm_test(body: TestIn, ctx: Ctx) -> TestOut:
         estimated_cost_usd_micros=estimate.micros,
         cost_usd_micros=result.cost_micros,
     )
+
+
+class ChatGptStatus(BaseModel):
+    signed_in: bool
+    signing_in: bool
+    email: str | None
+    plan: str | None
+    expires_at_ms: int | None
+    error: str | None
+
+
+class ChatGptLogin(BaseModel):
+    authorize_url: str
+
+
+@router.get("/llm/chatgpt/status", response_model=ChatGptStatus)
+async def chatgpt_status(ctx: Ctx) -> ChatGptStatus:
+    return ChatGptStatus(**ctx.chatgpt.status())
+
+
+@router.post("/llm/chatgpt/login", response_model=ChatGptLogin)
+async def chatgpt_login(ctx: Ctx) -> ChatGptLogin:
+    """Start a sign-in: listens on the loopback address and returns the page to open."""
+    mode = ctx.settings_cache.network_mode  # refused first: nothing is opened outside Hybrid
+    if mode == "sync":
+        raise LlmNeedsHybrid()
+    if mode != "hybrid":
+        raise LlmOffline()
+    return ChatGptLogin(authorize_url=await ctx.chatgpt.start_login())
+
+
+@router.post("/llm/chatgpt/logout", status_code=204)
+async def chatgpt_logout(ctx: Ctx) -> Response:
+    await ctx.chatgpt.aclose()
+    ctx.chatgpt.sign_out()
+    return Response(status_code=204)

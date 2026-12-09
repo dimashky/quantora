@@ -5,7 +5,7 @@ Source: design §2.
 ## Process
 - **Single instance** via `tauri-plugin-single-instance`, so only one engine holds the DuckDB file lock.
 - **Start.** Rust starts `engine/.venv/bin/python -m quantora_engine` directly, in a new process group. uv is never run at runtime, so launching cannot resolve or download anything.
-- **Handshake.** The first stdin line is `{"type":"init","token":<256-bit>,"secrets":{...}}`. The engine binds `127.0.0.1:0` and prints `READY port=N`. Rust waits up to 20 s, then hands `{port, token}` to the UI. Logs go to files, never stdout.
+- **Handshake.** The first stdin line is `{"type":"init","token":<256-bit>,"secrets":{...}}`. The engine binds `127.0.0.1:0` and prints `READY port=N`. Rust waits up to 20 s, then hands `{port, token}` to the UI. Logs go to files, never stdout. After `READY`, stdout is a private pipe to the shell that carries only `SECRET {json}` lines (a ChatGPT token to keep in the Keychain; the shell accepts `chatgpt.*` names only and drops anything else).
 - **Shutdown.** Rust sends `shutdown` over stdin. The engine cancels tasks, runs a DuckDB `CHECKPOINT`, closes SQLite and exits. After 5 s Rust sends SIGTERM to the group, and after 2 s more SIGKILL. The engine also exits on stdin EOF.
 - **Crash.** Restart with backoff (1, 2, 4, 8 s; at most 5 tries). Running tasks become `interrupted`.
 - **Migrations.** Both databases have `schema_version` and ordered migrations. The file is copied to `*.pre-vN.bak` first, and the engine refuses to start if a migration fails.
@@ -38,3 +38,4 @@ Downloads go only to `huggingface.co` and `us.aws.cdn.hf.co`, with no Authorizat
 - The OpenAI key (`openai.api_key`) lives in the Keychain and reaches the engine over stdin like the Alpaca key. The SDK never reads `OPENAI_API_KEY` from the environment. Audit rows name the secret, never its value.
 - Prompts and responses are not stored in the audit log or the ledger (`llm_calls`). A request is sent with `store: false` and is refused, never trimmed, above `llm_max_input_chars`.
 - Every call needs a Cost Manager reservation. Caps are hard: per call, per run, per day and per month.
+- ChatGPT sign-in (opt-in backend) talks to `auth.openai.com` and `chatgpt.com` only through the same gateway, in Hybrid mode. Its OAuth redirect is a single-use, `state`-checked listener on `127.0.0.1`/`::1` port 1455, open for at most 5 minutes. Tokens live in memory and the Keychain, never on disk, in logs, in the audit log or in the webview; the webview can only open `https://auth.openai.com/` pages, through one command. Sign out removes them from both.

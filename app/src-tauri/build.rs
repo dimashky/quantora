@@ -12,6 +12,7 @@ const COMMANDS: &[&str] = &[
     "set_openai_key",
     "remove_openai_key",
     "openai_key_status",
+    "open_sign_in",
     "launch_timing",
 ];
 

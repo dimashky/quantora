@@ -20,7 +20,7 @@ use std::time::Duration;
 use nix::sys::signal::{Signal, killpg};
 use nix::unistd::Pid;
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{ChildStdin, ChildStdout};
 use tokio::sync::watch;
 
@@ -32,6 +32,39 @@ const STDERR_LINE_MAX: usize = 4096;
 const EXIT_GRACE: Duration = Duration::from_secs(2);
 /// How long to wait for the stderr reader to drain after the engine exited.
 const STDERR_DRAIN: Duration = Duration::from_secs(1);
+
+/// Where `SECRET {json}` lines from the engine's stdout go (a rotated ChatGPT token the shell
+/// keeps in the Keychain). Never logged. Equal to any other sink, so configs still compare.
+#[derive(Clone, Default)]
+pub struct SecretSink(Option<SecretFn>);
+
+type SecretFn = Arc<dyn Fn(&str) + Send + Sync>;
+
+impl SecretSink {
+    pub fn new(f: impl Fn(&str) + Send + Sync + 'static) -> Self {
+        Self(Some(Arc::new(f)))
+    }
+
+    fn call(&self, json: &str) {
+        if let Some(f) = &self.0 {
+            f(json);
+        }
+    }
+}
+
+impl fmt::Debug for SecretSink {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SecretSink")
+    }
+}
+
+impl PartialEq for SecretSink {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for SecretSink {}
 
 /// How to run the engine and how long to wait at each step.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +79,8 @@ pub struct EngineConfig {
     pub term_after: Duration,
     /// After SIGTERM, how long before SIGKILL goes to the process group.
     pub kill_after: Duration,
+    /// Receives the engine's `SECRET` lines after `READY`.
+    pub on_secret: SecretSink,
 }
 
 impl EngineConfig {
@@ -64,6 +99,7 @@ impl EngineConfig {
             ready_timeout: Duration::from_secs(20),
             term_after: Duration::from_secs(5),
             kill_after: Duration::from_secs(2),
+            on_secret: SecretSink::default(),
         }
     }
 }
@@ -286,7 +322,7 @@ impl Engine {
 
         match tokio::time::timeout(cfg.ready_timeout, read_ready(stdout)).await {
             Ok(Some((port, stdout))) => {
-                tokio::spawn(drain(stdout));
+                tokio::spawn(drain(stdout, cfg.on_secret.clone()));
                 engine.port = port;
                 Ok(engine)
             }
@@ -460,10 +496,31 @@ fn parse_ready(line: &str) -> Option<u16> {
         .filter(|&port| port != 0)
 }
 
-/// Keep reading stdout after READY so a stray write can never block the engine.
-async fn drain(mut stdout: BufReader<ChildStdout>) {
-    let mut sink = tokio::io::sink();
-    let _ = tokio::io::copy_buf(&mut stdout, &mut sink).await;
+/// Longest stdout line read after READY; a longer one is noise and is skipped.
+const STDOUT_LINE_MAX: u64 = 64 * 1024;
+
+/// Keep reading stdout after READY so a stray write can never block the engine. A line
+/// starting `SECRET ` goes to `on_secret`; everything else is dropped.
+async fn drain(mut stdout: BufReader<ChildStdout>, on_secret: SecretSink) {
+    let mut line = String::new();
+    loop {
+        line.clear();
+        let read = (&mut stdout)
+            .take(STDOUT_LINE_MAX)
+            .read_line(&mut line)
+            .await;
+        match read {
+            Ok(0) | Err(_) => return,
+            Ok(_) => {
+                if let Some(json) = line
+                    .strip_prefix("SECRET ")
+                    .filter(|_| line.ends_with('\n'))
+                {
+                    on_secret.call(json.trim_end());
+                }
+            }
+        }
+    }
 }
 
 async fn collect_stderr(pipe: impl AsyncRead + Unpin, ring: StderrRing) {

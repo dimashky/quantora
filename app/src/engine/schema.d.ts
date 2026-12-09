@@ -602,6 +602,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/llm/chatgpt/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chatgpt Login
+         * @description Start a sign-in: listens on the loopback address and returns the page to open.
+         */
+        post: operations["chatgpt_login_llm_chatgpt_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/llm/chatgpt/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Chatgpt Logout */
+        post: operations["chatgpt_logout_llm_chatgpt_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/llm/chatgpt/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Chatgpt Status */
+        get: operations["chatgpt_status_llm_chatgpt_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/llm/status": {
         parameters: {
             query?: never;
@@ -1314,6 +1368,26 @@ export interface components {
             month_usd: number;
             /** Run Usd */
             run_usd: number;
+        };
+        /** ChatGptLogin */
+        ChatGptLogin: {
+            /** Authorize Url */
+            authorize_url: string;
+        };
+        /** ChatGptStatus */
+        ChatGptStatus: {
+            /** Email */
+            email: string | null;
+            /** Error */
+            error: string | null;
+            /** Expires At Ms */
+            expires_at_ms: number | null;
+            /** Plan */
+            plan: string | null;
+            /** Signed In */
+            signed_in: boolean;
+            /** Signing In */
+            signing_in: boolean;
         };
         /** Cleared */
         Cleared: {
@@ -4624,6 +4698,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chatgpt_login_llm_chatgpt_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatGptLogin"];
+                };
+            };
+        };
+    };
+    chatgpt_logout_llm_chatgpt_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    chatgpt_status_llm_chatgpt_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatGptStatus"];
                 };
             };
         };

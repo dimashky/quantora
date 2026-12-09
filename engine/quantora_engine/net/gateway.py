@@ -33,7 +33,9 @@ PROVIDER_HOSTS: frozenset[str] = frozenset(
 # CDN host is the one spike 1 observed. A later host fails closed.
 MODEL_HOSTS: frozenset[str] = frozenset({"huggingface.co", "us.aws.cdn.hf.co"})
 # Language-model hosts. Reachable only in Hybrid mode, through `request_llm`.
-LLM_HOSTS: frozenset[str] = frozenset({"api.openai.com"})
+# api.openai.com serves the API-key backend; the other two serve ChatGPT sign-in (the OAuth
+# server and the Codex inference endpoint). The LLM client uses them only for that backend.
+LLM_HOSTS: frozenset[str] = frozenset({"api.openai.com", "auth.openai.com", "chatgpt.com"})
 EGRESS_ALLOWLIST: frozenset[str] = PROVIDER_HOSTS | MODEL_HOSTS | LLM_HOSTS
 
 MAX_ATTEMPTS = 5

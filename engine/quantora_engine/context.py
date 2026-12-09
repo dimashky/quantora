@@ -51,6 +51,7 @@ from quantora_engine.hardware.monitor import (
     metrics_payload,
 )
 from quantora_engine.llm.cache import LlmCache
+from quantora_engine.llm.chatgpt_auth import ChatGptAuth
 from quantora_engine.llm.client import LlmClient
 from quantora_engine.models.evaluation import EVAL_TASK, evaluation_handler, interrupt_abandoned
 from quantora_engine.models.install import INSTALL_TASK, install_handler
@@ -170,6 +171,14 @@ class EngineContext:
             Ledger(app_db, self._display_tz), lambda: self.settings_cache, self._publish_usage
         )
         self._llm: LlmClient | None = None
+        # Set by `__main__`: how a token change reaches the shell, which keeps it in the Keychain.
+        self.secret_sink: Callable[[dict[str, Any]], None] | None = None
+        self.chatgpt = ChatGptAuth(
+            self.gateway,
+            secrets,
+            lambda: self.secret_sink,
+            audit=lambda name, removed: self.record_secret_change(name, removed=removed),
+        )
         self._llm_http: Any = None
         self.queue = TaskQueue(app_db, self.rm, self.bus, {})
         self.queue.register(IMPORT_TASK, import_handler(self))
@@ -306,6 +315,7 @@ class EngineContext:
                 app_db=self.app_db,
                 settings_getter=lambda: self.settings_cache,
                 mode_getter=lambda: NetworkMode(self.settings_cache.network_mode),
+                chatgpt=self.chatgpt,
             )
         return self._llm
 
@@ -325,6 +335,10 @@ class EngineContext:
             self.monitor.stop()
         except Exception:
             log.exception("Stopping the system monitor failed.")
+        try:
+            await asyncio.wait_for(self.chatgpt.aclose(), 0.5)  # a sign-in still waiting
+        except Exception:
+            log.exception("Stopping the ChatGPT sign-in failed.")
         for task in list(self._background):  # a symbol-list check still looking
             task.cancel()
         queue_in_time = False

@@ -16,6 +16,7 @@
     "allow-set-openai-key",
     "allow-remove-openai-key",
     "allow-openai-key-status",
+    "allow-open-sign-in",
     "allow-launch-timing",
     "dialog:allow-open",
     "dialog:allow-save"

@@ -1,32 +1,21 @@
-# Phase 4E rulings: ChatGPT sign-in (spike S2)
+# Phase 4E rulings: ChatGPT sign-in
 
-**Outcome: the gate is closed. 4E stops after the spike, and the API-key backend is the only one shipped.**
+**Outcome: built.** The owner decided on 2026-12-10 that ChatGPT sign-in from Quantora is allowed (spike S2 item e). The backend is opt-in; the API key stays the default.
 
-## Findings (collected 2026-12-09, from public docs; verify before relying on them)
+## Spike S2 findings (from the installed `langchain-openai` 1.8.8 source)
 
-- **(a) Implementation.** LangChain documents an `openai_codex` provider in Deep Agents Code
-  (docs.langchain.com/oss/deepagents/code/providers), and `langchain-openai` 1.3.1 or later ships
-  OAuth helpers in `langchain_openai.chatgpt_oauth` (PKCE authorization-code flow). A separate
-  `ChatOpenAICodex` class was proposed in langchain-ai/langchain PR 37569; its release status was not
-  confirmed. Several unofficial wrappers exist (`langchain-codex-oauth`, `langchain-codex-plus`); they are not
-  considered.
-- **(b) Hosts.** Not recorded. They must be read from the helper's source and checked against OpenAI's
-  documentation before any host joins `LLM_HOSTS`. The subscription endpoint is a different protocol from
-  `api.openai.com`, so the exact inference base URL is needed.
-- **(c) Models and features.** Not verified (structured output and tool calls on subscription models).
-- **(d) Token lifetime and refresh.** Not verified.
-- **(e) Terms.** Not decided. Pydantic's docs note that Codex backend use is governed by the user's agreement with
-  OpenAI. The sign-in client is OpenAI's own first-party Codex client; reusing it from a third-party desktop app
-  may not be permitted.
+- **(a) Implementation.** `langchain_openai.chatgpt_oauth` implements the PKCE flow and `chat_models/codex.py` the Codex chat model. Both open their own HTTP client and write tokens to `~/.langchain/chatgpt-auth.json`, so neither is used. Quantora writes the flow itself with the same constants, through the gateway, and keeps tokens in the Keychain.
+- **(b) Hosts.** Authorize and token: `auth.openai.com` (`/oauth/authorize`, `/oauth/token`). Inference: `https://chatgpt.com/backend-api/codex`. Client id `app_EMoamEEZ73f0CkXaXp7hrann` is OpenAI's Codex client. Its registered redirect is `http://localhost:1455/auth/callback`; the port cannot change.
+- **(c) Wire constraints.** Responses API only; `store` must be false; streaming is required; the system prompt goes in as a leading `developer` input message; headers `Authorization: Bearer`, `ChatGPT-Account-Id`, `originator`. Output-length limits are not sent.
+- **(d) Tokens.** The token response carries `expires_in`; the refresh token rotates and is kept when a refresh omits it. Account id, email and plan come from the id token's claims. Refresh happens 5 minutes before expiry.
+- **(e) Terms.** Decided by the owner: allowed.
 
-## Ruling
+## Rulings
 
-R14. 4E-T1 to T5 are **not built**. Reasons: (e) is the owner's decision and is unresolved; the flow would reuse a
-first-party OAuth client identity, which is not ours to assume; and (b) to (d) are unverified. Nothing in the
-engine or UI offers ChatGPT sign-in. The `chatgpt` backend value, token and request caps, and `chatgpt.*`
-secret names from 4A stay, unused.
-
-## What the owner needs to do to reopen it
-
-1. Read OpenAI's current terms for ChatGPT sign-in from third-party apps and decide.
-2. If allowed, reopen 4E from T1, after recording (b) to (d) from the installed `langchain-openai` source.
+- **R14.** `LLM_HOSTS` now holds `api.openai.com`, `auth.openai.com` and `chatgpt.com`. The gateway cannot tell which backend asked, so all three are Hybrid-only together; the LLM client only sends to the ChatGPT hosts when `llm_backend == "chatgpt"`.
+- **R15 (stdout amendment).** After `READY`, the engine may write `SECRET {json}` lines on stdout: `{"set": {name: value}}` or `{"remove": [name]}`, only for the `chatgpt.*` names. The shell stores them in the Keychain and ignores any other name. stdout is a private pipe to the shell (see SECURITY.md). Tokens are also in the engine's log redaction list, and the audit log records the name only.
+- **R16.** The loopback listener is in the engine, not the shell, on `127.0.0.1` and `::1` port 1455, single use, `state` checked with a constant-time compare, closed after the first valid callback or after 5 minutes. A busy port gives `llm.chatgpt_port_busy` (the Codex CLI uses the same port).
+- **R17.** The webview opens the sign-in page only through the `open_sign_in` command, which accepts only `https://auth.openai.com/` addresses.
+- **R18.** Structured output on this backend: streaming never fills the SDK's `parsed` field, so the client asks for a strict JSON schema with `bind(response_format=schema)` and validates the text itself.
+- **R19.** Cost is 0 dollars. Caps are the daily request and token caps from 4A. A tier needs a model id but no price.
+- **R20.** Not verified live: which model ids the subscription accepts, whether the backend accepts every strict schema Quantora sends, and the real error body on a plan limit (it maps to `llm.call_failed` for now). The owner checks these in `docs/VERIFICATION.md`.

@@ -113,6 +113,16 @@ def main() -> None:
     if mode == "ready":
         ready()
         serve_control()
+    elif mode == "secret_lines":
+        ready()
+        for line in (
+            'SECRET {"set":{"chatgpt.refresh_token":"rt-1","evil.name":"x"}}',
+            "not a secret line",
+            'SECRET {"remove":["chatgpt.email"]}',
+        ):
+            sys.stdout.write(line + "\n")
+            sys.stdout.flush()
+        serve_control()
     elif mode == "never_ready":
         spawn_grandchild()
         sleep_forever()

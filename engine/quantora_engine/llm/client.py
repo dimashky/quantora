@@ -19,6 +19,7 @@ from quantora_engine.cost.manager import CostManager
 from quantora_engine.cost.prices import Usage
 from quantora_engine.llm.backends import backend_for
 from quantora_engine.llm.cache import LlmCache, cache_key
+from quantora_engine.llm.chatgpt_auth import signed_out
 from quantora_engine.llm.errors import (
     LlmAuthFailed,
     LlmCallFailed,
@@ -36,10 +37,13 @@ from quantora_engine.store.sqlite import AppDB
 if TYPE_CHECKING:
     from langchain_openai import ChatOpenAI
 
+    from quantora_engine.llm.chatgpt_auth import ChatGptAuth
+
 log = logging.getLogger(__name__)
 
 Message = tuple[str, str]  # (role, content)
 DEFAULT_MAX_OUTPUT_TOKENS = 1500
+CHATGPT_BASE_URL = "https://chatgpt.com/backend-api/codex"
 
 
 def _unwrap(exc: BaseException) -> EngineError | None:
@@ -90,6 +94,7 @@ class LlmClient:
         app_db: AppDB,
         settings_getter: Callable[[], Settings],
         mode_getter: Callable[[], NetworkMode],
+        chatgpt: "ChatGptAuth | None" = None,
     ) -> None:
         self._gateway = gateway
         self._http = http_client
@@ -99,6 +104,7 @@ class LlmClient:
         self._db = app_db
         self._settings = settings_getter
         self._mode = mode_getter
+        self._chatgpt = chatgpt
 
     def available(self) -> tuple[bool, str | None]:
         """Whether a call could be sent now, and the error code if not (for status screens)."""
@@ -115,7 +121,7 @@ class LlmClient:
         if mode is NetworkMode.SYNC:
             raise LlmNeedsHybrid()
         backend = backend_for(self._settings().llm_backend)
-        return backend.api_key(self._secrets)
+        return backend.api_key(self._secrets)  # "" for ChatGPT: the token comes from `access()`
 
     async def call(
         self,
@@ -174,6 +180,12 @@ class LlmClient:
                 tier=tier,
             )
 
+        account: str | None = None
+        if backend_name == "chatgpt":
+            if self._chatgpt is None:
+                raise signed_out()
+            api_key, account = await self._chatgpt.access()  # renews through the gateway
+
         estimate = self._cost.estimate(backend_name, model, chars, max_output_tokens)
         with self._cost.reserve(
             backend=backend_name,
@@ -185,7 +197,7 @@ class LlmClient:
         ) as reservation:
             try:
                 structured, text, tool_calls, usage = await self._invoke(
-                    api_key, model, messages, schema, tools, max_output_tokens
+                    api_key, model, messages, schema, tools, max_output_tokens, account
                 )
             except asyncio.CancelledError:
                 raise
@@ -228,8 +240,22 @@ class LlmClient:
         schema: type[BaseModel] | None,
         tools: Sequence[type[BaseModel]] | None,
         max_output_tokens: int,
+        account: str | None = None,
     ) -> tuple[BaseModel | None, str, list[dict[str, Any]], Usage]:
-        chat = self._chat_model(api_key, model, max_output_tokens)
+        chat = (
+            self._chatgpt_model(api_key, model, account)
+            if self._settings().llm_backend == "chatgpt"
+            else self._chat_model(api_key, model, max_output_tokens)
+        )
+        if schema is not None and self._settings().llm_backend == "chatgpt":
+            # Streaming never fills the SDK's `parsed` field, so ask for a strict JSON schema
+            # and validate the text here.
+            msg = await chat.bind(response_format=schema).ainvoke(list(messages))
+            try:
+                value = schema.model_validate_json(_text(msg))
+            except ValueError:  # includes pydantic's ValidationError
+                raise LlmRefusedSchema() from None
+            return value, _text(msg), [], _usage(getattr(msg, "usage_metadata", None))
         if schema is not None:
             runnable = chat.with_structured_output(
                 schema, method="json_schema", strict=True, include_raw=True
@@ -260,6 +286,35 @@ class LlmClient:
             use_responses_api=True,
             store=False,
             max_tokens=max_output_tokens,  # type: ignore[call-arg]
+        )
+
+    def _chatgpt_model(self, token: str, model: str, account: str | None) -> "ChatOpenAI":
+        """The Codex endpoint behind ChatGPT sign-in. It only accepts streamed Responses
+        requests with `store=false`, takes instructions as a leading `developer` message, and
+        refuses output-length limits, so none is sent (the token caps bound use instead)."""
+        from langchain_openai import ChatOpenAI  # lazy, as above
+
+        class CodexChat(ChatOpenAI):
+            def _get_request_payload(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+                payload: dict[str, Any] = super()._get_request_payload(*args, **kwargs)
+                for item in payload.get("input", []):
+                    if isinstance(item, dict) and item.get("role") == "system":
+                        item["role"] = "developer"
+                return payload
+
+        headers = {"originator": "quantora"}
+        if account:
+            headers["ChatGPT-Account-Id"] = account
+        return CodexChat(
+            model=model,
+            api_key=token,  # type: ignore[arg-type]
+            base_url=CHATGPT_BASE_URL,
+            default_headers=headers,
+            http_async_client=self._http,
+            max_retries=0,
+            use_responses_api=True,
+            store=False,
+            streaming=True,
         )
 
 

@@ -26,6 +26,18 @@ pub const KEY_TYPE: &str = "alpaca.key_type";
 pub const OPENAI_KEY: &str = "openai.api_key";
 /// Every name this module stores, as the engine knows them (`core/secrets.py`).
 pub const NAMES: [&str; 3] = [KEY_ID, SECRET_KEY, KEY_TYPE];
+
+/// The ChatGPT sign-in tokens the engine hands over after a sign-in or a refresh. Only these
+/// names are ever accepted from the engine's `SECRET` lines.
+pub const CHATGPT_NAMES: [&str; 6] = [
+    "chatgpt.access_token",
+    "chatgpt.refresh_token",
+    "chatgpt.account_id",
+    "chatgpt.expires_at",
+    "chatgpt.email",
+    "chatgpt.plan",
+];
+const CHATGPT_REFRESH: &str = "chatgpt.refresh_token";
 /// The allowed values of [`KEY_TYPE`].
 pub const KEY_TYPES: [&str; 2] = ["paper", "live"];
 
@@ -237,7 +249,62 @@ pub fn load(store: &dyn KeyStore) -> SecretMap {
     if let Some(key) = load_openai(store) {
         map.insert(OPENAI_KEY, key);
     }
+    for (name, value) in load_chatgpt(store) {
+        map.insert(name, value);
+    }
     map
+}
+
+/// The stored ChatGPT session: every name that is set, but only when a refresh token exists
+/// (without one there is no session). A failed read counts as signed out.
+fn load_chatgpt(store: &dyn KeyStore) -> Vec<(&'static str, String)> {
+    let mut found = Vec::new();
+    for name in CHATGPT_NAMES {
+        match store.get(name) {
+            Ok(Some(value)) if !value.is_empty() => found.push((name, value)),
+            Ok(_) => {}
+            Err(err) => {
+                eprintln!("quantora: the Keychain {err}; the engine starts signed out of ChatGPT");
+                return Vec::new();
+            }
+        }
+    }
+    if found.iter().any(|(name, _)| *name == CHATGPT_REFRESH) {
+        found
+    } else {
+        Vec::new()
+    }
+}
+
+/// Apply one `SECRET` line from the engine: `{"set": {name: value}}` stores and
+/// `{"remove": [name]}` deletes. Names outside [`CHATGPT_NAMES`] are ignored, values are never
+/// printed, and a Keychain failure is reported by name only.
+pub fn apply_secret_line(store: &dyn KeyStore, line: &str) {
+    let Ok(change) = serde_json::from_str::<serde_json::Value>(line) else {
+        eprintln!("quantora: ignored an unreadable secret line from the engine");
+        return;
+    };
+    if let Some(set) = change.get("set").and_then(|v| v.as_object()) {
+        for (name, value) in set {
+            let Some(name) = CHATGPT_NAMES.iter().find(|n| **n == name) else {
+                continue;
+            };
+            if let Some(value) = value.as_str().filter(|v| !v.is_empty())
+                && let Err(err) = store.set(name, value)
+            {
+                eprintln!("quantora: the Keychain {err} (storing {name})");
+            }
+        }
+    }
+    if let Some(remove) = change.get("remove").and_then(|v| v.as_array()) {
+        for name in remove.iter().filter_map(|v| v.as_str()) {
+            if let Some(name) = CHATGPT_NAMES.iter().find(|n| **n == name)
+                && let Err(err) = store.delete(name)
+            {
+                eprintln!("quantora: the Keychain {err} (removing {name})");
+            }
+        }
+    }
 }
 
 /// The stored OpenAI key, if any. A failed read counts as no key (reported by name only).
@@ -562,11 +629,13 @@ mod tests {
         // The Alpaca key is absent, the OpenAI key still reaches the engine.
         assert_eq!(load(&store).names().collect::<Vec<_>>(), [OPENAI_KEY]);
         assert!(!status_alpaca_present(&store));
-        assert!(!openai_status(&{
-            delete_openai_key(&store).expect("deleted");
-            store
-        })
-        .present);
+        assert!(
+            !openai_status(&{
+                delete_openai_key(&store).expect("deleted");
+                store
+            })
+            .present
+        );
     }
 
     fn status_alpaca_present(store: &MemoryStore) -> bool {
@@ -719,5 +788,36 @@ mod tests {
     fn store_errors_carry_no_value() {
         let err = KeyStoreError::new("store", SECRET_KEY);
         assert_eq!(err.to_string(), "could not store alpaca.secret_key");
+    }
+
+    #[test]
+    fn chatgpt_lines_set_and_remove_only_known_names() {
+        let store = MemoryStore::new();
+        apply_secret_line(
+            &store,
+            r#"{"set":{"chatgpt.refresh_token":"rt-1","chatgpt.email":"a@b.test","openai.api_key":"sk-x","evil":"y"}}"#,
+        );
+        assert_eq!(
+            stored(&store),
+            vec![
+                "chatgpt.email".to_owned(),
+                "chatgpt.refresh_token".to_owned()
+            ]
+        );
+        apply_secret_line(&store, r#"{"remove":["chatgpt.email","openai.api_key"]}"#);
+        assert_eq!(stored(&store), vec!["chatgpt.refresh_token".to_owned()]);
+        apply_secret_line(&store, "{not json");
+        assert_eq!(stored(&store).len(), 1);
+    }
+
+    #[test]
+    fn the_engine_gets_a_chatgpt_session_only_with_a_refresh_token() {
+        let store = MemoryStore::new();
+        store.set("chatgpt.email", "a@b.test").expect("set");
+        assert!(load(&store).get("chatgpt.email").is_none());
+        store.set("chatgpt.refresh_token", "rt-1").expect("set");
+        let map = load(&store);
+        assert_eq!(map.get("chatgpt.refresh_token"), Some("rt-1"));
+        assert_eq!(map.get("chatgpt.email"), Some("a@b.test"));
     }
 }

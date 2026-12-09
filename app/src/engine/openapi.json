@@ -299,6 +299,85 @@
         "title": "Caps",
         "type": "object"
       },
+      "ChatGptLogin": {
+        "properties": {
+          "authorize_url": {
+            "title": "Authorize Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorize_url"
+        ],
+        "title": "ChatGptLogin",
+        "type": "object"
+      },
+      "ChatGptStatus": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "expires_at_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At Ms"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "signed_in": {
+            "title": "Signed In",
+            "type": "boolean"
+          },
+          "signing_in": {
+            "title": "Signing In",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "signed_in",
+          "signing_in",
+          "email",
+          "plan",
+          "expires_at_ms",
+          "error"
+        ],
+        "title": "ChatGptStatus",
+        "type": "object"
+      },
       "Cleared": {
         "properties": {
           "removed": {
@@ -8780,6 +8859,63 @@
         "summary": "List Issues",
         "tags": [
           "bars"
+        ]
+      }
+    },
+    "/llm/chatgpt/login": {
+      "post": {
+        "description": "Start a sign-in: listens on the loopback address and returns the page to open.",
+        "operationId": "chatgpt_login_llm_chatgpt_login_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatGptLogin"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Chatgpt Login",
+        "tags": [
+          "llm"
+        ]
+      }
+    },
+    "/llm/chatgpt/logout": {
+      "post": {
+        "operationId": "chatgpt_logout_llm_chatgpt_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Chatgpt Logout",
+        "tags": [
+          "llm"
+        ]
+      }
+    },
+    "/llm/chatgpt/status": {
+      "get": {
+        "operationId": "chatgpt_status_llm_chatgpt_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatGptStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Chatgpt Status",
+        "tags": [
+          "llm"
         ]
       }
     },

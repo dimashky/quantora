@@ -13,6 +13,7 @@ import logging
 import os
 import socket
 import sys
+import threading
 from collections.abc import Callable
 from typing import NoReturn
 
@@ -98,6 +99,14 @@ def main() -> None:
         if ctx is not None:
             ctx.record_secret_change(name, removed=value is None)  # the name, never the value
 
+    out_lock = threading.Lock()
+
+    def emit_secret(change: dict[str, object]) -> None:
+        """Hand a changed ChatGPT token to the shell (private stdout line, never logged)."""
+        with out_lock:
+            ready_out.write("SECRET " + json.dumps(change, separators=(",", ":")) + "\n")
+            ready_out.flush()
+
     def on_shutdown() -> None:  # runs on the control-channel thread
         if server is not None:
             server.should_exit = True
@@ -127,6 +136,7 @@ def main() -> None:
     try:
         ctx = EngineContext.create(paths, secrets)
         ctx.auto_symbol_lists = True  # fetch empty provider symbol lists when online
+        ctx.secret_sink = emit_secret
     except EngineError as err:
         log.exception("Engine could not start: %s", err.code)
         sock.close()
@@ -144,8 +154,9 @@ def main() -> None:
 
     def announce_ready() -> None:
         log.info("Engine listening on 127.0.0.1:%d.", port)
-        ready_out.write(f"READY port={port}\n")
-        ready_out.flush()
+        with out_lock:
+            ready_out.write(f"READY port={port}\n")
+            ready_out.flush()
 
     app = create_app(ctx, token, lambda: port)
     config = uvicorn.Config(

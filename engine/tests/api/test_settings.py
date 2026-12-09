@@ -22,6 +22,22 @@ DEFAULTS = {
     "audit_retention_days": 180,
     "refresh_on_launch": False,
     "onboarded": False,
+    "llm_backend": "api_key",
+    "llm_models": {
+        "api_key": {"light": "", "reasoning": ""},
+        "chatgpt": {"light": "", "reasoning": ""},
+    },
+    "llm_prices": {"as_of": "", "models": {}},
+    "budget": {
+        "month_usd": 20.0,
+        "day_usd": 2.0,
+        "run_usd": 0.5,
+        "call_usd": 0.1,
+        "chatgpt_day_requests": 200,
+        "chatgpt_day_tokens": 2000000,
+    },
+    "llm_confirm_each_run": True,
+    "llm_max_input_chars": 60000,
 }
 
 
@@ -254,3 +270,30 @@ def test_put_updown_accepts_colorblind(client: TestClient, auth: dict[str, str])
     r = client.put("/settings", json={"updown": "colorblind"}, headers=auth)
     assert r.status_code == 200
     assert r.json()["updown"] == "colorblind"
+
+
+def test_llm_settings_roundtrip_and_validation(client: TestClient, auth: dict[str, str]) -> None:
+    body = {
+        "llm_models": {"api_key": {"light": "m-small", "reasoning": "m-big"}},
+        "llm_prices": {
+            "as_of": "2026-12-09",
+            "models": {"m-small": {"input": 0.5, "cached_input": 0.05, "output": 2.0}},
+        },
+        "budget": {"month_usd": 5.0},
+        "llm_confirm_each_run": False,
+    }
+    r = client.put("/settings", json=body, headers=auth)
+    assert r.status_code == 200, r.text
+    got = client.get("/settings", headers=auth).json()
+    assert got["llm_models"]["api_key"]["reasoning"] == "m-big"
+    assert got["llm_prices"]["models"]["m-small"]["output"] == 2.0
+    assert got["budget"]["month_usd"] == 5.0 and got["budget"]["run_usd"] == 0.5
+    assert got["llm_confirm_each_run"] is False
+    for bad in (
+        {"budget": {"month_usd": -1}},
+        {"llm_backend": "other"},
+        {"llm_max_input_chars": 10},
+        {"llm_prices": {"models": {"m": {"input": -1, "cached_input": 0, "output": 0}}}},
+        {"llm_models": None},
+    ):
+        assert client.put("/settings", json=bad, headers=auth).status_code == 422, bad

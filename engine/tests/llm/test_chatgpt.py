@@ -332,3 +332,51 @@ async def test_auto_does_not_fall_back_when_the_network_mode_refuses(rig: Rig) -
         await client.call("intent", MSG, schema=Plan)
     assert err.value.code == "llm.needs_hybrid" and api.call_count == 0
     assert client.available() == (False, "llm.needs_hybrid")
+
+
+# -- model list --------------------------------------------------------------------------
+
+
+def test_parse_model_ids_reads_the_common_shapes() -> None:
+    assert ca.parse_model_ids({"models": [{"slug": "a"}, {"id": "b"}, "c", {"slug": "a"}]}) == [
+        "a",
+        "b",
+        "c",
+    ]
+    assert ca.parse_model_ids({"data": [{"model": "x", "visibility": "hide"}, {"id": "y"}]}) == [
+        "y"
+    ]
+    assert ca.parse_model_ids(["m1", {"slug": "m2"}]) == ["m1", "m2"]
+    with pytest.raises(ValueError):
+        ca.parse_model_ids({"oops": 1})
+
+
+@respx.mock
+async def test_list_models_sends_the_session_and_returns_ids(rig: Rig) -> None:
+    client = auto_client(rig, signed_in=True)
+    route = respx.get(url__startswith=ca.MODELS_URL.split("?")[0]).respond(
+        200, json={"models": [{"slug": "gpt-x"}, {"slug": "gpt-y"}]}
+    )
+    assert await client._chatgpt.list_models() == ["gpt-x", "gpt-y"]  # noqa: SLF001
+    sent = route.calls.last.request
+    assert sent.headers["authorization"] == "Bearer at-live"
+    assert sent.headers["chatgpt-account-id"] == "acct-9"
+
+
+@respx.mock
+async def test_list_models_failures_are_plain(rig: Rig) -> None:
+    client = auto_client(rig, signed_in=True)
+    respx.get(url__startswith=ca.MODELS_URL.split("?")[0]).respond(404, json={})
+    with pytest.raises(EngineError) as err:
+        await client._chatgpt.list_models()  # noqa: SLF001
+    assert err.value.code == "llm.chatgpt_models_unavailable"
+    respx.get(url__startswith=ca.MODELS_URL.split("?")[0]).respond(200, json={"models": []})
+    with pytest.raises(EngineError):
+        await client._chatgpt.list_models()  # noqa: SLF001
+
+
+def test_models_route_refuses_outside_hybrid(client: Any) -> None:
+    from tests.conftest import AUTH
+
+    got = client.post("/llm/chatgpt/models", headers=AUTH)
+    assert got.json()["code"] == "llm.offline"

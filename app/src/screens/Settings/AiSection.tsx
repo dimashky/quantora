@@ -36,6 +36,26 @@ export function AiSection({ data }: { data: Settings }) {
   const [testNote, setTestNote] = useState<string | null>(null);
   const auto = data.llm_backend === "auto";
   const chatgpt = data.llm_backend === "chatgpt";
+  const [fetched, setFetched] = useState<string[]>([]);
+  const [fetchNote, setFetchNote] = useState<string | null>(null);
+  const [fetching, setFetching] = useState(false);
+  const fetchModels = () => {
+    setFetching(true);
+    setFetchNote(null);
+    api("post", "/llm/chatgpt/models")
+      .then((r) => {
+        setFetched(r.models);
+        setFetchNote(`${String(r.models.length)} models found.`);
+      })
+      .catch((e: unknown) => {
+        setFetchNote(
+          e instanceof Error ? e.message : "The list could not be fetched.",
+        );
+      })
+      .finally(() => {
+        setFetching(false);
+      });
+  };
   const shown = auto
     ? (["chatgpt", "api_key"] as const)
     : ([chatgpt ? "chatgpt" : "api_key"] as const);
@@ -214,6 +234,22 @@ export function AiSection({ data }: { data: Settings }) {
               ? `Models, ${b === "chatgpt" ? "ChatGPT sign-in" : "API key"}`
               : "Models"}
           </legend>
+          {b === "chatgpt" && (
+            <div className="q-key-actions">
+              <Button
+                variant="quiet"
+                onClick={fetchModels}
+                aria-busy={fetching}
+              >
+                Fetch models from ChatGPT
+              </Button>
+              {fetchNote !== null && (
+                <span className="q-key-note" role="status">
+                  {fetchNote}
+                </span>
+              )}
+            </div>
+          )}
           {tiers.map((tier) => (
             <label key={tier} className="q-key-field">
               <span className="q-key-label">
@@ -234,6 +270,7 @@ export function AiSection({ data }: { data: Settings }) {
                   <option value="">Pick…</option>
                   {[
                     ...new Set([
+                      ...(b === "chatgpt" ? fetched : []),
                       ...SUGGESTED_MODELS,
                       ...Object.keys(prices.models ?? {}),
                       ...(modelsOf(b)[tier] !== "" ? [modelsOf(b)[tier]] : []),

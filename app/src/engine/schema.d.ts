@@ -639,6 +639,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/llm/chatgpt/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chatgpt Models
+         * @description The model ids the signed-in ChatGPT session offers (Hybrid mode only).
+         */
+        post: operations["chatgpt_models_llm_chatgpt_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/llm/chatgpt/status": {
         parameters: {
             query?: never;
@@ -1373,6 +1393,11 @@ export interface components {
         ChatGptLogin: {
             /** Authorize Url */
             authorize_url: string;
+        };
+        /** ChatGptModels */
+        ChatGptModels: {
+            /** Models */
+            models: string[];
         };
         /** ChatGptStatus */
         ChatGptStatus: {
@@ -4737,6 +4762,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    chatgpt_models_llm_chatgpt_models_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatGptModels"];
+                };
             };
         };
     };

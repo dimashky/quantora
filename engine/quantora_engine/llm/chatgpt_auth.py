@@ -39,6 +39,7 @@ REDIRECT_PATH = "/auth/callback"
 REDIRECT_URI = f"http://localhost:{REDIRECT_PORT}{REDIRECT_PATH}"
 LOGIN_TIMEOUT_S = 300.0
 REFRESH_SKEW_S = 300
+MODELS_URL = "https://chatgpt.com/backend-api/codex/models?client_version=1.0.0"
 PROVIDER = "chatgpt"
 TOKEN_NAMES = (
     "chatgpt.access_token",
@@ -70,6 +71,40 @@ def signed_out() -> ChatGptError:
         "You are not signed in to ChatGPT, so nothing was sent.",
         "Sign in with ChatGPT in Settings, under AI.",
     )
+
+
+def _models_failed(status: int | None) -> ChatGptError:
+    why = f" (the service answered {status})" if status else ""
+    return ChatGptError(
+        "llm.chatgpt_models_unavailable",
+        f"The list of ChatGPT models could not be fetched{why}.",
+        "Type the model id yourself, or pick one from the starter list.",
+    )
+
+
+def parse_model_ids(body: Any) -> list[str]:
+    """Model ids from a list reply: `{"models": [...]}`, `{"data": [...]}` or a bare list, each
+    item a string or an object with `slug`, `id` or `model`. Hidden entries are skipped."""
+    items = body
+    if isinstance(body, dict):
+        items = body.get("models", body.get("data"))
+    if not isinstance(items, list):
+        raise ValueError("no model list")
+    found: list[str] = []
+    for item in items:
+        if isinstance(item, str):
+            name = item
+        elif isinstance(item, dict):
+            if item.get("visibility") in {"hide", "hidden", "none"}:
+                continue
+            name = next(
+                (item[k] for k in ("slug", "id", "model") if isinstance(item.get(k), str)), ""
+            )
+        else:
+            continue
+        if name and name not in found:
+            found.append(name)
+    return found
 
 
 def _b64(raw: bytes) -> str:
@@ -339,6 +374,37 @@ class ChatGptAuth:
         if not token:
             raise signed_out()
         return token, self._secrets.get("chatgpt.account_id")
+
+    async def list_models(self) -> list[str]:
+        """The model ids this ChatGPT session offers, from the Codex backend's model list.
+
+        That endpoint is not a documented API, so the reply is read leniently and any problem
+        is a plain refusal: the caller keeps its typed ids and starter list.
+        """
+        token, account = await self.access()
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json",
+            "originator": "quantora",
+        }
+        if account:
+            headers["ChatGPT-Account-Id"] = account
+        got = await self._gateway.request_llm(
+            "GET",
+            MODELS_URL,
+            provider=PROVIDER,
+            headers=headers,
+            timeout=30.0,
+        )
+        if got.status_code >= 400:
+            raise _models_failed(got.status_code)
+        try:
+            ids = parse_model_ids(got.json())
+        except ValueError:
+            ids = []
+        if not ids:
+            raise _models_failed(None)
+        return ids
 
     def sign_out(self) -> None:
         for name in TOKEN_NAMES:

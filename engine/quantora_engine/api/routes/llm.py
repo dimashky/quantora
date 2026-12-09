@@ -174,6 +174,21 @@ async def chatgpt_login(ctx: Ctx) -> ChatGptLogin:
     return ChatGptLogin(authorize_url=await ctx.chatgpt.start_login())
 
 
+class ChatGptModels(BaseModel):
+    models: list[str]
+
+
+@router.post("/llm/chatgpt/models", response_model=ChatGptModels)
+async def chatgpt_models(ctx: Ctx) -> ChatGptModels:
+    """The model ids the signed-in ChatGPT session offers (Hybrid mode only)."""
+    mode = ctx.settings_cache.network_mode
+    if mode == "sync":
+        raise LlmNeedsHybrid()
+    if mode != "hybrid":
+        raise LlmOffline()
+    return ChatGptModels(models=await ctx.chatgpt.list_models())
+
+
 @router.post("/llm/chatgpt/logout", status_code=204)
 async def chatgpt_logout(ctx: Ctx) -> Response:
     await ctx.chatgpt.aclose()

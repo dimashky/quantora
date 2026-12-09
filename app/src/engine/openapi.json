@@ -312,6 +312,22 @@
         "title": "ChatGptLogin",
         "type": "object"
       },
+      "ChatGptModels": {
+        "properties": {
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          }
+        },
+        "required": [
+          "models"
+        ],
+        "title": "ChatGptModels",
+        "type": "object"
+      },
       "ChatGptStatus": {
         "properties": {
           "email": {
@@ -8896,6 +8912,28 @@
           }
         },
         "summary": "Chatgpt Logout",
+        "tags": [
+          "llm"
+        ]
+      }
+    },
+    "/llm/chatgpt/models": {
+      "post": {
+        "description": "The model ids the signed-in ChatGPT session offers (Hybrid mode only).",
+        "operationId": "chatgpt_models_llm_chatgpt_models_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatGptModels"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Chatgpt Models",
         "tags": [
           "llm"
         ]

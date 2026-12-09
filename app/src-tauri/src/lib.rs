@@ -19,7 +19,7 @@ use std::time::Instant;
 use tauri::{AppHandle, Emitter, EventTarget, Manager, RunEvent, State, Webview};
 
 use crate::engine::EngineConfig;
-use crate::secrets::{KeyStatus, KeyStore, KeychainStore};
+use crate::secrets::{KeyStatus, KeyStore, KeychainStore, OpenAiStatus};
 use crate::supervisor::{EngineConnection, EngineState, Supervisor, SupervisorConfig};
 
 /// The event carrying [`EngineState`] (never the token).
@@ -121,6 +121,31 @@ async fn remove_alpaca_key(
 #[tauri::command]
 async fn alpaca_key_status(keys: State<'_, Keys>) -> Result<KeyStatus, String> {
     secrets::alpaca_key_status(Arc::clone(&keys.0)).await
+}
+
+/// Store the OpenAI API key in the Keychain and pass it to the running engine. Presence only.
+#[tauri::command]
+async fn set_openai_key(
+    key: String,
+    keys: State<'_, Keys>,
+    supervisor: State<'_, Arc<Supervisor>>,
+) -> Result<OpenAiStatus, String> {
+    secrets::set_openai_key(Arc::clone(&keys.0), &supervisor, key).await
+}
+
+/// Delete the OpenAI API key from the Keychain and from the running engine.
+#[tauri::command]
+async fn remove_openai_key(
+    keys: State<'_, Keys>,
+    supervisor: State<'_, Arc<Supervisor>>,
+) -> Result<OpenAiStatus, String> {
+    secrets::remove_openai_key(Arc::clone(&keys.0), &supervisor).await
+}
+
+/// Whether an OpenAI key is stored (never the key itself).
+#[tauri::command]
+async fn openai_key_status(keys: State<'_, Keys>) -> Result<OpenAiStatus, String> {
+    secrets::openai_key_status(Arc::clone(&keys.0)).await
 }
 
 /// When [`run`] began: the reference for launch timings.
@@ -248,6 +273,9 @@ pub fn run() {
             set_alpaca_key,
             remove_alpaca_key,
             alpaca_key_status,
+            set_openai_key,
+            remove_openai_key,
+            openai_key_status,
             launch_timing
         ])
         .build(tauri::generate_context!())
@@ -319,6 +347,9 @@ mod tests {
             "allow-set-alpaca-key",
             "allow-remove-alpaca-key",
             "allow-alpaca-key-status",
+            "allow-set-openai-key",
+            "allow-remove-openai-key",
+            "allow-openai-key-status",
             "allow-launch-timing",
         ] {
             assert!(perms.contains(&command), "{command} missing: {perms:?}");

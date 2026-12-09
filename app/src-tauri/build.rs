@@ -9,6 +9,9 @@ const COMMANDS: &[&str] = &[
     "set_alpaca_key",
     "remove_alpaca_key",
     "alpaca_key_status",
+    "set_openai_key",
+    "remove_openai_key",
+    "openai_key_status",
     "launch_timing",
 ];
 

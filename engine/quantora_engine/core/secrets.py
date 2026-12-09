@@ -2,7 +2,17 @@
 
 import threading
 
-SECRET_NAMES = frozenset({"alpaca.key_id", "alpaca.secret_key", "alpaca.key_type"})
+SECRET_NAMES = frozenset(
+    {
+        "alpaca.key_id",
+        "alpaca.secret_key",
+        "alpaca.key_type",
+        "openai.api_key",
+        "chatgpt.access_token",
+        "chatgpt.refresh_token",
+        "chatgpt.account_id",
+    }
+)
 _KEY_TYPES = frozenset({"paper", "live"})
 
 
@@ -19,6 +29,8 @@ class SecretStore:
             raise ValueError(f"Unknown secret name: {name}")
         if name == "alpaca.key_type" and value not in _KEY_TYPES:
             raise ValueError("alpaca.key_type must be 'paper' or 'live'")
+        if name == "openai.api_key" and (not value or any(c.isspace() for c in value)):
+            raise ValueError("openai.api_key must be non-empty and contain no whitespace")
         with self._lock:
             self._values[name] = value
 

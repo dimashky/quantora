@@ -21,6 +21,9 @@ pub const SERVICE: &str = "com.quantora.app";
 pub const KEY_ID: &str = "alpaca.key_id";
 pub const SECRET_KEY: &str = "alpaca.secret_key";
 pub const KEY_TYPE: &str = "alpaca.key_type";
+/// The OpenAI API key: one independent name, so it never takes part in the Alpaca key's
+/// all-or-nothing rules.
+pub const OPENAI_KEY: &str = "openai.api_key";
 /// Every name this module stores, as the engine knows them (`core/secrets.py`).
 pub const NAMES: [&str; 3] = [KEY_ID, SECRET_KEY, KEY_TYPE];
 /// The allowed values of [`KEY_TYPE`].
@@ -230,6 +233,25 @@ pub struct KeyStatus {
 /// otherwise none (the engine refuses to start on a bad `alpaca.key_type`). A failed read
 /// counts as no key; it is reported by name only.
 pub fn load(store: &dyn KeyStore) -> SecretMap {
+    let mut map = load_alpaca(store);
+    if let Some(key) = load_openai(store) {
+        map.insert(OPENAI_KEY, key);
+    }
+    map
+}
+
+/// The stored OpenAI key, if any. A failed read counts as no key (reported by name only).
+fn load_openai(store: &dyn KeyStore) -> Option<String> {
+    match store.get(OPENAI_KEY) {
+        Ok(value) => value.filter(|v| !v.is_empty()),
+        Err(err) => {
+            eprintln!("quantora: the Keychain {err}; the engine starts without an OpenAI key");
+            None
+        }
+    }
+}
+
+fn load_alpaca(store: &dyn KeyStore) -> SecretMap {
     let mut map = SecretMap::new();
     for name in NAMES {
         match store.get(name) {
@@ -255,7 +277,7 @@ pub fn source(store: Arc<dyn KeyStore>) -> impl Fn() -> SecretMap + Send + Sync 
 
 /// Presence and type of the stored key.
 pub fn status(store: &dyn KeyStore) -> KeyStatus {
-    let map = load(store);
+    let map = load_alpaca(store);
     KeyStatus {
         present: !map.is_empty(),
         key_type: map.get(KEY_TYPE).map(str::to_owned),
@@ -376,6 +398,42 @@ pub fn delete_key(store: &dyn KeyStore) -> Result<KeyStatus, String> {
     }
 }
 
+/// Whether an OpenAI key is stored. The value never leaves this module.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OpenAiStatus {
+    pub present: bool,
+}
+
+pub fn openai_status(store: &dyn KeyStore) -> OpenAiStatus {
+    OpenAiStatus {
+        present: load_openai(store).is_some(),
+    }
+}
+
+/// Validate and store the OpenAI key (trimmed). One name, so one write.
+pub fn store_openai_key(store: &dyn KeyStore, key: &str) -> Result<OpenAiStatus, String> {
+    let key = key.trim();
+    if key.is_empty() {
+        return Err("Enter the OpenAI API key.".to_owned());
+    }
+    if key.chars().any(char::is_whitespace) {
+        return Err("An API key has no spaces. Check what you pasted.".to_owned());
+    }
+    store.set(OPENAI_KEY, key).map_err(|err| {
+        eprintln!("quantora: the Keychain {err}");
+        "The key could not be saved in the Keychain.".to_owned()
+    })?;
+    Ok(openai_status(store))
+}
+
+pub fn delete_openai_key(store: &dyn KeyStore) -> Result<OpenAiStatus, String> {
+    store.delete(OPENAI_KEY).map_err(|err| {
+        eprintln!("quantora: the Keychain {err}");
+        "The key could not be removed from the Keychain.".to_owned()
+    })?;
+    Ok(openai_status(store))
+}
+
 /// Run a (possibly blocking) Keychain call off the async runtime.
 async fn blocking<T: Send + 'static>(
     store: Arc<dyn KeyStore>,
@@ -422,6 +480,32 @@ pub async fn alpaca_key_status(store: Arc<dyn KeyStore>) -> Result<KeyStatus, St
     blocking(store, |store| Ok(status(store))).await
 }
 
+/// The `set_openai_key` command: store it, then bring the running engine up to date.
+pub async fn set_openai_key(
+    store: Arc<dyn KeyStore>,
+    supervisor: &Supervisor,
+    key: String,
+) -> Result<OpenAiStatus, String> {
+    let result = blocking(store, move |store| store_openai_key(store, &key)).await;
+    supervisor.key_changed().await;
+    result
+}
+
+/// The `remove_openai_key` command.
+pub async fn remove_openai_key(
+    store: Arc<dyn KeyStore>,
+    supervisor: &Supervisor,
+) -> Result<OpenAiStatus, String> {
+    let result = blocking(store, delete_openai_key).await;
+    supervisor.key_changed().await;
+    result
+}
+
+/// The `openai_key_status` command.
+pub async fn openai_key_status(store: Arc<dyn KeyStore>) -> Result<OpenAiStatus, String> {
+    blocking(store, |store| Ok(openai_status(store))).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -464,6 +548,29 @@ mod tests {
             [KEY_ID, KEY_TYPE, SECRET_KEY]
         );
         assert!(!format!("{map:?}").contains(SECRET));
+    }
+
+    #[test]
+    fn openai_key_is_independent_and_never_shown() {
+        let store = MemoryStore::new();
+        assert!(!openai_status(&store).present);
+        assert!(store_openai_key(&store, "  sk-test key").is_err());
+        assert!(store_openai_key(&store, "   ").is_err());
+        let status = store_openai_key(&store, "  sk-test-VALUE\n").expect("stored");
+        assert!(status.present);
+        assert!(!format!("{status:?}{store:?}").contains("sk-test-VALUE"));
+        // The Alpaca key is absent, the OpenAI key still reaches the engine.
+        assert_eq!(load(&store).names().collect::<Vec<_>>(), [OPENAI_KEY]);
+        assert!(!status_alpaca_present(&store));
+        assert!(!openai_status(&{
+            delete_openai_key(&store).expect("deleted");
+            store
+        })
+        .present);
+    }
+
+    fn status_alpaca_present(store: &MemoryStore) -> bool {
+        status(store).present
     }
 
     #[test]

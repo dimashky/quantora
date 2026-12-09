@@ -13,6 +13,9 @@
     "allow-set-alpaca-key",
     "allow-remove-alpaca-key",
     "allow-alpaca-key-status",
+    "allow-set-openai-key",
+    "allow-remove-openai-key",
+    "allow-openai-key-status",
     "allow-launch-timing",
     "dialog:allow-open",
     "dialog:allow-save"

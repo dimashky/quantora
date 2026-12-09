@@ -244,3 +244,7 @@ The Chronos row is `skipped_no_weights`. The worker environment was ready. The p
 Kronos status returned in 0.001 s while the forecast wall was 4.0069 s on CPU and 3.8357 s on MPS. The CPU worker peak 657278344 bytes, times 1.25, is 821597930 bytes. The MPS worker peak 983238480 bytes, times 1.25, is 1229048100 bytes. Both sit under the 3221225472-byte Economy limit. These cells are context 256, horizon 12, one sample. They do not replace the context 512 horizon 120 grid in the Phase 3B section.
 
 `engine/bench/results/phase3f/workload_economy_ballast.json`: `approximated_16gb` true, `ballast_gb` 2, baselines only. The hold sits in the engine process, so the peaks include it: `baseline:last` 2270284464 bytes, `baseline:drift` 2270825136 bytes. Status latency was 0.0019 s and 0.001 s. This is not a Kronos measurement and not a measurement on a 16 GB machine. The real 16 GB run stays an owner check.
+
+## Phase 4A LangChain footprint
+
+Importing `langchain_core` and `langchain_openai` adds 81.8 to 86.0 MB of `phys_footprint` (three fresh processes, Apple M3 Pro, 18 GB), under the 120 MB gate. The import is lazy and only happens on the first AI call. Evidence: `engine/bench/results/phase4a/spike1_langchain.json`. The 16 GB Economy claim is still an owner check.

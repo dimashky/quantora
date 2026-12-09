@@ -7,7 +7,9 @@ import os
 import threading
 from collections.abc import Callable
 from dataclasses import asdict
+from datetime import UTC, datetime, tzinfo
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import psutil
 from pydantic import ValidationError
@@ -22,6 +24,8 @@ from quantora_engine.core.paths import DataPaths
 from quantora_engine.core.secrets import SecretStore
 from quantora_engine.core.settings import LEGACY_UPDOWN, ProfileName, Settings, SettingsPatch
 from quantora_engine.core.settings import NetworkMode as NetworkModeName
+from quantora_engine.cost.ledger import Ledger
+from quantora_engine.cost.manager import CostManager
 from quantora_engine.data.calendar import SessionCalendar
 from quantora_engine.data.coverage import CoverageRepo
 from quantora_engine.data.exporter import EXPORT_TASK, export_handler
@@ -46,12 +50,15 @@ from quantora_engine.hardware.monitor import (
     default_sample_fn,
     metrics_payload,
 )
+from quantora_engine.llm.cache import LlmCache
+from quantora_engine.llm.client import LlmClient
 from quantora_engine.models.evaluation import EVAL_TASK, evaluation_handler, interrupt_abandoned
 from quantora_engine.models.install import INSTALL_TASK, install_handler
 from quantora_engine.models.manager import ModelManager, sweep_run_dirs
 from quantora_engine.models.sink import SqliteForecastSink
 from quantora_engine.models.task import FORECAST_TASK, forecast_handler
 from quantora_engine.net.gateway import MODEL_HOSTS, PROVIDER_HOSTS, EgressGateway, NetworkMode
+from quantora_engine.net.llm_transport import make_llm_client
 from quantora_engine.resources.manager import ResourceManager
 from quantora_engine.resources.pressure import PressureMachine
 from quantora_engine.resources.profiles import PROFILES, Profile, suggest_profile
@@ -157,6 +164,12 @@ class EngineContext:
             "binance": BinanceProvider(self.gateway),
             "alpaca": AlpacaProvider(self.gateway, secrets),
         }
+        # AI: the Cost Manager always exists; the client is built on first use.
+        self.cost = CostManager(
+            Ledger(app_db, self._display_tz), lambda: self.settings_cache, self._publish_usage
+        )
+        self._llm: LlmClient | None = None
+        self._llm_http: Any = None
         self.queue = TaskQueue(app_db, self.rm, self.bus, {})
         self.queue.register(IMPORT_TASK, import_handler(self))
         self.queue.register(EXPORT_TASK, export_handler(self))
@@ -251,6 +264,45 @@ class EngineContext:
         except RuntimeError:  # the loop has already closed
             pass
 
+    def _display_tz(self) -> tzinfo:
+        """The time zone day and month spending limits reset in."""
+        choice = self.settings_cache.display_tz
+        if choice == "utc":
+            return UTC
+        if choice == "local":
+            return datetime.now().astimezone().tzinfo or UTC
+        return ZoneInfo("America/New_York")
+
+    def _publish_usage(self) -> None:
+        """After a call is settled (always on the event loop): tell the app spend changed."""
+        day, month = self.cost.spend("day"), self.cost.spend("month")
+        self.bus.publish(
+            "llm.usage",
+            {
+                "day_usd_micros": day.cost_micros,
+                "month_usd_micros": month.cost_micros,
+                "day_calls": day.calls,
+                "month_calls": month.calls,
+            },
+        )
+
+    @property
+    def llm(self) -> LlmClient:
+        """The language-model client, built on first use so nothing heavy loads before then."""
+        if self._llm is None:
+            self._llm_http = make_llm_client(self.gateway)
+            self._llm = LlmClient(
+                gateway=self.gateway,
+                http_client=self._llm_http,
+                cost=self.cost,
+                cache=LlmCache(self.app_db),
+                secrets=self.secrets,
+                app_db=self.app_db,
+                settings_getter=lambda: self.settings_cache,
+                mode_getter=lambda: NetworkMode(self.settings_cache.network_mode),
+            )
+        return self._llm
+
     async def stop(self) -> None:
         """Stop the monitor, then the task queue, then end every event stream.
 
@@ -291,6 +343,8 @@ class EngineContext:
             log.exception("Interrupting the running DuckDB queries failed.")
         try:
             await self.gateway.aclose()  # after the queue: tasks may still be mid-request
+            if self._llm_http is not None:
+                await self._llm_http.aclose()
         except Exception:
             log.exception("Closing the network gateway failed.")
         try:

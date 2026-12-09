@@ -30,7 +30,7 @@ def test_packaged_migrations_are_found() -> None:
 
 def test_migrates_fresh_db(tmp_path: Path) -> None:
     db = AppDB.open(tmp_path / "app.sqlite", APP_MIGRATIONS)
-    assert _version(db) == 6
+    assert _version(db) == 7
     mode = db.execute("PRAGMA journal_mode")[0][0]
     assert mode == "wal"
     assert not list(tmp_path.glob("*.bak"))

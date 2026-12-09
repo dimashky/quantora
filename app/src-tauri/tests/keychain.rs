@@ -237,7 +237,7 @@ async fn keychain_read_once_per_start_when_keys_unchanged() {
     secrets::store_key(&*memory, KEY, SECRET, "paper").expect("stored");
     let store: Arc<dyn KeyStore> = Arc::clone(&memory) as Arc<dyn KeyStore>;
     let (sup, log) = supervisor(capture_config(&capture), &store);
-    let one_load = NAMES.len();
+    let one_load = NAMES.len() + 1; // the Alpaca names, plus the OpenAI key
     let before = memory.reads();
 
     sup.start().await;

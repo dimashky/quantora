@@ -602,6 +602,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/llm/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Llm Status */
+        get: operations["llm_status_llm_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/llm/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Llm Test
+         * @description Without `confirm`, say what a test would cost. With it, send one tiny request.
+         */
+        post: operations["llm_test_llm_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/llm/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Llm Usage */
+        get: operations["llm_usage_llm_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/models": {
         parameters: {
             query?: never;
@@ -1084,6 +1138,43 @@ export interface components {
             /** Reversed Up */
             reversed_up: number;
         };
+        /**
+         * Budget
+         * @description Hard caps. A call that would pass one is refused, never sent. Dollar caps apply to the
+         *     API-key backend; the request and token caps apply to ChatGPT sign-in, which has no price.
+         */
+        Budget: {
+            /**
+             * Call Usd
+             * @default 0.1
+             */
+            call_usd: number;
+            /**
+             * Chatgpt Day Requests
+             * @default 200
+             */
+            chatgpt_day_requests: number;
+            /**
+             * Chatgpt Day Tokens
+             * @default 2000000
+             */
+            chatgpt_day_tokens: number;
+            /**
+             * Day Usd
+             * @default 2
+             */
+            day_usd: number;
+            /**
+             * Month Usd
+             * @default 20
+             */
+            month_usd: number;
+            /**
+             * Run Usd
+             * @default 0.5
+             */
+            run_usd: number;
+        };
         /** CacheCleared */
         CacheCleared: {
             /** Cleared Bytes */
@@ -1106,6 +1197,21 @@ export interface components {
              * @enum {string}
              */
             volume_scope: "consolidated" | "single_venue";
+        };
+        /** Caps */
+        Caps: {
+            /** Call Usd */
+            call_usd: number;
+            /** Chatgpt Day Requests */
+            chatgpt_day_requests: number;
+            /** Chatgpt Day Tokens */
+            chatgpt_day_tokens: number;
+            /** Day Usd */
+            day_usd: number;
+            /** Month Usd */
+            month_usd: number;
+            /** Run Usd */
+            run_usd: number;
         };
         /** Condition */
         Condition: {
@@ -1919,6 +2025,66 @@ export interface components {
             levels: components["schemas"]["Level"][];
             pivots: components["schemas"]["PivotCounts"];
         };
+        /** LlmModels */
+        LlmModels: {
+            api_key?: components["schemas"]["TierModels"];
+            chatgpt?: components["schemas"]["TierModels"];
+        };
+        /**
+         * LlmPrices
+         * @description A price table the user maintains. `as_of` says when it was copied from the provider.
+         */
+        LlmPrices: {
+            /**
+             * As Of
+             * @default
+             */
+            as_of: string;
+            /** Models */
+            models?: {
+                [key: string]: components["schemas"]["ModelPrice"];
+            };
+        };
+        /** LlmStatus */
+        LlmStatus: {
+            /**
+             * Backend
+             * @enum {string}
+             */
+            backend: "api_key" | "chatgpt";
+            /** Blocked By */
+            blocked_by: string | null;
+            /** Can Send */
+            can_send: boolean;
+            /** Credential Present */
+            credential_present: boolean;
+            /** Prices As Of */
+            prices_as_of: string;
+            /** Tiers */
+            tiers: components["schemas"]["TierStatus"][];
+        };
+        /** LlmUsage */
+        LlmUsage: {
+            /** By Model */
+            by_model: {
+                [key: string]: number;
+            };
+            /** Calls */
+            calls: number;
+            caps: components["schemas"]["Caps"];
+            /** Cost Usd Micros */
+            cost_usd_micros: number;
+            last_refusal: components["schemas"]["RefusalOut"] | null;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "day" | "month";
+            /** Since Ms */
+            since_ms: number;
+            /** Tokens */
+            tokens: number;
+        };
         /** LoadBody */
         LoadBody: {
             /**
@@ -1970,6 +2136,18 @@ export interface components {
             slots: number;
             /** Used Mb */
             used_mb: number;
+        };
+        /**
+         * ModelPrice
+         * @description US dollars per one million tokens.
+         */
+        ModelPrice: {
+            /** Cached Input */
+            cached_input: number;
+            /** Input */
+            input: number;
+            /** Output */
+            output: number;
         };
         /** ModelStatusBody */
         ModelStatusBody: {
@@ -2346,6 +2524,15 @@ export interface components {
             /** Used */
             used: number;
         };
+        /** RefusalOut */
+        RefusalOut: {
+            /** At Ms */
+            at_ms: number;
+            /** Code */
+            code: string | null;
+            /** Model */
+            model: string;
+        };
         /** RegimesBody */
         RegimesBody: {
             /**
@@ -2642,6 +2829,7 @@ export interface components {
              * @default 180
              */
             audit_retention_days: number;
+            budget?: components["schemas"]["Budget"];
             /**
              * Default Tf
              * @default 1D
@@ -2653,6 +2841,24 @@ export interface components {
              * @enum {string}
              */
             display_tz: "exchange" | "local" | "utc";
+            /**
+             * Llm Backend
+             * @default api_key
+             * @enum {string}
+             */
+            llm_backend: "api_key" | "chatgpt";
+            /**
+             * Llm Confirm Each Run
+             * @default true
+             */
+            llm_confirm_each_run: boolean;
+            /**
+             * Llm Max Input Chars
+             * @default 60000
+             */
+            llm_max_input_chars: number;
+            llm_models?: components["schemas"]["LlmModels"];
+            llm_prices?: components["schemas"]["LlmPrices"];
             /**
              * Network Mode
              * @default offline
@@ -2697,10 +2903,19 @@ export interface components {
         SettingsPatch: {
             /** Audit Retention Days */
             audit_retention_days?: number | null;
+            budget?: components["schemas"]["Budget"] | null;
             /** Default Tf */
             default_tf?: string | null;
             /** Display Tz */
             display_tz?: ("exchange" | "local" | "utc") | null;
+            /** Llm Backend */
+            llm_backend?: ("api_key" | "chatgpt") | null;
+            /** Llm Confirm Each Run */
+            llm_confirm_each_run?: boolean | null;
+            /** Llm Max Input Chars */
+            llm_max_input_chars?: number | null;
+            llm_models?: components["schemas"]["LlmModels"] | null;
+            llm_prices?: components["schemas"]["LlmPrices"] | null;
             /** Network Mode */
             network_mode?: ("offline" | "sync" | "hybrid") | null;
             /** Onboarded */
@@ -2934,6 +3149,25 @@ export interface components {
          * @enum {string}
          */
         TaskState: "queued" | "waiting_resources" | "running" | "paused" | "completed" | "failed" | "cancelled" | "interrupted" | "awaiting_confirmation";
+        /** TestIn */
+        TestIn: {
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm: boolean;
+        };
+        /** TestOut */
+        TestOut: {
+            /** Cost Usd Micros */
+            cost_usd_micros: number | null;
+            /** Estimated Cost Usd Micros */
+            estimated_cost_usd_micros: number;
+            /** Model */
+            model: string;
+            /** Sent */
+            sent: boolean;
+        };
         /** TestResult */
         TestResult: {
             /** Latency Ms */
@@ -2943,6 +3177,34 @@ export interface components {
              * @constant
              */
             ok: true;
+        };
+        /**
+         * TierModels
+         * @description Model ids per tier. Empty means not chosen yet; a call then fails closed.
+         */
+        TierModels: {
+            /**
+             * Light
+             * @default
+             */
+            light: string;
+            /**
+             * Reasoning
+             * @default
+             */
+            reasoning: string;
+        };
+        /** TierStatus */
+        TierStatus: {
+            /** Model */
+            model: string;
+            /** Priced */
+            priced: boolean;
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "light" | "reasoning";
         };
         /** TimeframeSummary */
         TimeframeSummary: {
@@ -4179,6 +4441,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssuePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    llm_status_llm_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmStatus"];
+                };
+            };
+        };
+    };
+    llm_test_llm_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    llm_usage_llm_usage_get: {
+        parameters: {
+            query?: {
+                period?: "day" | "month";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmUsage"];
                 };
             };
             /** @description Validation Error */

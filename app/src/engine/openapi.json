@@ -150,6 +150,56 @@
         "title": "BreakoutStats",
         "type": "object"
       },
+      "Budget": {
+        "additionalProperties": false,
+        "description": "Hard caps. A call that would pass one is refused, never sent. Dollar caps apply to the\nAPI-key backend; the request and token caps apply to ChatGPT sign-in, which has no price.",
+        "properties": {
+          "call_usd": {
+            "default": 0.1,
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Call Usd",
+            "type": "number"
+          },
+          "chatgpt_day_requests": {
+            "default": 200,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Chatgpt Day Requests",
+            "type": "integer"
+          },
+          "chatgpt_day_tokens": {
+            "default": 2000000,
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Chatgpt Day Tokens",
+            "type": "integer"
+          },
+          "day_usd": {
+            "default": 2.0,
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Day Usd",
+            "type": "number"
+          },
+          "month_usd": {
+            "default": 20.0,
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Month Usd",
+            "type": "number"
+          },
+          "run_usd": {
+            "default": 0.5,
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Run Usd",
+            "type": "number"
+          }
+        },
+        "title": "Budget",
+        "type": "object"
+      },
       "CacheCleared": {
         "properties": {
           "cleared_bytes": {
@@ -209,6 +259,44 @@
           "delay_ms"
         ],
         "title": "CapabilitiesOut",
+        "type": "object"
+      },
+      "Caps": {
+        "properties": {
+          "call_usd": {
+            "title": "Call Usd",
+            "type": "number"
+          },
+          "chatgpt_day_requests": {
+            "title": "Chatgpt Day Requests",
+            "type": "integer"
+          },
+          "chatgpt_day_tokens": {
+            "title": "Chatgpt Day Tokens",
+            "type": "integer"
+          },
+          "day_usd": {
+            "title": "Day Usd",
+            "type": "number"
+          },
+          "month_usd": {
+            "title": "Month Usd",
+            "type": "number"
+          },
+          "run_usd": {
+            "title": "Run Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "month_usd",
+          "day_usd",
+          "run_usd",
+          "call_usd",
+          "chatgpt_day_requests",
+          "chatgpt_day_tokens"
+        ],
+        "title": "Caps",
         "type": "object"
       },
       "Condition": {
@@ -2612,6 +2700,152 @@
         "title": "LevelsResponse",
         "type": "object"
       },
+      "LlmModels": {
+        "additionalProperties": false,
+        "properties": {
+          "api_key": {
+            "$ref": "#/components/schemas/TierModels"
+          },
+          "chatgpt": {
+            "$ref": "#/components/schemas/TierModels"
+          }
+        },
+        "title": "LlmModels",
+        "type": "object"
+      },
+      "LlmPrices": {
+        "additionalProperties": false,
+        "description": "A price table the user maintains. `as_of` says when it was copied from the provider.",
+        "properties": {
+          "as_of": {
+            "default": "",
+            "maxLength": 20,
+            "title": "As Of",
+            "type": "string"
+          },
+          "models": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ModelPrice"
+            },
+            "title": "Models",
+            "type": "object"
+          }
+        },
+        "title": "LlmPrices",
+        "type": "object"
+      },
+      "LlmStatus": {
+        "properties": {
+          "backend": {
+            "enum": [
+              "api_key",
+              "chatgpt"
+            ],
+            "title": "Backend",
+            "type": "string"
+          },
+          "blocked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked By"
+          },
+          "can_send": {
+            "title": "Can Send",
+            "type": "boolean"
+          },
+          "credential_present": {
+            "title": "Credential Present",
+            "type": "boolean"
+          },
+          "prices_as_of": {
+            "title": "Prices As Of",
+            "type": "string"
+          },
+          "tiers": {
+            "items": {
+              "$ref": "#/components/schemas/TierStatus"
+            },
+            "title": "Tiers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "backend",
+          "credential_present",
+          "can_send",
+          "blocked_by",
+          "tiers",
+          "prices_as_of"
+        ],
+        "title": "LlmStatus",
+        "type": "object"
+      },
+      "LlmUsage": {
+        "properties": {
+          "by_model": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "By Model",
+            "type": "object"
+          },
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "caps": {
+            "$ref": "#/components/schemas/Caps"
+          },
+          "cost_usd_micros": {
+            "title": "Cost Usd Micros",
+            "type": "integer"
+          },
+          "last_refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefusalOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period": {
+            "enum": [
+              "day",
+              "month"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "since_ms": {
+            "title": "Since Ms",
+            "type": "integer"
+          },
+          "tokens": {
+            "title": "Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "period",
+          "since_ms",
+          "cost_usd_micros",
+          "calls",
+          "tokens",
+          "by_model",
+          "caps",
+          "last_refusal"
+        ],
+        "title": "LlmUsage",
+        "type": "object"
+      },
       "LoadBody": {
         "additionalProperties": false,
         "properties": {
@@ -2769,6 +3003,37 @@
           "budget_mb"
         ],
         "title": "ModelPoolBody",
+        "type": "object"
+      },
+      "ModelPrice": {
+        "additionalProperties": false,
+        "description": "US dollars per one million tokens.",
+        "properties": {
+          "cached_input": {
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Cached Input",
+            "type": "number"
+          },
+          "input": {
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Input",
+            "type": "number"
+          },
+          "output": {
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Output",
+            "type": "number"
+          }
+        },
+        "required": [
+          "input",
+          "cached_input",
+          "output"
+        ],
+        "title": "ModelPrice",
         "type": "object"
       },
       "ModelStatusBody": {
@@ -3923,6 +4188,36 @@
         "title": "Rate",
         "type": "object"
       },
+      "RefusalOut": {
+        "properties": {
+          "at_ms": {
+            "title": "At Ms",
+            "type": "integer"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at_ms",
+          "model",
+          "code"
+        ],
+        "title": "RefusalOut",
+        "type": "object"
+      },
       "RegimesBody": {
         "additionalProperties": false,
         "properties": {
@@ -4803,6 +5098,9 @@
             "title": "Audit Retention Days",
             "type": "integer"
           },
+          "budget": {
+            "$ref": "#/components/schemas/Budget"
+          },
           "default_tf": {
             "default": "1D",
             "minLength": 1,
@@ -4818,6 +5116,33 @@
             ],
             "title": "Display Tz",
             "type": "string"
+          },
+          "llm_backend": {
+            "default": "api_key",
+            "enum": [
+              "api_key",
+              "chatgpt"
+            ],
+            "title": "Llm Backend",
+            "type": "string"
+          },
+          "llm_confirm_each_run": {
+            "default": true,
+            "title": "Llm Confirm Each Run",
+            "type": "boolean"
+          },
+          "llm_max_input_chars": {
+            "default": 60000,
+            "maximum": 1000000.0,
+            "minimum": 1000.0,
+            "title": "Llm Max Input Chars",
+            "type": "integer"
+          },
+          "llm_models": {
+            "$ref": "#/components/schemas/LlmModels"
+          },
+          "llm_prices": {
+            "$ref": "#/components/schemas/LlmPrices"
           },
           "network_mode": {
             "default": "offline",
@@ -4902,6 +5227,16 @@
             ],
             "title": "Audit Retention Days"
           },
+          "budget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Budget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "default_tf": {
             "anyOf": [
               {
@@ -4929,6 +5264,65 @@
               }
             ],
             "title": "Display Tz"
+          },
+          "llm_backend": {
+            "anyOf": [
+              {
+                "enum": [
+                  "api_key",
+                  "chatgpt"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Backend"
+          },
+          "llm_confirm_each_run": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Confirm Each Run"
+          },
+          "llm_max_input_chars": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Max Input Chars"
+          },
+          "llm_models": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LlmModels"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "llm_prices": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LlmPrices"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "network_mode": {
             "anyOf": [
@@ -5746,6 +6140,52 @@
         "title": "TaskState",
         "type": "string"
       },
+      "TestIn": {
+        "properties": {
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
+            "type": "boolean"
+          }
+        },
+        "title": "TestIn",
+        "type": "object"
+      },
+      "TestOut": {
+        "properties": {
+          "cost_usd_micros": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd Micros"
+          },
+          "estimated_cost_usd_micros": {
+            "title": "Estimated Cost Usd Micros",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "sent": {
+            "title": "Sent",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sent",
+          "model",
+          "estimated_cost_usd_micros",
+          "cost_usd_micros"
+        ],
+        "title": "TestOut",
+        "type": "object"
+      },
       "TestResult": {
         "properties": {
           "latency_ms": {
@@ -5763,6 +6203,53 @@
           "latency_ms"
         ],
         "title": "TestResult",
+        "type": "object"
+      },
+      "TierModels": {
+        "additionalProperties": false,
+        "description": "Model ids per tier. Empty means not chosen yet; a call then fails closed.",
+        "properties": {
+          "light": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Light",
+            "type": "string"
+          },
+          "reasoning": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Reasoning",
+            "type": "string"
+          }
+        },
+        "title": "TierModels",
+        "type": "object"
+      },
+      "TierStatus": {
+        "properties": {
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "priced": {
+            "title": "Priced",
+            "type": "boolean"
+          },
+          "tier": {
+            "enum": [
+              "light",
+              "reasoning"
+            ],
+            "title": "Tier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tier",
+          "model",
+          "priced"
+        ],
+        "title": "TierStatus",
         "type": "object"
       },
       "TimeframeSummary": {
@@ -8075,6 +8562,116 @@
         "summary": "List Issues",
         "tags": [
           "bars"
+        ]
+      }
+    },
+    "/llm/status": {
+      "get": {
+        "operationId": "llm_status_llm_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LlmStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Llm Status",
+        "tags": [
+          "llm"
+        ]
+      }
+    },
+    "/llm/test": {
+      "post": {
+        "description": "Without `confirm`, say what a test would cost. With it, send one tiny request.",
+        "operationId": "llm_test_llm_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Llm Test",
+        "tags": [
+          "llm"
+        ]
+      }
+    },
+    "/llm/usage": {
+      "get": {
+        "operationId": "llm_usage_llm_usage_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "month",
+              "enum": [
+                "day",
+                "month"
+              ],
+              "title": "Period",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LlmUsage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Llm Usage",
+        "tags": [
+          "llm"
         ]
       }
     },

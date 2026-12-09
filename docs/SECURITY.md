@@ -30,3 +30,11 @@ Source: design §2.
 ## Model workers
 
 Downloads go only to `huggingface.co` and `us.aws.cdn.hf.co`, with no Authorization header. A worker is spawned with an allowlist environment (`HF_HUB_OFFLINE=1`, no proxy variables, no secrets) and a socket guard that refuses anything but loopback and Unix sockets.
+
+## AI requests (Phase 4)
+
+- Language-model calls leave only through `EgressGateway.request_llm`, to `api.openai.com`, in Hybrid mode. Offline sends nothing; Sync refuses with `network.llm_needs_hybrid`. The plain `request` path refuses LLM hosts in every mode.
+- The SDK is given an httpx client whose transport is the gateway, with no redirects, no proxy variables and no SDK-side retries. LangSmith tracing is forced off in `quantora_engine/llm/__init__.py`. Only that package may import `langchain` or `openai`.
+- The OpenAI key (`openai.api_key`) lives in the Keychain and reaches the engine over stdin like the Alpaca key. The SDK never reads `OPENAI_API_KEY` from the environment. Audit rows name the secret, never its value.
+- Prompts and responses are not stored in the audit log or the ledger (`llm_calls`). A request is sent with `store: false` and is refused, never trimmed, above `llm_max_input_chars`.
+- Every call needs a Cost Manager reservation. Caps are hard: per call, per run, per day and per month.

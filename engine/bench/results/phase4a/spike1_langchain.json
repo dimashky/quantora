@@ -1,0 +1,33 @@
+{
+  "gate_bytes": 125829120,
+  "import_delta_bytes_runs": [
+    86048840,
+    82706528,
+    81772616
+  ],
+  "gate_passed": true,
+  "transport": {
+    "calls": 2,
+    "structured": {
+      "label": "ok"
+    },
+    "auth_header_is_explicit_key": true,
+    "env_canary_in_request": false,
+    "store_sent": false,
+    "text_format": "json_schema",
+    "strict": true,
+    "usage_metadata": {
+      "input_tokens": 12,
+      "output_tokens": 5,
+      "total_tokens": 17,
+      "input_token_details": {
+        "cache_read": 4
+      },
+      "output_token_details": {
+        "reasoning": 2
+      }
+    },
+    "audit_rows": 2,
+    "unmocked_httpx_used": false
+  }
+}

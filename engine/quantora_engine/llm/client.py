@@ -1,0 +1,268 @@
+"""One language-model call, start to finish.
+
+Order: route, size cap, mode and credentials, cache, reserve, call, settle, audit.
+Every byte leaves through the EgressGateway (the SDK is given a gateway-backed httpx client),
+and nothing is sent without a Cost Manager reservation.
+"""
+
+import asyncio
+import logging
+from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING, Any
+
+from pydantic import BaseModel
+
+from quantora_engine.core.errors import EngineError
+from quantora_engine.core.secrets import SecretStore
+from quantora_engine.core.settings import Settings
+from quantora_engine.cost.manager import CostManager
+from quantora_engine.cost.prices import Usage
+from quantora_engine.llm.backends import backend_for
+from quantora_engine.llm.cache import LlmCache, cache_key
+from quantora_engine.llm.errors import (
+    LlmAuthFailed,
+    LlmCallFailed,
+    LlmNeedsHybrid,
+    LlmOffline,
+    LlmPayloadTooLarge,
+    LlmRateLimited,
+    LlmRefusedSchema,
+)
+from quantora_engine.llm.routing import Purpose, model_for, route
+from quantora_engine.llm.schemas import LlmResult
+from quantora_engine.net.gateway import EgressGateway, NetworkMode
+from quantora_engine.store.sqlite import AppDB
+
+if TYPE_CHECKING:
+    from langchain_openai import ChatOpenAI
+
+log = logging.getLogger(__name__)
+
+Message = tuple[str, str]  # (role, content)
+DEFAULT_MAX_OUTPUT_TOKENS = 1500
+
+
+def _unwrap(exc: BaseException) -> EngineError | None:
+    """The SDK wraps whatever a transport raises; find the gateway's own error underneath."""
+    seen: set[int] = set()
+    cur: BaseException | None = exc
+    while cur is not None and id(cur) not in seen:
+        if isinstance(cur, EngineError):
+            return cur
+        seen.add(id(cur))
+        cur = cur.__cause__ or cur.__context__
+    return None
+
+
+def _map_error(exc: Exception) -> EngineError:
+    inner = _unwrap(exc)
+    if inner is not None:
+        return inner
+    import openai
+
+    if isinstance(exc, openai.AuthenticationError | openai.PermissionDeniedError):
+        return LlmAuthFailed()
+    if isinstance(exc, openai.RateLimitError):
+        return LlmRateLimited()
+    status = getattr(exc, "status_code", None)
+    return LlmCallFailed(status if isinstance(status, int) else None)
+
+
+def _usage(meta: dict[str, Any] | None) -> Usage:
+    meta = meta or {}
+    return Usage(
+        input_tokens=int(meta.get("input_tokens", 0)),
+        cached_tokens=int((meta.get("input_token_details") or {}).get("cache_read", 0)),
+        output_tokens=int(meta.get("output_tokens", 0)),
+        reasoning_tokens=int((meta.get("output_token_details") or {}).get("reasoning", 0)),
+    )
+
+
+class LlmClient:
+    def __init__(
+        self,
+        *,
+        gateway: EgressGateway,
+        http_client: Any,  # from net.llm_transport (httpx stays inside net/)
+        cost: CostManager,
+        cache: LlmCache,
+        secrets: SecretStore,
+        app_db: AppDB,
+        settings_getter: Callable[[], Settings],
+        mode_getter: Callable[[], NetworkMode],
+    ) -> None:
+        self._gateway = gateway
+        self._http = http_client
+        self._cost = cost
+        self._cache = cache
+        self._secrets = secrets
+        self._db = app_db
+        self._settings = settings_getter
+        self._mode = mode_getter
+
+    def available(self) -> tuple[bool, str | None]:
+        """Whether a call could be sent now, and the error code if not (for status screens)."""
+        try:
+            self._precheck()
+        except EngineError as exc:
+            return False, exc.code
+        return True, None
+
+    def _precheck(self) -> str:
+        mode = self._mode()
+        if mode is NetworkMode.OFFLINE:
+            raise LlmOffline()
+        if mode is NetworkMode.SYNC:
+            raise LlmNeedsHybrid()
+        backend = backend_for(self._settings().llm_backend)
+        return backend.api_key(self._secrets)
+
+    async def call(
+        self,
+        purpose: Purpose,
+        messages: Sequence[Message],
+        *,
+        schema: type[BaseModel] | None = None,
+        tools: Sequence[type[BaseModel]] | None = None,
+        research_id: str | None = None,
+        max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
+        schema_version: str = "1",
+        datasets: Any = None,
+        datasets_valid: Callable[[Any], bool] | None = None,
+    ) -> LlmResult:
+        settings = self._settings()
+        backend_name = settings.llm_backend
+        tier = route(purpose)
+        model = model_for(settings, backend_name, tier)
+
+        chars = sum(len(role) + len(content) for role, content in messages)
+        if chars > settings.llm_max_input_chars:
+            raise LlmPayloadTooLarge(chars, settings.llm_max_input_chars)
+        api_key = self._precheck()
+
+        key = cache_key(
+            backend_name,
+            model,
+            tier,
+            {
+                "m": [list(m) for m in messages],
+                "s": schema.model_json_schema() if schema else None,
+                "t": [t.model_json_schema() for t in tools] if tools else None,
+                "o": max_output_tokens,
+            },
+            schema_version,
+        )
+        hit = self._cache.get(key, datasets_valid)
+        if hit is not None:
+            self._cost.record_cached(
+                backend=backend_name,
+                model=model,
+                tier=tier,
+                purpose=purpose,
+                research_id=research_id,
+            )
+            structured = (
+                schema.model_validate(hit["structured"]) if schema and hit["structured"] else None
+            )
+            return LlmResult(
+                structured,
+                hit["text"],
+                hit["tool_calls"],
+                cost_micros=0,
+                cached=True,
+                model=model,
+                tier=tier,
+            )
+
+        estimate = self._cost.estimate(backend_name, model, chars, max_output_tokens)
+        with self._cost.reserve(
+            backend=backend_name,
+            model=model,
+            tier=tier,
+            purpose=purpose,
+            estimate=estimate,
+            research_id=research_id,
+        ) as reservation:
+            try:
+                structured, text, tool_calls, usage = await self._invoke(
+                    api_key, model, messages, schema, tools, max_output_tokens
+                )
+            except asyncio.CancelledError:
+                raise
+            except EngineError:
+                raise
+            except Exception as exc:
+                raise _map_error(exc) from exc
+            cost = self._cost.settle(reservation, usage)
+
+        self._db.audit(
+            "llm",
+            "call",
+            model,
+            {
+                "backend": backend_name,
+                "model": model,
+                "tier": tier,
+                "input_tokens": usage.input_tokens,
+                "output_tokens": usage.output_tokens,
+                "cost_usd_micros": cost,
+                "research_id": research_id,
+            },
+        )
+        self._cache.put(
+            key,
+            {
+                "structured": structured.model_dump(mode="json") if structured else None,
+                "text": text,
+                "tool_calls": tool_calls,
+            },
+            datasets,
+        )
+        return LlmResult(structured, text, tool_calls, usage, cost, False, model, tier)
+
+    async def _invoke(
+        self,
+        api_key: str,
+        model: str,
+        messages: Sequence[Message],
+        schema: type[BaseModel] | None,
+        tools: Sequence[type[BaseModel]] | None,
+        max_output_tokens: int,
+    ) -> tuple[BaseModel | None, str, list[dict[str, Any]], Usage]:
+        chat = self._chat_model(api_key, model, max_output_tokens)
+        if schema is not None:
+            runnable = chat.with_structured_output(
+                schema, method="json_schema", strict=True, include_raw=True
+            )
+            out = await runnable.ainvoke(list(messages))
+            parsed = out.get("parsed")
+            raw = out["raw"]
+            if out.get("parsing_error") is not None or not isinstance(parsed, schema):
+                raise LlmRefusedSchema()
+            return parsed, _text(raw), [], _usage(getattr(raw, "usage_metadata", None))
+        if tools:
+            msg = await chat.bind_tools(list(tools), strict=True).ainvoke(list(messages))
+            calls = [
+                {"name": c["name"], "args": c["args"], "id": c.get("id")} for c in msg.tool_calls
+            ]
+            return None, _text(msg), calls, _usage(getattr(msg, "usage_metadata", None))
+        msg = await chat.ainvoke(list(messages))
+        return None, _text(msg), [], _usage(getattr(msg, "usage_metadata", None))
+
+    def _chat_model(self, api_key: str, model: str, max_output_tokens: int) -> "ChatOpenAI":
+        from langchain_openai import ChatOpenAI  # lazy: ~80 MB, only when AI is used
+
+        return ChatOpenAI(
+            model=model,
+            api_key=api_key,  # type: ignore[arg-type]
+            http_async_client=self._http,
+            max_retries=0,
+            use_responses_api=True,
+            store=False,
+            max_tokens=max_output_tokens,  # type: ignore[call-arg]
+        )
+
+
+def _text(message: Any) -> str:
+    text = getattr(message, "text", "")
+    return text if isinstance(text, str) else ""

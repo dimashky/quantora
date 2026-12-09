@@ -172,6 +172,19 @@ async def test_a_fetch_round_adds_evidence_then_answers(ctx: EngineContext) -> N
 
 
 @respx.mock
+async def test_levels_come_with_the_first_call(ctx: EngineContext) -> None:
+    iid = seed(ctx)
+    hybrid(ctx)
+    sid = ctx.assistant.create_session("t", confirmed=True)
+    route = respx.post(URL).respond(200, json=text_response(turn("Done.")))
+    res = await at.chat_turn(ctx, sid, "mark the key levels", view(iid))
+    assert res["llm_calls"] == 1
+    sent = route.calls[0].request.content.decode()
+    assert "levels" in sent
+    assert "Never promise to do something later" in sent
+
+
+@respx.mock
 async def test_forbidden_wording_is_removed_from_the_reply(ctx: EngineContext) -> None:
     iid = seed(ctx)
     hybrid(ctx)

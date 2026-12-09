@@ -75,6 +75,10 @@ def system_prompt() -> str:
         "evidence is missing or conflicts.\n"
         "- Cite evidence ids (E1, E2, ...) only from the evidence given below. Never invent one.\n"
         "- Keep the reply short: at most 4 sentences.\n"
+        '- Never promise to do something later (no "I will check"). Either do it now in this '
+        "answer (actions), ask for the data in `fetch` and leave the reply empty of promises, or "
+        "say plainly what is missing. If only one kind of level is in the evidence, draw those "
+        "and say the other kind was not found.\n"
         f"- At most {MAX_ACTIONS} actions. Use an action only when the owner asked for a chart "
         "change, or it directly answers the question. Every action field you do not use is null.\n"
         "ACTIONS: indicator_add (id, params), indicator_remove (id), layer_set (layer: "
@@ -144,12 +148,17 @@ async def _base_context(
     ]
     note = None
     try:
-        for ev in await rt.run_tool(
-            ctx,
-            "price_summary",
-            {"instrument_id": view.instrument_id, "tf": view.tf, "source": view.source},
-        ):
-            evidence[f"E{len(evidence) + 1}"] = ev
+        ds = {"instrument_id": view.instrument_id, "tf": view.tf, "source": view.source}
+        # Price and the key levels come with every turn, so "mark the key levels" needs no
+        # second round. Anything else the model asks for with `fetch`.
+        for tool, extra in (("price_summary", {}), ("levels", {"bars": 300, "k": 5})):
+            try:
+                for ev in await rt.run_tool(ctx, tool, {**ds, **extra}):
+                    evidence[f"E{len(evidence) + 1}"] = ev
+            except EngineError as exc:
+                if tool == "price_summary":
+                    raise
+                note = note or exc.message
     except EngineError as exc:
         note = exc.message
     return {

@@ -113,5 +113,5 @@
 - **The AI price table is the owner's.** Prices are copied by hand into Settings with an `as_of` date, and they go stale. A model with no price is refused. Cost is computed from the token counts the provider reports, so it can differ slightly from the bill. Tier model ids stay empty until the owner chooses them; `tests/live/openai_live_check.py` lists what the key can use.
 
 - **Research is only as good as the evidence it cites.** Reports use compact summaries of the latest stored bars (up to 1000) of one dataset, capped at 2 KB per tool. Forecasts stay uncalibrated. There are no fundamentals or news. A model may phrase a claim badly; the validator removes claims with no valid evidence or with advice wording, but it cannot judge whether an interpretation is sound.
-- **ChatGPT sign-in is not available.** It waits on the owner's terms decision.
+- **ChatGPT sign-in is untested against the live service.** It follows the Codex wire format as `langchain-openai` 1.8.8 documents it. The sign-in port is fixed at 1455, so it fails while the Codex CLI or another program holds it. A plan-limit answer shows as a generic call failure. OpenAI can change the endpoint, which is not a supported public API.
 - **Memory across runs is not used.** Each run collects its own evidence; a follow-up question does not reuse an earlier run's evidence yet.

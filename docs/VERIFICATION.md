@@ -340,4 +340,5 @@ The product-path bench is `engine/bench/phase3_workload.py`. The smoke test is i
 - Offline: ask again. The report must be labelled local and no connection may open (Little Snitch or `nettop`). In Sync mode the AI line must say Hybrid is needed.
 - Set a tiny cap and confirm a run falls back to the local report with the refusal shown.
 - Run `cd engine && uv run python bench/phase4_workload.py --profile economy --out bench/results/phase4f/workload_economy.json` (baselines only is recorded). With weights installed, check one resident model at a time on a 16 GB Mac.
+- ChatGPT sign-in: in Hybrid mode choose ChatGPT in Settings -> AI, sign in, then enter model ids for both tiers (use the models your plan offers). Ask a question on Research. Check: the report is AI-written, usage shows tokens not dollars, Quit and reopen keeps you signed in, Sign out removes the Keychain items `chatgpt.*`, and Sync mode refuses the sign-in.
 - VoiceOver on the Research screen; check the layout in the running app (not covered by Vitest).

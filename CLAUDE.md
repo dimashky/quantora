@@ -14,7 +14,7 @@ Quantora is a private, local-first macOS research terminal for Apple Silicon. It
 **Status:**
 - **Done:** Phase 1. The engine (Python, `engine/`), the Tauri 2 shell and React UI (`app/`, Plan B), and Plan C (the Steady-family restyle and M7 verification, branch `feat/phase1-m7`). Phase 3A through 3E are on local main (`4360c89`).
 - **Done on its branch, pending the owner's merge:** Phase 3F, the closing forecast benchmark and docs (`feat/phase3f-close`). Owner checks are in `docs/VERIFICATION.md`.
-- **Done on its branches, pending the owner's merge:** Phase 4A to 4F (`feat/phase4a-llm-platform` to `feat/phase4f-close`, stacked): LLM platform, research pipeline, Research UI. ChatGPT sign-in (4E) is not built.
+- **Done on its branches, pending the owner's merge:** Phase 4A to 4F (`feat/phase4a-llm-platform` to `feat/phase4f-close`, stacked): LLM platform, research pipeline, Research UI. ChatGPT sign-in (4E) is an opt-in second backend.
 - **Pending:** owner-run M7 checks (offline relaunch, Safari Timelines, VoiceOver, app-side eye checks) and the Phase 3 owner checks, listed in `docs/VERIFICATION.md`.
 - `docs/PROGRESS.md` tracks milestones.
 
@@ -61,7 +61,7 @@ The Tauri shell (Plan B) spawns `engine/.venv/bin/python -m quantora_engine` and
 - After that it can send `secret.update` and `shutdown`.
 - EOF on stdin means the shell is gone, so the engine shuts down.
 
-On startup, the engine binds `127.0.0.1:0` and prints exactly one line to stdout: `READY port=N`. stdout carries nothing else. Logs go to JSON files under `<data>/logs/`, redacted.
+On startup, the engine binds `127.0.0.1:0` and prints one line to stdout: `READY port=N`. After that, stdout carries only `SECRET {json}` lines: a changed ChatGPT token handed to the shell for the Keychain (`chatgpt.*` names only). Nothing else. Logs go to JSON files under `<data>/logs/`, redacted.
 
 All HTTP routes require `Authorization: Bearer <token>` and a `Host` of `127.0.0.1:<port>`. The WebSocket `/events` carries the token in `Sec-WebSocket-Protocol` (`quantora.v1, token.<t>`).
 

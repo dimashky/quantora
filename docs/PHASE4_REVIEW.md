@@ -12,7 +12,7 @@ Written from the code on `feat/phase4f-close`. Status: **done**, **partly**, **d
 | Offline / budget-spent local report | done | `test_offline_run_gives_a_local_report`, `test_budget_spent_falls_back_to_the_local_report` |
 | Research screen, AI settings, usage panel | done | `app/src/screens/Research`, `Settings/AiSection.tsx`, `SystemMonitor/UsagePanel.tsx` |
 | Economy: one resident model, peak in budget | partly | `engine/bench/results/phase4f/workload_economy.json` ran baselines only; a run with real weights and a 16 GB machine are owner checks |
-| ChatGPT sign-in | deferred | gated on the owner's terms decision, `rulings/2026-12-09-phase4e-rulings.md` |
+| ChatGPT sign-in | partly | built and tested with scripted replies (`llm/chatgpt_auth.py`, `tests/llm/test_chatgpt.py`, Rust secret-line tests, `ChatGptPanel`); not run against the real service, so model ids and plan-limit errors are unverified |
 | Spike S3 (model ids, prices) | deferred | needs the owner's key: `tests/live/openai_live_check.py` |
 | Fundamentals, news | deferred | marked "Not available" in every report |
 | Socket guard over a full run; resume with no second charge | deferred | rulings R13 |

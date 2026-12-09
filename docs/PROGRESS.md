@@ -162,5 +162,5 @@ Design: `docs/superpowers/specs/2026-12-07-phase3a-models-design.md` section 4 a
 ## Phase 4 (branches `feat/phase4a-llm-platform` to `feat/phase4f-close`)
 
 - **4A to 4D done:** LLM platform and Cost Manager, research tools and evidence, orchestrator, validator and report, Research screen, AI settings and usage panel.
-- **4E not built:** ChatGPT sign-in waits on the owner's terms decision. **4F:** benchmark `engine/bench/phase4_workload.py`, [PHASE4_REVIEW.md](PHASE4_REVIEW.md), ADR 009.
+- **4E built:** ChatGPT sign-in (opt-in), untested against the live service. **4F:** benchmark `engine/bench/phase4_workload.py`, [PHASE4_REVIEW.md](PHASE4_REVIEW.md), ADR 009.
 - Owner checks: [VERIFICATION.md](VERIFICATION.md).

@@ -116,3 +116,6 @@
 - **Auto mode may spend API money without asking again.** When ChatGPT cannot serve a call, the API key is used within its dollar caps; the report notes it. Set the caps low if that matters.
 - **ChatGPT sign-in is untested against the live service.** It follows the Codex wire format as `langchain-openai` 1.8.8 documents it. The sign-in port is fixed at 1455, so it fails while the Codex CLI or another program holds it. A plan-limit answer shows as a generic call failure. OpenAI can change the endpoint, which is not a supported public API.
 - **Memory across runs is not used.** Each run collects its own evidence; a follow-up question does not reuse an earlier run's evidence yet.
+- **Chart assistant replies are not streamed.** A turn shows "Working" until the whole answer arrives (up to two model calls). Strict-schema output on the ChatGPT backend is untested against the live service; Auto mode falls back to the API key if it is refused.
+- **Assistant drawings are in the main chart only.** They show on the price chart for the timeframe they were drawn on, as price lines, trend lines, zones and marks. They are not drawn in indicator panes.
+- **The assistant sees what you switched on, not what you see.** It gets the visible time range and a pinned point, not a picture of the chart.

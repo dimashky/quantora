@@ -15,6 +15,7 @@ Quantora is a private, local-first macOS research terminal for Apple Silicon. It
 - **Done:** Phase 1. The engine (Python, `engine/`), the Tauri 2 shell and React UI (`app/`, Plan B), and Plan C (the Steady-family restyle and M7 verification, branch `feat/phase1-m7`). Phase 3A through 3E are on local main (`4360c89`).
 - **Done on its branch, pending the owner's merge:** Phase 3F, the closing forecast benchmark and docs (`feat/phase3f-close`). Owner checks are in `docs/VERIFICATION.md`.
 - **Done on its branches, pending the owner's merge:** Phase 4A to 4F (`feat/phase4a-llm-platform` to `feat/phase4f-close`, stacked): LLM platform, research pipeline, Research UI. ChatGPT sign-in (4E) is an opt-in second backend.
+- **Done on its branches, pending the owner's merge:** Phase 4G, the chart assistant (`feat/phase4g-*`, stacked on the Phase 4 branches).
 - **Pending:** owner-run M7 checks (offline relaunch, Safari Timelines, VoiceOver, app-side eye checks) and the Phase 3 owner checks, listed in `docs/VERIFICATION.md`.
 - `docs/PROGRESS.md` tracks milestones.
 
@@ -163,6 +164,7 @@ The logical key is `(instrument_id, timeframe, source, ts)`, and the bars table 
 - `llm/` is the only place that imports LangChain or openai (lazily). Calls go through `LlmClient.call`: route, size cap, cache, reserve, call, settle, audit. LLM hosts are reachable only in Hybrid mode.
 - `cost/` holds the caps. Spend is micro-dollars in the `llm_calls` ledger. A call over any cap is refused, never sent.
 - `research/` is a fixed pipeline (`task.py`). Tools are a fixed registry; the model never runs code. Every claim cites evidence ids; the validator removes the rest. A local template report is the fallback.
+- `assistant/` is the Asset-view chat (ADR 010). One strict `AssistantTurn` per call; actions are proposals the engine validates (`assistant/actions.py`) and the app re-validates. Drawings live in `chart_drawings`. A forecast is never started without the owner's click.
 
 ## Conventions
 

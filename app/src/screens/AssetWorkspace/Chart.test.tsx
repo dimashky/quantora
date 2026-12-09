@@ -60,6 +60,7 @@ const lwc = vi.hoisted(() => {
     listeners: new Set<(r: { from: number; to: number } | null) => void>(),
     stretch: {} as { price?: number; volume?: number },
     moves: new Set<(p: { logical?: number }) => void>(),
+    clicks: new Set<(p: unknown) => void>(),
     colors: null as Record<string, string> | null,
     options: null as unknown,
     // Real Lightweight Charts works the visible range out lazily, so a range set from
@@ -103,6 +104,7 @@ const lwc = vi.hoisted(() => {
       options: {},
       data: [],
       priceLines: [],
+      coordinateToPrice: (y: number) => 100 - y,
       applyOptions: (o: Record<string, unknown>) => {
         Object.assign(s.options, o);
       },
@@ -182,6 +184,12 @@ const lwc = vi.hoisted(() => {
     unsubscribeCrosshairMove: (l: (p: { logical?: number }) => void) => {
       state.moves.delete(l);
     },
+    subscribeClick: (l: (p: unknown) => void) => {
+      state.clicks.add(l);
+    },
+    unsubscribeClick: (l: (p: unknown) => void) => {
+      state.clicks.delete(l);
+    },
     setCrosshairPosition: () => undefined,
     remove: () => undefined,
     timeScale: () => ({
@@ -208,6 +216,7 @@ const lwc = vi.hoisted(() => {
       state.range = null;
       state.listeners.clear();
       state.moves.clear();
+      state.clicks.clear();
       state.stretch = {};
       state.options = null;
       state.quiet = false;
@@ -1900,5 +1909,23 @@ describe("Chart: the assistant's drawings", () => {
     const base = live();
     view.rerender(<Chart {...props(w, [])} />);
     expect(live()).toBe(base - 1);
+  });
+});
+
+describe("Chart: pinning a point to ask about", () => {
+  it("reports the bar and price under a click, and nothing without a handler", () => {
+    const w = fullWindow(5);
+    const onPin = vi.fn();
+    const { rerender } = render(
+      <Chart win={w} precision={2} onEdge={() => undefined} onPin={onPin} />,
+    );
+    const click = (logical: number, y: number) => {
+      for (const l of lwc.state.clicks) l({ logical, point: { x: 1, y } });
+    };
+    click(2.2, 10);
+    expect(onPin).toHaveBeenCalledWith({ ts: w.ts[2], price: 90 });
+    rerender(<Chart win={w} precision={2} onEdge={() => undefined} />);
+    click(1, 10);
+    expect(onPin).toHaveBeenCalledTimes(1);
   });
 });

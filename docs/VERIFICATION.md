@@ -342,3 +342,13 @@ The product-path bench is `engine/bench/phase3_workload.py`. The smoke test is i
 - Run `cd engine && uv run python bench/phase4_workload.py --profile economy --out bench/results/phase4f/workload_economy.json` (baselines only is recorded). With weights installed, check one resident model at a time on a 16 GB Mac.
 - ChatGPT sign-in: in Hybrid mode choose ChatGPT in Settings -> AI, sign in, then enter model ids for both tiers (use the models your plan offers). Ask a question on Research. Check: the report is AI-written, usage shows tokens not dollars, Quit and reopen keeps you signed in, Sign out removes the Keychain items `chatgpt.*`, and Sync mode refuses the sign-in.
 - VoiceOver on the Research screen; check the layout in the running app (not covered by Vitest).
+
+## Phase 4G owner checks (chart assistant)
+
+- In Hybrid mode open an asset, open the Assistant tab and ask "Add RSI and mark the key levels". Check: RSI appears, levels are drawn and labelled "AI-drawn", each action has Undo, "Undo all" works, and quitting and reopening keeps the drawings.
+- Click a bar on the chart, then ask "What happened here?". The tab shows the pinned time and price.
+- Ask for a forecast. Nothing starts until you click "Run forecast".
+- With "confirm each run" on, the first message shows what would be sent and waits; the second does not ask again.
+- Sync and Offline: the tab says why AI is off and sends nothing.
+- Live ChatGPT backend: the first turn proves the strict schema is accepted (otherwise Auto falls back to the API key and says so).
+- VoiceOver on the Assistant tab; light and dark themes; the layout in the running app.

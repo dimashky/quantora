@@ -39,3 +39,9 @@ Downloads go only to `huggingface.co` and `us.aws.cdn.hf.co`, with no Authorizat
 - Prompts and responses are not stored in the audit log or the ledger (`llm_calls`). A request is sent with `store: false` and is refused, never trimmed, above `llm_max_input_chars`.
 - Every call needs a Cost Manager reservation. Caps are hard: per call, per run, per day and per month.
 - ChatGPT sign-in (opt-in backend) talks to `auth.openai.com` and `chatgpt.com` only through the same gateway, in Hybrid mode. Its OAuth redirect is a single-use, `state`-checked listener on `127.0.0.1`/`::1` port 1455, open for at most 5 minutes. Tokens live in memory and the Keychain, never on disk, in logs, in the audit log or in the webview; the webview can only open `https://auth.openai.com/` pages, through one command. Sign out removes them from both.
+
+## Chart assistant (Phase 4G)
+
+- The assistant (Asset view, Assistant tab) uses the same gateway path, Hybrid-only, caps and ledger as Research. Each turn sends your question, the open chart's state (instrument, timeframe, switched-on indicators and layers, drawing labels, the visible time range, a pinned point if any) and compact summaries of stored data. It never sends bars or files.
+- With "confirm each run" on, the first send of a chat session shows exactly what will be sent and waits for your click. The same session is then not asked again.
+- The model only proposes actions from a fixed list. The engine and the app both validate them; a forecast is never started without your click. Every applied action is listed with Undo. Drawings are stored on your machine in the engine database and labelled "AI-drawn".

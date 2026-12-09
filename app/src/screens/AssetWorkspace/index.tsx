@@ -412,6 +412,9 @@ export function AssetWorkspace() {
       )}
       focus={w.key === key ? focus : null}
       onEdge={loadEdge}
+      onPin={(pin) => {
+        useUi.getState().setAssetPin(pin);
+      }}
       onLatest={() => {
         // The window was scrolled or trimmed away from the end: read the latest bars.
         rebuildWindow();

@@ -142,6 +142,8 @@ export interface ChartProps {
   focus?: ChartFocus | null;
   /** The visible range came within `EDGE_BARS` of an edge that has more bars past it. */
   onEdge: (edge: Edge) => void;
+  /** A click on the chart: the bar (UTC ms) and price under it, for "ask about this". */
+  onPin?: (pin: { ts: number; price: number }) => void;
   /** The volume pane's share of the pane area. */
   volumeRatio?: number;
   /** Shows the volume splitter; called with the new share. */
@@ -667,6 +669,7 @@ export function Chart({
   precision,
   focus,
   onEdge,
+  onPin,
   volumeRatio = LAYOUT_DEFAULTS.volumeRatio,
   onVolumeRatio,
   onLatest,
@@ -684,9 +687,9 @@ export function Chart({
   const tf: Timeframe = win.tf;
   const datasetKey = `${String(win.instrumentId)}:${win.tf}:${win.source}`;
   // The latest props, for the handlers (subscribed once).
-  const latest = useRef({ win, precision, onEdge });
+  const latest = useRef({ win, precision, onEdge, onPin });
   useLayoutEffect(() => {
-    latest.current = { win, precision, onEdge };
+    latest.current = { win, precision, onEdge, onPin };
   });
   const indLegendRef = useRef<HTMLDivElement>(null);
   // The indicator instances on the chart, by key.
@@ -835,6 +838,16 @@ export function Chart({
     };
     chart.subscribeCrosshairMove(onMove);
 
+    const onClick = (param: MouseEventParams) => {
+      const { win: w, onPin: pin } = latest.current;
+      const y = param.point?.y;
+      if (!pin || param.logical === undefined || y === undefined) return;
+      const ts = w.ts[Math.round(param.logical)];
+      const price = candles.coordinateToPrice(y);
+      if (ts !== undefined && price !== null) pin({ ts, price });
+    };
+    chart.subscribeClick(onClick);
+
     // Near an edge with more bars past it: ask for the next page there.
     const onRange = (range: LogicalRange | null) => {
       if (!range) return;
@@ -878,6 +891,7 @@ export function Chart({
       drawnSeries.current = [];
       if (drawnZones.current) candles.detachPrimitive(drawnZones.current);
       drawnZones.current = null;
+      chart.unsubscribeClick(onClick);
       chart.unsubscribeCrosshairMove(onMove);
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
       candles.detachPrimitive(marks);

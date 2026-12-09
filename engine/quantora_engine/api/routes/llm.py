@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from quantora_engine.api.deps import Ctx
 from quantora_engine.llm.errors import LlmNeedsHybrid, LlmOffline
-from quantora_engine.llm.routing import Tier, model_for
+from quantora_engine.llm.routing import Tier, cost_backend, model_for
 
 router = APIRouter(tags=["llm"])
 
@@ -20,7 +20,7 @@ class TierStatus(BaseModel):
 
 
 class LlmStatus(BaseModel):
-    backend: Literal["api_key", "chatgpt"]
+    backend: Literal["api_key", "chatgpt", "auto"]
     credential_present: bool
     can_send: bool
     blocked_by: str | None  # an error code such as llm.needs_hybrid, when it cannot send
@@ -70,7 +70,8 @@ class TestOut(BaseModel):
 @router.get("/llm/status", response_model=LlmStatus)
 async def llm_status(ctx: Ctx) -> LlmStatus:
     s = ctx.settings_cache
-    chatgpt = s.llm_backend == "chatgpt"  # a subscription has no per-token price
+    shown = cost_backend(s)
+    chatgpt = shown == "chatgpt"  # a subscription has no per-token price
     models = s.llm_models.chatgpt if chatgpt else s.llm_models.api_key
     tiers = [
         TierStatus(
@@ -86,9 +87,8 @@ async def llm_status(ctx: Ctx) -> LlmStatus:
     return LlmStatus(
         backend=s.llm_backend,
         credential_present=bool(
-            ctx.secrets.get(
-                "chatgpt.refresh_token" if s.llm_backend == "chatgpt" else "openai.api_key"
-            )
+            (s.llm_backend != "api_key" and ctx.secrets.get("chatgpt.refresh_token"))
+            or (s.llm_backend != "chatgpt" and ctx.secrets.get("openai.api_key"))
         ),
         can_send=can_send,
         blocked_by=blocked_by,
@@ -126,9 +126,10 @@ async def llm_test(body: TestIn, ctx: Ctx) -> TestOut:
     """Without `confirm`, say what a test would cost. With it, send one tiny request."""
     s = ctx.settings_cache
     tier: Tier = "light"
-    model = model_for(s, s.llm_backend, tier)
+    backend = cost_backend(s)
+    model = model_for(s, backend, tier)
     prompt = [("user", "Reply with the single word: ok")]
-    estimate = ctx.cost.estimate(s.llm_backend, model, sum(len(c) for _, c in prompt), 16)
+    estimate = ctx.cost.estimate(backend, model, sum(len(c) for _, c in prompt), 16)
     if not body.confirm:
         return TestOut(
             sent=False, model=model, estimated_cost_usd_micros=estimate.micros, cost_usd_micros=None

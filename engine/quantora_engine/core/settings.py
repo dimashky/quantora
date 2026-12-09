@@ -14,7 +14,8 @@ ProfileName = Literal["economy", "balanced", "performance"]
 NetworkMode = Literal["offline", "sync", "hybrid"]
 
 
-LlmBackend = Literal["api_key", "chatgpt"]
+# "auto": use the ChatGPT sign-in while it can serve the call, else the API key.
+LlmBackend = Literal["api_key", "chatgpt", "auto"]
 
 
 class TierModels(BaseModel):

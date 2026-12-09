@@ -34,10 +34,13 @@ export function AiSection({ data }: { data: Settings }) {
   const [saving, setSaving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [testNote, setTestNote] = useState<string | null>(null);
+  const auto = data.llm_backend === "auto";
   const chatgpt = data.llm_backend === "chatgpt";
-  const models = (chatgpt
-    ? data.llm_models?.chatgpt
-    : data.llm_models?.api_key) ?? { light: "", reasoning: "" };
+  const shown = auto
+    ? (["chatgpt", "api_key"] as const)
+    : ([chatgpt ? "chatgpt" : "api_key"] as const);
+  const modelsOf = (b: "chatgpt" | "api_key") =>
+    data.llm_models?.[b] ?? { light: "", reasoning: "" };
   const prices: Prices = data.llm_prices ?? { as_of: "", models: {} };
   const budget = {
     month_usd: 20,
@@ -72,12 +75,12 @@ export function AiSection({ data }: { data: Settings }) {
       });
   };
 
-  const patchModels = (next: Partial<typeof models>) => {
+  const patchModels = (
+    b: "chatgpt" | "api_key",
+    next: Partial<ReturnType<typeof modelsOf>>,
+  ) => {
     update.mutate({
-      llm_models: {
-        ...data.llm_models,
-        [chatgpt ? "chatgpt" : "api_key"]: { ...models, ...next },
-      },
+      llm_models: { ...data.llm_models, [b]: { ...modelsOf(b), ...next } },
     });
   };
   const patchPrice = (
@@ -114,7 +117,9 @@ export function AiSection({ data }: { data: Settings }) {
   };
 
   const tiers = ["light", "reasoning"] as const;
-  const names = [...new Set(Object.values(models).filter((m) => m !== ""))];
+  const names = [
+    ...new Set(Object.values(modelsOf("api_key")).filter((m) => m !== "")),
+  ];
   return (
     <div className="q-ai">
       <div
@@ -124,8 +129,9 @@ export function AiSection({ data }: { data: Settings }) {
       >
         {(
           [
-            ["api_key", "API key"],
-            ["chatgpt", "ChatGPT sign-in"],
+            ["auto", "ChatGPT first, API key as backup"],
+            ["api_key", "API key only"],
+            ["chatgpt", "ChatGPT sign-in only"],
           ] as const
         ).map(([value, label]) => (
           <label key={value} className="q-key-radio">
@@ -141,7 +147,7 @@ export function AiSection({ data }: { data: Settings }) {
           </label>
         ))}
       </div>
-      {chatgpt && <ChatGptPanel />}
+      {(chatgpt || auto) && <ChatGptPanel />}
       {!chatgpt && (
         <form
           className="q-key-form"
@@ -193,28 +199,34 @@ export function AiSection({ data }: { data: Settings }) {
           )}
         </form>
       )}
-      <fieldset className="q-ai-tiers">
-        <legend>Models</legend>
-        {tiers.map((tier) => (
-          <label key={tier} className="q-key-field">
-            <span className="q-key-label">
-              {tier === "light"
-                ? "Light model (plans)"
-                : "Reasoning model (reports)"}
-            </span>
-            <input
-              className="q-input"
-              defaultValue={models[tier]}
-              key={models[tier]}
-              placeholder="Choose a model"
-              onBlur={(e) => {
-                if (e.target.value.trim() !== models[tier])
-                  patchModels({ [tier]: e.target.value.trim() });
-              }}
-            />
-          </label>
-        ))}
-      </fieldset>
+      {shown.map((b) => (
+        <fieldset key={b} className="q-ai-tiers">
+          <legend>
+            {auto
+              ? `Models, ${b === "chatgpt" ? "ChatGPT sign-in" : "API key"}`
+              : "Models"}
+          </legend>
+          {tiers.map((tier) => (
+            <label key={tier} className="q-key-field">
+              <span className="q-key-label">
+                {tier === "light"
+                  ? "Light model (plans)"
+                  : "Reasoning model (reports)"}
+              </span>
+              <input
+                className="q-input"
+                defaultValue={modelsOf(b)[tier]}
+                key={modelsOf(b)[tier]}
+                placeholder="Choose a model"
+                onBlur={(e) => {
+                  if (e.target.value.trim() !== modelsOf(b)[tier])
+                    patchModels(b, { [tier]: e.target.value.trim() });
+                }}
+              />
+            </label>
+          ))}
+        </fieldset>
+      ))}
       {!chatgpt && (
         <fieldset className="q-ai-prices">
           <legend>

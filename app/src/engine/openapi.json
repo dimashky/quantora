@@ -2831,7 +2831,8 @@
           "backend": {
             "enum": [
               "api_key",
-              "chatgpt"
+              "chatgpt",
+              "auto"
             ],
             "title": "Backend",
             "type": "string"
@@ -5418,7 +5419,8 @@
             "default": "api_key",
             "enum": [
               "api_key",
-              "chatgpt"
+              "chatgpt",
+              "auto"
             ],
             "title": "Llm Backend",
             "type": "string"
@@ -5567,7 +5569,8 @@
               {
                 "enum": [
                   "api_key",
-                  "chatgpt"
+                  "chatgpt",
+                  "auto"
                 ],
                 "type": "string"
               },

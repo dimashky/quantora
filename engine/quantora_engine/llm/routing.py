@@ -16,6 +16,15 @@ _TIER: dict[str, Tier] = {
 }
 
 
+def cost_backend(settings: Settings) -> str:
+    """The backend whose models and prices a cost estimate uses: the one chosen, or in `auto`
+    the API key when its models are set (the worst case, since it costs money), else ChatGPT."""
+    if settings.llm_backend != "auto":
+        return settings.llm_backend
+    api = settings.llm_models.api_key
+    return "api_key" if api.light.strip() and api.reasoning.strip() else "chatgpt"
+
+
 def route(purpose: Purpose) -> Tier:
     return _TIER[purpose]
 

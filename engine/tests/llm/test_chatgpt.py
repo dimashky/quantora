@@ -229,3 +229,106 @@ async def test_call_uses_the_codex_endpoint_and_counts_tokens_not_dollars(rig: R
     (row,) = rows(rig.db, "SELECT * FROM llm_calls")
     assert row["backend"] == "chatgpt" and row["cost_usd_micros"] == 0
     assert row["input_tokens"] == 10 and row["output_tokens"] == 5
+
+
+# -- auto mode: ChatGPT first, the API key as the backup -------------------------------
+
+
+def auto_client(rig: Rig, *, signed_in: bool, api_key: bool = True) -> LlmClient:
+    if signed_in:
+        rig.secrets.set("chatgpt.refresh_token", "rt")
+        rig.secrets.set("chatgpt.access_token", "at-live")
+        rig.secrets.set("chatgpt.account_id", "acct-9")
+        rig.secrets.set("chatgpt.expires_at", "9999999999")
+    if not api_key:
+        rig.secrets.remove("openai.api_key")
+    use_settings(
+        rig,
+        settings(
+            llm_backend="auto",
+            llm_models=LlmModels(
+                api_key=TierModels(light="m-small", reasoning="m-big"),
+                chatgpt=TierModels(light="gpt-x", reasoning="gpt-x"),
+            ),
+        ),
+    )
+    return LlmClient(
+        gateway=rig.gateway,
+        http_client=rig.client._http,  # noqa: SLF001
+        cost=rig.cost,
+        cache=LlmCache(rig.db),
+        secrets=rig.secrets,
+        app_db=rig.db,
+        settings_getter=lambda: rig._box["s"],  # type: ignore[attr-defined]  # noqa: SLF001
+        mode_getter=rig.mode,
+        chatgpt=ca.ChatGptAuth(rig.gateway, rig.secrets, lambda: None),
+    )
+
+
+API = "https://api.openai.com/v1/responses"
+MSG = [("system", "Be brief."), ("user", "Trend?")]
+
+
+def api_reply() -> dict[str, Any]:
+    from tests.llm.fakes import text_response
+
+    return text_response('{"kind": "api"}')
+
+
+@respx.mock
+async def test_auto_uses_chatgpt_when_it_can(rig: Rig) -> None:
+    client = auto_client(rig, signed_in=True)
+    chat = respx.post(CODEX).respond(200, text=sse('{"kind": "chat"}'))
+    api = respx.post(API).respond(200, json=api_reply())
+    out = await client.call("intent", MSG, schema=Plan)
+    assert out.structured == Plan(kind="chat") and out.backend == "chatgpt"
+    assert out.fell_back_from is None and chat.call_count == 1 and api.call_count == 0
+
+
+@respx.mock
+async def test_auto_falls_back_when_signed_out(rig: Rig) -> None:
+    client = auto_client(rig, signed_in=False)
+    chat = respx.post(CODEX).respond(200, text=sse('{"kind": "chat"}'))
+    respx.post(API).respond(200, json=api_reply())
+    out = await client.call("intent", MSG, schema=Plan)
+    assert out.structured == Plan(kind="api") and out.backend == "api_key"
+    assert "not signed in" in (out.fell_back_from or "") and chat.call_count == 0
+    assert out.cost_micros > 0  # the API key costs money, and the ledger says which backend
+    assert [r["backend"] for r in rows(rig.db, "SELECT backend FROM llm_calls")] == ["api_key"]
+
+
+@respx.mock
+async def test_auto_falls_back_on_a_plan_limit_and_on_our_own_caps(rig: Rig) -> None:
+    client = auto_client(rig, signed_in=True)
+    limited = respx.post(CODEX).respond(429, json={"error": {"type": "usage_limit_reached"}})
+    respx.post(API).respond(200, json=api_reply())
+    out = await client.call("intent", MSG, schema=Plan, schema_version="a")
+    assert out.backend == "api_key" and out.fell_back_from
+    # the token cap set in Settings counts as "limit reached" too
+    s = rig._box["s"]  # type: ignore[attr-defined]  # noqa: SLF001
+    use_settings(
+        rig,
+        s.model_copy(update={"budget": s.budget.model_copy(update={"chatgpt_day_requests": 0})}),
+    )
+    before = limited.call_count
+    out = await client.call("intent", MSG, schema=Plan, schema_version="b")
+    assert out.backend == "api_key" and limited.call_count == before
+
+
+@respx.mock
+async def test_auto_reports_the_first_reason_when_the_key_is_not_set_up(rig: Rig) -> None:
+    client = auto_client(rig, signed_in=False, api_key=False)
+    with pytest.raises(EngineError) as err:
+        await client.call("intent", MSG, schema=Plan)
+    assert err.value.code == "llm.chatgpt_signed_out"
+
+
+@respx.mock
+async def test_auto_does_not_fall_back_when_the_network_mode_refuses(rig: Rig) -> None:
+    client = auto_client(rig, signed_in=True)
+    rig.mode.mode = NetworkMode.SYNC
+    api = respx.post(API).respond(200, json=api_reply())
+    with pytest.raises(EngineError) as err:
+        await client.call("intent", MSG, schema=Plan)
+    assert err.value.code == "llm.needs_hybrid" and api.call_count == 0
+    assert client.available() == (False, "llm.needs_hybrid")

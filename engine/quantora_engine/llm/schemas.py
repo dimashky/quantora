@@ -16,3 +16,6 @@ class LlmResult:
     cached: bool = False
     model: str = ""
     tier: str = ""
+    backend: str = ""
+    # Set when the first-choice backend could not serve the call: its plain-language reason.
+    fell_back_from: str | None = None

@@ -21,6 +21,7 @@ from quantora_engine.analysis.fingerprint import ENGINE_VERSION
 from quantora_engine.core.errors import EngineError
 from quantora_engine.cost.manager import Estimate
 from quantora_engine.llm.errors import LlmRefusedSchema
+from quantora_engine.llm.routing import cost_backend
 from quantora_engine.research import report as rp
 from quantora_engine.research.analysts import analyse
 from quantora_engine.research.plan import (
@@ -78,7 +79,7 @@ def submit_research(ectx: EngineContext, question: str, session_id: str | None) 
     store = ectx.research
     sid = session_id or store.create_session(question[:60])
     s = ectx.settings_cache
-    models = s.llm_models.api_key if s.llm_backend == "api_key" else s.llm_models.chatgpt
+    models = s.llm_models.api_key if cost_backend(s) == "api_key" else s.llm_models.chatgpt
     run_id = store.create_run(
         sid,
         question,
@@ -94,6 +95,12 @@ def submit_research(ectx: EngineContext, question: str, session_id: str | None) 
         ESTIMATE,
     )
     return {"task_id": task_id, "run_id": run_id, "session_id": sid}
+
+
+def _note_fallback(notes: list[str], reason: str | None) -> None:
+    text = f"ChatGPT was not used ({reason}) so the API key was used."
+    if reason and text not in notes:
+        notes.append(text)
 
 
 def _step(ectx: EngineContext, run_id: str, step: str, state: str) -> None:
@@ -134,7 +141,8 @@ async def _run(
     sid: str,
     question: str,
 ) -> None:
-    store, notes = ectx.research, []
+    store = ectx.research
+    notes: list[str] = []
     cp: dict[str, Any] = dict(params.get(CHECKPOINT_PARAM) or {})
     calls = 0
 
@@ -193,6 +201,7 @@ async def _run(
                     schema_version="intent-" + "1",
                 )
                 calls += 1
+                _note_fallback(notes, res.fell_back_from)
                 if isinstance(res.structured, LlmIntent):
                     intent, source = res.structured, "model"
             except EngineError as exc:
@@ -287,6 +296,7 @@ async def _run(
                     schema_version=f"report-{rp.REPORT_VERSION}-{attempt}",
                 )
                 calls += 1
+                _note_fallback(notes, res.fell_back_from)
                 if isinstance(res.structured, rp.LlmReport):
                     sections, mode = rp.llm_sections(res.structured), "ai"
                 break
@@ -360,9 +370,10 @@ def _estimates(ectx: EngineContext, question: str) -> tuple[int, int]:
     from quantora_engine.llm.routing import model_for
 
     s = ectx.settings_cache
-    light, big = model_for(s, s.llm_backend, "light"), model_for(s, s.llm_backend, "reasoning")
-    a = ectx.cost.estimate(s.llm_backend, light, len(INTENT_SYSTEM) + len(question), INTENT_MAX_OUT)
-    b = ectx.cost.estimate(s.llm_backend, big, min(s.llm_max_input_chars, 20_000), REPORT_MAX_OUT)
+    backend = cost_backend(s)
+    light, big = model_for(s, backend, "light"), model_for(s, backend, "reasoning")
+    a = ectx.cost.estimate(backend, light, len(INTENT_SYSTEM) + len(question), INTENT_MAX_OUT)
+    b = ectx.cost.estimate(backend, big, min(s.llm_max_input_chars, 20_000), REPORT_MAX_OUT)
     return a.micros + b.micros, 2
 
 
@@ -404,7 +415,7 @@ def _report_payload(
 
 def _settings_record(ectx: EngineContext, run_id: str) -> dict[str, Any]:
     s = ectx.settings_cache
-    models = s.llm_models.api_key if s.llm_backend == "api_key" else s.llm_models.chatgpt
+    models = s.llm_models.api_key if cost_backend(s) == "api_key" else s.llm_models.chatgpt
     return {
         "engine": ENGINE_VERSION,
         "profile": ectx.effective_profile().name,

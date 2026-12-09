@@ -8,6 +8,7 @@ and nothing is sent without a Cost Manager reservation.
 import asyncio
 import logging
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
@@ -44,6 +45,20 @@ log = logging.getLogger(__name__)
 Message = tuple[str, str]  # (role, content)
 DEFAULT_MAX_OUTPUT_TOKENS = 1500
 CHATGPT_BASE_URL = "https://chatgpt.com/backend-api/codex"
+# Errors that mean the ChatGPT sign-in cannot serve a call, so `auto` mode tries the API key.
+FALLBACK_CODES = frozenset(
+    {
+        "llm.chatgpt_signed_out",
+        "llm.chatgpt_refresh_failed",
+        "llm.auth_failed",
+        "llm.rate_limited",  # includes a plan's usage limit
+        "llm.model_unknown",
+        "provider.rate_limited",  # the gateway exhausted its retries on a 429
+        "provider.unavailable",
+        "llm.failed",  # the subscription endpoint answered with an error we cannot classify
+        "cost.budget_exceeded",  # the request or token caps set here
+    }
+)
 
 
 def _unwrap(exc: BaseException) -> EngineError | None:
@@ -108,19 +123,24 @@ class LlmClient:
 
     def available(self) -> tuple[bool, str | None]:
         """Whether a call could be sent now, and the error code if not (for status screens)."""
-        try:
-            self._precheck()
-        except EngineError as exc:
-            return False, exc.code
-        return True, None
+        chosen = self._settings().llm_backend
+        failure: str | None = None
+        for name in ("chatgpt", "api_key") if chosen == "auto" else (chosen,):
+            try:
+                self._precheck(name)
+            except EngineError as exc:
+                failure = failure or exc.code  # `auto` reports the first choice's reason
+                continue
+            return True, None
+        return False, failure
 
-    def _precheck(self) -> str:
+    def _precheck(self, backend_name: str) -> str:
         mode = self._mode()
         if mode is NetworkMode.OFFLINE:
             raise LlmOffline()
         if mode is NetworkMode.SYNC:
             raise LlmNeedsHybrid()
-        backend = backend_for(self._settings().llm_backend)
+        backend = backend_for(backend_name)
         return backend.api_key(self._secrets)  # "" for ChatGPT: the token comes from `access()`
 
     async def call(
@@ -136,15 +156,60 @@ class LlmClient:
         datasets: Any = None,
         datasets_valid: Callable[[Any], bool] | None = None,
     ) -> LlmResult:
+        """One call. In `auto` mode the ChatGPT sign-in is tried first; when it cannot serve
+        the call (signed out, session expired, plan limit, its own caps) the API key is used
+        and the result says why (`fell_back_from`). The API key's caps still apply."""
+        chosen = self._settings().llm_backend
+        order = ("chatgpt", "api_key") if chosen == "auto" else (chosen,)
+        first: EngineError | None = None
+        for name in order:
+            try:
+                result = await self._call_one(
+                    name,
+                    purpose,
+                    messages,
+                    schema=schema,
+                    tools=tools,
+                    research_id=research_id,
+                    max_output_tokens=max_output_tokens,
+                    schema_version=schema_version,
+                    datasets=datasets,
+                    datasets_valid=datasets_valid,
+                )
+            except EngineError as exc:
+                if first is None and name != order[-1] and exc.code in FALLBACK_CODES:
+                    first = exc  # ChatGPT could not serve it: try the API key
+                    continue
+                if first is not None and exc.code in {"llm.no_credentials", "llm.model_unknown"}:
+                    raise first from None  # key not set up: the first reason helps
+                raise
+            if first is not None:
+                return replace(result, fell_back_from=first.message)
+            return result
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    async def _call_one(
+        self,
+        backend_name: str,
+        purpose: Purpose,
+        messages: Sequence[Message],
+        *,
+        schema: type[BaseModel] | None,
+        tools: Sequence[type[BaseModel]] | None,
+        research_id: str | None,
+        max_output_tokens: int,
+        schema_version: str,
+        datasets: Any,
+        datasets_valid: Callable[[Any], bool] | None,
+    ) -> LlmResult:
         settings = self._settings()
-        backend_name = settings.llm_backend
         tier = route(purpose)
         model = model_for(settings, backend_name, tier)
 
         chars = sum(len(role) + len(content) for role, content in messages)
         if chars > settings.llm_max_input_chars:
             raise LlmPayloadTooLarge(chars, settings.llm_max_input_chars)
-        api_key = self._precheck()
+        api_key = self._precheck(backend_name)
 
         key = cache_key(
             backend_name,
@@ -178,6 +243,7 @@ class LlmClient:
                 cached=True,
                 model=model,
                 tier=tier,
+                backend=backend_name,
             )
 
         account: str | None = None
@@ -197,7 +263,14 @@ class LlmClient:
         ) as reservation:
             try:
                 structured, text, tool_calls, usage = await self._invoke(
-                    api_key, model, messages, schema, tools, max_output_tokens, account
+                    api_key,
+                    model,
+                    messages,
+                    schema,
+                    tools,
+                    max_output_tokens,
+                    account,
+                    backend_name,
                 )
             except asyncio.CancelledError:
                 raise
@@ -230,7 +303,9 @@ class LlmClient:
             },
             datasets,
         )
-        return LlmResult(structured, text, tool_calls, usage, cost, False, model, tier)
+        return LlmResult(
+            structured, text, tool_calls, usage, cost, False, model, tier, backend_name
+        )
 
     async def _invoke(
         self,
@@ -241,13 +316,14 @@ class LlmClient:
         tools: Sequence[type[BaseModel]] | None,
         max_output_tokens: int,
         account: str | None = None,
+        backend: str = "api_key",
     ) -> tuple[BaseModel | None, str, list[dict[str, Any]], Usage]:
         chat = (
             self._chatgpt_model(api_key, model, account)
-            if self._settings().llm_backend == "chatgpt"
+            if backend == "chatgpt"
             else self._chat_model(api_key, model, max_output_tokens)
         )
-        if schema is not None and self._settings().llm_backend == "chatgpt":
+        if schema is not None and backend == "chatgpt":
             # Streaming never fills the SDK's `parsed` field, so ask for a strict JSON schema
             # and validate the text here.
             msg = await chat.bind(response_format=schema).ainvoke(list(messages))

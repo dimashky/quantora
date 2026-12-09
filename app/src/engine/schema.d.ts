@@ -2232,7 +2232,7 @@ export interface components {
              * Backend
              * @enum {string}
              */
-            backend: "api_key" | "chatgpt";
+            backend: "api_key" | "chatgpt" | "auto";
             /** Blocked By */
             blocked_by: string | null;
             /** Can Send */
@@ -3094,7 +3094,7 @@ export interface components {
              * @default api_key
              * @enum {string}
              */
-            llm_backend: "api_key" | "chatgpt";
+            llm_backend: "api_key" | "chatgpt" | "auto";
             /**
              * Llm Confirm Each Run
              * @default true
@@ -3157,7 +3157,7 @@ export interface components {
             /** Display Tz */
             display_tz?: ("exchange" | "local" | "utc") | null;
             /** Llm Backend */
-            llm_backend?: ("api_key" | "chatgpt") | null;
+            llm_backend?: ("api_key" | "chatgpt" | "auto") | null;
             /** Llm Confirm Each Run */
             llm_confirm_each_run?: boolean | null;
             /** Llm Max Input Chars */

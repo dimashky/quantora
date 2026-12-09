@@ -47,8 +47,8 @@ class LlmAuthFailed(LlmError):
     def __init__(self) -> None:
         super().__init__(
             "llm.auth_failed",
-            "OpenAI did not accept the API key.",
-            "Check the key in Settings, under AI.",
+            "OpenAI did not accept the credentials.",
+            "Check the key, or sign in again, in Settings, under AI.",
         )
 
 

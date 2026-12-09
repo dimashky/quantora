@@ -322,3 +322,13 @@ The Lab, the Models screen, and the chart overlay are in the app. Port 1420 is t
 - On the Asset chart, Forecast is off. Turn it on and pick a stored forecast for that instrument, timeframe and source. The lines sit past the last bar. A forecast for another timeframe stays out of the list.
 - `GET /evaluations` returns the stored walks, newest first, without the forecast arrays.
 
+## Phase 3F owner checks
+
+The product-path bench is `engine/bench/phase3_workload.py`. The smoke test is in `make test` and runs baselines only. The recorded Economy file is `engine/bench/results/phase3f/workload_economy.json`. Its `git_commit` is `4360c892ccbac21bf8fa0b683b4117ee7e4ed0b4` and `git_dirty` is true. This Mac has 19327352832 bytes. That is not a 16 GB machine.
+
+- Baselines, already recorded: `cd engine && uv run python bench/phase3_workload.py --profile economy --out bench/results/phase3f/workload_economy.json`.
+- Weights, when the worker environment and the pinned snapshots are already on disk: `cd engine && QUANTORA_HF_CACHE=<hub dir> HF_HUB_OFFLINE=1 uv run python bench/phase3_workload.py --profile economy --weights --out bench/results/phase3f/workload_economy.json`. Do not download. On the recorded run, Kronos ran (CPU worker peak 657278344 bytes, MPS worker peak 983238480 bytes, context 256, horizon 12, one sample) and Chronos was `skipped_no_weights` because that snapshot was not in the caches the bench searches.
+- Ballast, already recorded, and labelled approximated: `cd engine && uv run python bench/phase3_workload.py --profile economy --ballast-gb 2 --out bench/results/phase3f/workload_economy_ballast.json`. The 2 GB hold is in the engine process. It is not a 16 GB measurement.
+- `make setup-models` from the repo root. Then `cd engine && QUANTORA_HF_CACHE=<hub dir> uv run pytest -m model -q`. The marker stays out of `make test`.
+- A real 16 GB Economy run of Kronos at context 512, horizon 120, and of Chronos-Bolt, is still an owner check. A budget argument and a ballast run are not that measurement.
+

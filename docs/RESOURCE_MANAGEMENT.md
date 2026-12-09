@@ -62,6 +62,6 @@ Source: `engine/quantora_engine/analysis/scan_task.py`, [ANALYSIS.md](ANALYSIS.m
 | Resident slots | 1 | 2 | 3 |
 | Idle unload | immediate | 120 s | 600 s |
 | Default samples | 10 | 20 | 50 |
-| Sample batch | 5 | 10 | 25 |
+| Sample batch | 1 | 1 | 1 |
 
-A model lease is not counted against background concurrency. Elevated allows one resident model; Critical allows none new.
+The sample batch is 1 on every profile. `SAMPLE_BATCH` in `engine/quantora_engine/models/sizing.py` is that cap. MPS peaks at batch 5 and batch 10 for short contexts exceed the profile budgets (`engine/bench/results/phase3b/spike2_memory.json`). A model lease is not counted against background concurrency. Elevated allows one resident model; Critical allows none new.

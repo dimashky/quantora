@@ -224,3 +224,23 @@ Machine: macOS 27.2.1, arm64. This is not a 16 GB measurement. The 16 GB check s
 Chronos-Bolt small, CPU, context 512: peak `phys_footprint` 543262256 bytes. Horizon-48 latency after warmup 0.0104 seconds. The gate is 1 GB and 5 seconds. Both measured numbers sit inside it. MPS peak on the same run is 599065944 bytes. Catalog `peak_mb` is 648, the CPU peak in MiB times the residency factor, rounded up, and still at most 1024. `context_length` is 2048 and `prediction_length` is 64.
 
 TimesFM 3 (`google/timesfm-3.0-pytorch`, 330710976 parameters) was measured and not shipped. Its CPU peak on the corrected run is 1565329520 bytes and its horizon-48 latency is 0.0863 seconds. Both are worse than Chronos-Bolt. Its MPS peak on the first pass is 1638729672 bytes.
+
+## Phase 3F product-path forecast
+
+Same Mac as the Phase 3B section: `memory_bytes` 19327352832. This is not a 16 GB machine. The JSON files record `git_commit` `4360c892ccbac21bf8fa0b683b4117ee7e4ed0b4` and `git_dirty` true, because the bench was uncommitted when it ran. Economy model budget is 3072 MiB. A cell is inside the budget when `peak_footprint_bytes * 1.25` is at most `3072 * 1024 * 1024`. `peak_footprint_bytes` is the larger of the engine process and the worker pid. The engine pid does not include the worker. `GET /system/status` is timed immediately after `POST /forecasts` returns.
+
+`engine/bench/results/phase3f/workload_economy.json`: `ok` true, `approximated_16gb` false, `ballast_gb` 0, 256 synthetic 1h bars. Every ran cell finished, left no worker pid, and answered status with HTTP 200.
+
+| Cell | Backend | Context | Horizon | Samples | Wall s | Peak bytes | Engine bytes | Worker bytes | Status latency s |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `baseline:last` | cpu | 64 | 12 | 10 | 0.1103 | 120210464 | 120210464 | 0 | 0.0018 |
+| `baseline:drift` | cpu | 64 | 12 | 10 | 0.0589 | 121865248 | 121865248 | 0 | 0.0009 |
+| `chronos-bolt-small` | cpu | 256 | 12 | 1 | 0 | 0 | — | — | 0 |
+| `kronos-base` | cpu | 256 | 12 | 1 | 4.0069 | 657278344 | 129123360 | 657278344 | 0.001 |
+| `kronos-base` | mps | 256 | 12 | 1 | 3.8357 | 983238480 | 141821152 | 983238480 | 0.001 |
+
+The Chronos row is `skipped_no_weights`. The worker environment was ready. The pinned snapshot `amazon/chronos-bolt-small` revision `772f3d25d38aec6d914c8949dab4462e2d46f5d8` was not in `QUANTORA_HF_CACHE` (unset), `/tmp/quantora-phase3a-kronos-R7t7/hf/hub`, or `~/.cache/huggingface/hub`. Nothing was downloaded. Spike 5 remains the Chronos memory record.
+
+Kronos status returned in 0.001 s while the forecast wall was 4.0069 s on CPU and 3.8357 s on MPS. The CPU worker peak 657278344 bytes, times 1.25, is 821597930 bytes. The MPS worker peak 983238480 bytes, times 1.25, is 1229048100 bytes. Both sit under the 3221225472-byte Economy limit. These cells are context 256, horizon 12, one sample. They do not replace the context 512 horizon 120 grid in the Phase 3B section.
+
+`engine/bench/results/phase3f/workload_economy_ballast.json`: `approximated_16gb` true, `ballast_gb` 2, baselines only. The hold sits in the engine process, so the peaks include it: `baseline:last` 2270284464 bytes, `baseline:drift` 2270825136 bytes. Status latency was 0.0019 s and 0.001 s. This is not a Kronos measurement and not a measurement on a 16 GB machine. The real 16 GB run stays an owner check.

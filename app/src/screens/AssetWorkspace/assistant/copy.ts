@@ -15,6 +15,7 @@ export const COPY = {
   hint: "Enter to send, Shift+Enter for a new line",
   send: "Send",
   sending: "Working",
+  working: ["Reading the chart", "Checking stored data", "Preparing changes"],
   newChat: "New chat",
   you: "You",
   confirmTitle: "Review before anything is sent",

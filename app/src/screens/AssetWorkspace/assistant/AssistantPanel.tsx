@@ -13,6 +13,7 @@ import { Button } from "../../../design/primitives";
 import { api } from "../../../engine/client";
 import type { Timeframe } from "../../../engine/bars";
 import { Composer } from "../../../shared/chat/Composer";
+import { Working } from "../../../shared/chat/Working";
 import { useChartColors } from "../../../shared/chartColors";
 import { useUi } from "../../../state/ui";
 import { useLlmStatus } from "../../Research/research";
@@ -325,17 +326,19 @@ export function AssistantPanel(props: AssistantPanelProps) {
           </div>
         )}
         {turns.map((t) => (
-          <div key={t.id} className="q-turn">
+          <div key={t.id} className="q-turn q-enter">
             <p className="q-bubble q-bubble-user">{t.question}</p>
             {t.error && (
               <p role="alert" className="q-asst-error">
                 {t.error}
               </p>
             )}
-            {t.reply && <p className="q-bubble q-asst-reply">{t.reply}</p>}
+            {t.reply && (
+              <p className="q-bubble q-asst-reply q-enter">{t.reply}</p>
+            )}
             {t.fellBack && <p className="q-asst-note">{COPY.fellBack}</p>}
             {t.applied && t.applied.length > 0 && (
-              <ul className="q-asst-actions" aria-label={COPY.done}>
+              <ul className="q-asst-actions q-enter" aria-label={COPY.done}>
                 {t.applied.map((a, i) => (
                   <li key={`${String(i)}-${a.label}`} data-undone={a.undone}>
                     <span>{a.label}</span>
@@ -367,7 +370,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
             {t.pending?.map((p, i) => (
               <div
                 key={`${String(i)}-${p.label}`}
-                className="q-asst-card"
+                className="q-asst-card q-enter"
                 role="group"
               >
                 <strong>{COPY.forecastTitle}</strong>
@@ -409,7 +412,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
         ))}
         {confirm && (
           <div
-            className="q-asst-card"
+            className="q-asst-card q-enter"
             role="group"
             aria-label={COPY.confirmTitle}
           >
@@ -441,11 +444,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
             </div>
           </div>
         )}
-        {busy && (
-          <p className="q-asst-note" aria-busy="true">
-            {COPY.sending}
-          </p>
-        )}
+        {busy && <Working label={COPY.sending} phrases={COPY.working} />}
       </div>
       <details className="q-asst-drawings">
         <summary>

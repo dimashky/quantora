@@ -57,9 +57,9 @@ describe("stylesheet scope", () => {
     expect(offenders.map((f) => relative(SRC, f))).toEqual([]);
   });
 
-  it("radii are tokens", () => {
+  it("rectangular surfaces and controls share the same radius", () => {
     const allowed =
-      /^(0|1px|2px|3px|50%|inherit|0 1px 1px 0|var\(--q-radius-(control|card|sheet|pill)\))$/;
+      /^(0|1px|2px|3px|50%|inherit|0 1px 1px 0|var\(--q-radius\))$/;
     const offenders: string[] = [];
     for (const file of stylesheets(SRC)) {
       const css = readFileSync(file, "utf8");
@@ -70,14 +70,19 @@ describe("stylesheet scope", () => {
     }
     expect(offenders).toEqual([]);
     const theme = readFileSync(join(SRC, "design/theme.css"), "utf8");
-    expect(theme).not.toMatch(/--q-radius-(s|m|l):/);
-    for (const [name, px] of [
-      ["control", "10px"],
-      ["card", "12px"],
-      ["sheet", "20px"],
-      ["pill", "9999px"],
-    ] as const)
-      expect(theme).toContain(`--q-radius-${name}: ${px};`);
+    expect(theme).toContain("--q-radius: 10px;");
+    expect(theme).not.toMatch(/--q-radius-[\w-]+:/);
+  });
+
+  it("normalizes native buttons, fieldsets, and single-choice selects", () => {
+    const theme = readFileSync(join(SRC, "design/theme.css"), "utf8");
+    expect(theme).toMatch(
+      /:where\(button\)\s*\{[^}]*appearance: none;[^}]*border: 0;/,
+    );
+    expect(theme).toMatch(/:where\(fieldset\)\s*\{[^}]*border: 0;/);
+    expect(theme).toMatch(
+      /select:not\(\[multiple\], \[size\]\)\s*\{[^}]*appearance: none;/,
+    );
   });
 
   it("floating surfaces use the pop elevation", () => {

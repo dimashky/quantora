@@ -7,6 +7,8 @@
  * import, say) is scrolled into view and highlighted.
  */
 
+import { ProgressMeter } from "../../shared/Activity";
+import { FileCheck, RefreshCw } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
 
@@ -184,6 +186,8 @@ function SyncForm() {
             <div className="q-sync-submit">
               <Button
                 type="submit"
+                variant="primary"
+                icon={RefreshCw}
                 disabled={!canSubmit}
                 aria-busy={start.isPending}
               >
@@ -495,19 +499,17 @@ function TaskRows({
                   <span className="q-sync-state-label">
                     {STATE_LABELS[t.state]}
                   </span>
-                  {running && (
+                  {running && t.progress > 0 && (
                     <span className="q-data-figures">
                       {`${String(Math.round(t.progress * 100))}%`}
                     </span>
                   )}
                 </span>
                 {running && (
-                  <span className="q-sync-meter" aria-hidden="true">
-                    <span
-                      className="q-sync-meter-fill"
-                      style={{ width: `${String(t.progress * 100)}%` }}
-                    />
-                  </span>
+                  <ProgressMeter
+                    label={`${title(t)} progress`}
+                    fraction={t.progress > 0 ? t.progress : undefined}
+                  />
                 )}
               </div>
               <span className="q-sync-when q-data-figures">
@@ -517,7 +519,9 @@ function TaskRows({
                 {t.type === "import_file" &&
                   t.state === "awaiting_confirmation" && (
                     <Button
-                      variant="quiet"
+                      icon={FileCheck}
+                      size="compact"
+
                       aria-label={`Review and import ${title(t)}`}
                       onClick={() => {
                         onReview(t);
@@ -529,7 +533,8 @@ function TaskRows({
                 {taskActions(t.state).map((a) => (
                   <Button
                     key={a}
-                    variant="quiet"
+                    size="compact"
+                    variant={a === "cancel" ? "destructive" : "default"}
                     disabled={busyId === t.id}
                     aria-label={
                       t.type === "sync_bars"

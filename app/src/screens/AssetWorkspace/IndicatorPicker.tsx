@@ -8,6 +8,7 @@
  * sees an empty `params` beside a filled one.
  */
 
+import { Check } from "lucide-react";
 import { type SyntheticEvent, useId, useRef, useState } from "react";
 
 import {
@@ -89,7 +90,7 @@ export function IndicatorPicker({
         <MenuTrigger asChild>
           <Button
             ref={triggerRef}
-            variant="quiet"
+            size="compact"
             className="q-toolbar-menu"
             aria-label={
               selection.length === 0
@@ -282,10 +283,15 @@ function ParamForm({
         </p>
       )}
       <div className="q-ind-actions">
-        <Button type="button" variant="quiet" onClick={onCancel}>
+        <Button type="button" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={check.spec === null}>
+        <Button
+          icon={Check}
+          variant="primary"
+          type="submit"
+          disabled={check.spec === null}
+        >
           Apply
         </Button>
       </div>

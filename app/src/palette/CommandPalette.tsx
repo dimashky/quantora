@@ -239,6 +239,17 @@ function Body({ choose }: { choose: ModeChange["choose"] }) {
           );
         })}
       </Command.List>
+      <div className="q-palette-shortcuts" aria-hidden="true">
+        <span>
+          <kbd>↑</kbd> <kbd>↓</kbd> Navigate
+        </span>
+        <span>
+          <kbd>↵</kbd> Open
+        </span>
+        <span>
+          <kbd>Esc</kbd> Close
+        </span>
+      </div>
     </Command>
   );
 }

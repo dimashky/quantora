@@ -10,6 +10,8 @@
  * the only cue: everything is text. A missing number reads "n/a".
  */
 
+import { RotateCw } from "lucide-react";
+import { LoadingStatus } from "../../shared/Activity";
 import { Button } from "../../design/primitives";
 import { formatCount } from "./format";
 import type { MtfResponse, UseMtf } from "./useMtf";
@@ -67,9 +69,10 @@ export function TimeframesPanel({ mtf }: TimeframesPanelProps) {
     return <p className="q-ev-empty">No bars to summarise.</p>;
   if (mtf.state === "loading")
     return (
-      <p className="q-ev-empty" role="status">
-        Summarising each timeframe...
-      </p>
+      <LoadingStatus
+        className="q-ev-empty"
+        label="Summarising each timeframe..."
+      />
     );
   if (mtf.state === "error") {
     const hint = (mtf.error as { hint?: string | null }).hint;
@@ -77,7 +80,12 @@ export function TimeframesPanel({ mtf }: TimeframesPanelProps) {
       <div className="q-ev-error" role="alert">
         <p>{mtf.error.message}</p>
         {hint ? <p className="q-ev-note">{hint}</p> : null}
-        <Button variant="quiet" onClick={mtf.retry}>
+        <Button
+          icon={RotateCw}
+          variant="default"
+          size="compact"
+          onClick={mtf.retry}
+        >
           Try again
         </Button>
       </div>

@@ -69,7 +69,7 @@
   height: 40px;
   padding: 0;
   border: 0;
-  border-radius: var(--q-radius-control);
+  border-radius: var(--q-radius);
   background: transparent;
   color: var(--q-mist);
   cursor: default;
@@ -81,8 +81,8 @@
 }
 
 .q-rail-item[aria-current="page"] {
-  background: color-mix(in srgb, var(--q-snow) 11%, transparent);
-  color: var(--q-snow);
+  background: var(--q-accent-soft);
+  color: var(--q-accent);
 }
 
 /* The current screen: a short mint rule on the rail's outer edge. */
@@ -118,7 +118,7 @@
   flex: none;
   align-items: center;
   height: 40px;
-  padding: 0 var(--q-space-4);
+  padding: 0 var(--q-page-gutter);
   border-bottom: 1px solid var(--q-hairline);
   user-select: none;
 }
@@ -126,8 +126,8 @@
 /* The row takes the drag; the title lets the pointer through to it. */
 .q-titlebar-title {
   margin: 0;
-  font-size: var(--q-text-14);
-  line-height: var(--q-leading-14);
+  font-size: var(--q-text-20);
+  line-height: var(--q-leading-20);
   font-weight: 600;
   pointer-events: none;
 }
@@ -160,9 +160,26 @@
   padding: var(--q-space-4);
 }
 
+.q-gate-boot {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: var(--q-page-gutter);
+}
+
 .q-gate-starting {
-  margin: 0;
-  color: var(--q-mist);
+  display: grid;
+  justify-items: center;
+  gap: var(--q-space-4);
+  padding: var(--q-space-6) var(--q-space-7);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius);
+  background:
+    radial-gradient(ellipse at top, var(--q-glow), transparent 72%),
+    var(--q-deep-slate);
+  box-shadow: var(--q-elev-card);
+  color: var(--q-snow);
+  font-size: var(--q-text-16);
 }
 
 .q-gate-banner {
@@ -175,18 +192,24 @@
   gap: var(--q-space-2);
   padding: var(--q-space-1) var(--q-space-3);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-card);
+  border-radius: var(--q-radius);
   background: var(--q-raised);
   box-shadow: var(--q-elev-pop);
   color: var(--q-snow);
 }
 
-.q-gate-banner-mark {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--q-amber);
+.q-gate-banner > .q-activity-mark {
+  color: var(--q-amber-text);
+}
+
+.q-screen-heading-text {
+  display: inline-block;
+  animation: q-status-arrive var(--q-dur-base) var(--q-ease-settle) both;
+}
+
+.q-screen-loading {
+  padding: var(--q-space-4) var(--q-page-gutter);
+  color: var(--q-mist);
 }
 
 .q-gate-failure {
@@ -243,7 +266,7 @@
   grid-column: 1 / -1;
   align-items: center;
   gap: var(--q-space-5);
-  padding: 0 var(--q-space-4);
+  padding: 0 var(--q-page-gutter);
   border-top: 1px solid var(--q-hairline);
   background: var(--q-deep-slate);
   color: var(--q-mist);

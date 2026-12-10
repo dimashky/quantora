@@ -8,7 +8,7 @@
   flex-direction: column;
   gap: var(--q-space-3);
   max-width: 420px;
-  border-radius: var(--q-radius-card);
+  border-radius: var(--q-radius);
 }
 
 .q-key-form:focus-visible {
@@ -46,8 +46,8 @@
   width: 100%;
   height: var(--q-control-height);
   padding: 0 var(--q-space-2);
-  border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-control);
+  border: 1px solid var(--q-control-border);
+  border-radius: var(--q-radius);
   background: var(--q-night);
   color: var(--q-snow);
   font: inherit;
@@ -55,6 +55,7 @@
 
 .q-key-type {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--q-space-4);
 }
 
@@ -66,11 +67,13 @@
 
 .q-key-radio input {
   margin: 0;
-  accent-color: var(--q-snow);
+  accent-color: var(--q-accent);
 }
 
 .q-key-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--q-space-2);
 }
 
@@ -100,18 +103,4 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-.q-model-pick {
-  display: flex;
-  gap: 8px;
-}
-
-.q-model-pick select {
-  flex: 0 0 9rem;
-}
-
-.q-model-pick input {
-  flex: 1 1 auto;
-  min-width: 0;
 }

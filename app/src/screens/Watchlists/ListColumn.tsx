@@ -105,14 +105,14 @@ export function ListColumn({
           Lists
         </h2>
         <Button
-          variant="quiet"
-          className="q-icon-button"
-          aria-label="New list"
+          variant="primary"
+          size="compact"
           onClick={() => {
             onCreatingChange(true);
           }}
         >
           <Plus />
+          New list
         </Button>
       </div>
       <ul ref={listRef} className="q-wl-lists" aria-label="Watchlists">
@@ -188,6 +188,7 @@ export function ListColumn({
                     variant="quiet"
                     className="q-icon-button"
                     aria-label={`Rename list ${list.name}`}
+                    title={`Rename list ${list.name}`}
                     onClick={() => {
                       setRenaming(list.id);
                     }}
@@ -198,6 +199,7 @@ export function ListColumn({
                     variant="quiet"
                     className="q-icon-button"
                     aria-label={`Delete list ${list.name}`}
+                    title={`Delete list ${list.name}`}
                     onClick={() => {
                       onDelete(list);
                     }}

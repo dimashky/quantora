@@ -175,7 +175,7 @@ export function AlpacaKeyForm({ onSaved, ref }: AlpacaKeyFormProps) {
           </Button>
           {status?.present === true && (
             <Button
-              variant="quiet"
+              variant="destructive"
               onClick={() => {
                 setConfirmRemove(true);
               }}

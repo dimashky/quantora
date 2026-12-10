@@ -16,21 +16,29 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--q-space-1);
+  gap: var(--q-space-1) var(--q-space-2);
   height: 44px;
-  padding: 0 var(--q-space-3) 0 var(--q-space-2);
+  padding: var(--q-space-1) var(--q-space-3);
   border-bottom: 1px solid var(--q-hairline);
+}
+
+@media (width < 1240px) {
+  .q-asset-toolbar {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 44px;
+  }
 }
 
 .q-instrument-trigger {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--q-space-2);
-  height: 32px;
-  padding: 6px var(--q-space-2) 0;
-  border: 0;
-  border-radius: var(--q-radius-control);
-  background: transparent;
+  height: var(--q-control-compact);
+  padding: 0 var(--q-space-2);
+  border: 1px solid var(--q-control-border);
+  border-radius: var(--q-radius);
+  background: var(--q-raised);
   color: var(--q-snow);
   font: inherit;
   cursor: default;
@@ -85,11 +93,25 @@
   color: var(--q-mist);
 }
 
-.q-toolbar-rule {
-  width: 1px;
-  height: 16px;
-  margin: 0 var(--q-space-2);
-  background: var(--q-hairline);
+.q-chart-control-group {
+  display: flex;
+  align-items: center;
+  gap: var(--q-space-2);
+  min-width: 0;
+}
+
+.q-chart-options {
+  flex-shrink: 0;
+}
+
+.q-chart-tools {
+  margin-inline-start: auto;
+}
+
+.q-asset-toolbar .q-toggle,
+.q-asset-toolbar .q-button,
+.q-asset-toolbar .q-command-hint {
+  height: var(--q-control-compact);
 }
 
 .q-toolbar-menu {
@@ -117,7 +139,7 @@
   height: 28px;
   padding: 0 var(--q-space-3);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-pill);
+  border-radius: var(--q-radius);
   background: var(--q-raised);
   box-shadow: var(--q-elev-pop);
   color: var(--q-snow);
@@ -133,9 +155,8 @@
 
 /* Reload chart: an icon button; its glyph turns while the read is under way. */
 .q-reload {
-  width: var(--q-control-height);
+  width: var(--q-control-compact);
   padding: 0;
-  margin-right: var(--q-space-2);
 }
 
 .q-reload[aria-busy="true"] svg {
@@ -160,7 +181,7 @@
   align-items: center;
   gap: 6px;
   margin-right: var(--q-space-3);
-  border-radius: var(--q-radius-control);
+  border-radius: var(--q-radius);
   color: var(--q-mist);
   font-size: var(--q-text-12);
   line-height: var(--q-leading-12);
@@ -175,7 +196,7 @@
 
 .q-toggle-wrap {
   display: inline-flex;
-  border-radius: var(--q-radius-control);
+  border-radius: var(--q-radius);
 }
 
 /* The tooltip trigger is the wrapper; the button inside cannot take focus while disabled. */
@@ -187,28 +208,24 @@
   opacity: 0.5;
 }
 
-.q-toolbar-fill {
-  flex: 1;
-}
-
 .q-command-hint {
   display: inline-flex;
   align-items: center;
   gap: var(--q-space-3);
-  height: var(--q-control-height);
-  padding: 0 var(--q-space-1) 0 var(--q-space-3);
-  border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-control);
-  background: transparent;
+  padding: 0 var(--q-space-2);
+  border: 1px solid var(--q-control-border);
+  border-radius: var(--q-radius);
+  background: var(--q-raised);
   color: var(--q-mist);
   font: inherit;
+  white-space: nowrap;
   cursor: default;
 }
 
 .q-command-hint kbd {
   padding: 0 6px;
   border: 1px solid var(--q-hairline);
-  border-radius: 3px;
+  border-radius: var(--q-radius);
   background: var(--q-deep-slate);
   color: var(--q-mist);
   font-family: var(--q-font-data);
@@ -221,9 +238,9 @@
 }
 
 .q-evidence-toggle[data-open] {
-  border-color: var(--q-hairline);
-  background: var(--q-raised);
-  color: var(--q-snow);
+  border-color: var(--q-accent);
+  background: var(--q-accent-soft);
+  color: var(--q-accent);
 }
 
 .q-asset-forecast {
@@ -231,6 +248,11 @@
   align-items: center;
   gap: var(--q-space-3);
   padding: 0 var(--q-space-3) var(--q-space-2);
+}
+
+.q-asset-forecast-field select {
+  height: var(--q-control-compact);
+  max-width: 100%;
 }
 
 .q-asset-forecast-note,
@@ -256,12 +278,40 @@
   position: relative;
   min-width: 0;
   min-height: 0;
+}
+
+.q-asset-stage > .q-chart {
   transition: opacity var(--q-dur-base) var(--q-ease-settle);
 }
 
 /* Another dataset is loading: the old chart stays, quieter. */
-.q-asset-stage[data-stale] {
-  opacity: 0.55;
+.q-asset-stage[data-stale] > :not(.q-chart-fetch) {
+  opacity: 0.65;
+}
+
+.q-chart-fetch,
+.q-chart-wait-label {
+  position: absolute;
+  z-index: 4;
+  inset-block-start: var(--q-space-3);
+  inset-inline-end: 72px;
+  padding: var(--q-space-1) var(--q-space-2);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius);
+  background: var(--q-raised);
+  color: var(--q-snow);
+  font-size: var(--q-text-12);
+  pointer-events: none;
+}
+
+.q-chart-fetch {
+  animation: q-status-arrive var(--q-dur-base) var(--q-ease-settle) 150ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-chart-fetch {
+    animation: none;
+  }
 }
 
 /* ---- Chart ---- */
@@ -513,7 +563,7 @@
 
 .q-drawer-title {
   margin: 0;
-  font-size: var(--q-text-14);
+  font-size: var(--q-text-16);
   line-height: var(--q-leading-14);
   font-weight: 600;
 }
@@ -559,7 +609,7 @@
   margin-left: var(--q-space-2);
   padding: 0 6px;
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-pill);
+  border-radius: var(--q-radius);
   color: var(--q-mist);
   font-size: var(--q-text-12);
   line-height: 16px;
@@ -574,7 +624,7 @@
   margin: 0 0 var(--q-space-3);
   padding: 0 var(--q-space-3);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-control);
+  border-radius: var(--q-radius);
   background: var(--q-night);
   color: var(--q-snow);
   font: inherit;
@@ -873,20 +923,22 @@
   height: 100%;
   padding: var(--q-space-6) 0 var(--q-space-6) var(--q-space-6);
   background: var(--q-night);
+  overflow: hidden;
 }
 
 .q-chart-skeleton::after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 0 auto 0 0;
+  width: 35%;
   background: linear-gradient(
     90deg,
-    transparent 35%,
-    color-mix(in srgb, var(--q-snow) 5%, transparent) 50%,
-    transparent 65%
+    transparent,
+    color-mix(in srgb, var(--q-snow) 7%, transparent),
+    transparent
   );
-  background-size: 200% 100%;
-  animation: q-shimmer 1.8s ease-in-out infinite;
+  transform: translateX(-100%);
+  animation: q-activity-sweep 1.8s ease-in-out infinite;
   pointer-events: none;
 }
 
@@ -988,7 +1040,7 @@
 .q-ind-count {
   min-width: 16px;
   padding: 0 4px;
-  border-radius: var(--q-radius-control);
+  border-radius: var(--q-radius);
   background: var(--q-hover);
   color: var(--q-mist);
   font-size: var(--q-text-12);
@@ -1024,7 +1076,7 @@
   height: 28px;
   padding: 0 var(--q-space-2);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-control);
+  border-radius: var(--q-radius);
   background: var(--q-raised);
   color: var(--q-snow);
   font-family: var(--q-font-data);
@@ -1092,32 +1144,36 @@
   color: var(--q-amber-text);
 }
 
-/* Drawer tabs: Evidence and Statistics. The selected one is underlined as well as bolder. */
+/* Wrap the tabs inside the drawer so its scrollbar never overlaps the controls. */
 .q-drawer-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--q-space-1);
-  padding: 0 var(--q-space-3);
+  padding: var(--q-space-2) var(--q-space-3);
   border-bottom: 1px solid var(--q-hairline);
-  overflow-x: auto;
-  scrollbar-width: thin;
 }
 
 .q-drawer-tab {
   flex: none;
+  min-height: var(--q-control-compact);
   white-space: nowrap;
-  padding: var(--q-space-2) var(--q-space-3);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
+  padding: 0 var(--q-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--q-radius);
   color: var(--q-mist);
-  font: inherit;
   font-size: var(--q-text-12);
   cursor: pointer;
 }
 
-.q-drawer-tab[aria-selected="true"] {
-  border-bottom-color: var(--q-snow);
+.q-drawer-tab:hover {
+  background: var(--q-hover);
   color: var(--q-snow);
+}
+
+.q-drawer-tab[aria-selected="true"] {
+  border-color: var(--q-accent);
+  background: var(--q-accent-soft);
+  color: var(--q-accent);
   font-weight: 600;
 }
 
@@ -1312,7 +1368,7 @@
   gap: var(--q-space-2);
   padding: 2px var(--q-space-2);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-control);
+  border-radius: var(--q-radius);
   font-size: var(--q-text-12);
 }
 
@@ -1344,7 +1400,7 @@
   height: var(--q-control-height);
   padding: 0 var(--q-space-2);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-control);
+  border-radius: var(--q-radius);
   background: var(--q-night);
   color: var(--q-snow);
   font: inherit;
@@ -1400,7 +1456,7 @@
   margin: 0;
   padding: var(--q-space-2) var(--q-space-3);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-control);
+  border-radius: var(--q-radius);
   display: grid;
   gap: var(--q-space-1);
   font-size: var(--q-text-12);
@@ -1449,7 +1505,7 @@
     display: block;
     padding: var(--q-space-2) var(--q-space-3);
     border: 1px solid var(--q-hairline);
-    border-radius: var(--q-radius-card);
+    border-radius: var(--q-radius);
     background: var(--q-raised);
   }
 

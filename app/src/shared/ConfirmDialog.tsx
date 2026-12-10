@@ -147,13 +147,11 @@ export function ConfirmDialog({
         )}
         <div className="q-confirm-actions">
           <DialogClose asChild>
-            <Button variant="quiet" disabled={pending}>
-              {cancelLabel}
-            </Button>
+            <Button disabled={pending}>{cancelLabel}</Button>
           </DialogClose>
           <Button
             ref={confirmRef}
-            variant={destructive ? "destructive" : "default"}
+            variant={destructive ? "destructive" : "primary"}
             disabled={pending}
             onClick={() => {
               void confirm();

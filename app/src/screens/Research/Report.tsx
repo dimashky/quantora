@@ -1,5 +1,6 @@
 /** A stored report: sections with fact and interpretation apart, and evidence chips. */
 
+import { ChartNoAxesCombined, Copy } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "../../design/primitives";
@@ -23,7 +24,7 @@ export function Report({ report, markdown, evidence }: Props) {
     (s) => s.claims.length > 0 || s.note !== "",
   );
   return (
-    <article className="q-report" aria-label="Research report">
+    <article className="q-report q-result-arrive" aria-label="Research report">
       {report.banner !== "" && (
         <p className="q-report-banner">{report.banner}</p>
       )}
@@ -113,7 +114,9 @@ export function Report({ report, markdown, evidence }: Props) {
           {chosen.dataset.instrument_id !== undefined &&
             chosen.dataset.tf !== undefined && (
               <Button
-                variant="quiet"
+                icon={ChartNoAxesCombined}
+                size="compact"
+
                 onClick={() => {
                   const ds = chosen.dataset;
                   useUi.getState().openAsset({
@@ -130,7 +133,8 @@ export function Report({ report, markdown, evidence }: Props) {
       )}
       {markdown !== null && (
         <Button
-          variant="quiet"
+          size="compact"
+          icon={Copy}
           onClick={() => {
             void navigator.clipboard.writeText(markdown).then(() => {
               setCopied(true);

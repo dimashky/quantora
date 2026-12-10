@@ -11,6 +11,8 @@
  * label. Colour is never a cue: everything is text. A missing number reads "n/a".
  */
 
+import { RotateCw } from "lucide-react";
+import { LoadingStatus } from "../../shared/Activity";
 import { Button } from "../../design/primitives";
 import type { Timeframe } from "../../engine/bars";
 import { formatBarTime, formatCount, formatPrice, plural } from "./format";
@@ -139,9 +141,7 @@ export function RegimesPanel({ result, tf, precision = 2 }: RegimesPanelProps) {
     return <p className="q-ev-empty">No bars to label.</p>;
   if (result.state === "loading")
     return (
-      <p className="q-ev-empty" role="status">
-        Labelling the bars...
-      </p>
+      <LoadingStatus className="q-ev-empty" label="Labelling the bars..." />
     );
   if (result.state === "error") {
     const hint = (result.error as { hint?: string | null }).hint;
@@ -149,7 +149,12 @@ export function RegimesPanel({ result, tf, precision = 2 }: RegimesPanelProps) {
       <div className="q-ev-error" role="alert">
         <p>{result.error.message}</p>
         {hint ? <p className="q-ev-note">{hint}</p> : null}
-        <Button variant="quiet" onClick={result.retry}>
+        <Button
+          icon={RotateCw}
+          variant="default"
+          size="compact"
+          onClick={result.retry}
+        >
           Try again
         </Button>
       </div>

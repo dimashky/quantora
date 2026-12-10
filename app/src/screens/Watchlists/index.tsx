@@ -4,6 +4,8 @@
  * "Sync list" fetches the whole list (refused, with a way out, in Offline mode).
  */
 
+import { LoadingStatus } from "../../shared/Activity";
+import { RefreshCw } from "lucide-react";
 import "./watchlists.css";
 
 import { useQueryClient } from "@tanstack/react-query";
@@ -75,8 +77,8 @@ export function Watchlists() {
   }
   if (data === undefined) {
     return (
-      <section className="q-wl-whole" aria-label="Watchlists" aria-busy="true">
-        <p className="q-wl-prompt">Loading watchlists</p>
+      <section className="q-wl-whole" aria-label="Watchlists">
+        <LoadingStatus className="q-wl-prompt" label="Loading watchlists" />
       </section>
     );
   }
@@ -211,6 +213,7 @@ function ListPane({ list }: { list: Watchlist }) {
         <span className="q-wl-meta">{plural(list.items.length, "symbol")}</span>
         <span className="q-wl-fill" />
         <Button
+          variant="primary"
           onClick={() => {
             setAdding(true);
           }}
@@ -219,6 +222,8 @@ function ListPane({ list }: { list: Watchlist }) {
           Add a symbol
         </Button>
         <Button
+          icon={RefreshCw}
+          variant="default"
           disabled={sync.isPending || list.items.length === 0}
           aria-busy={sync.isPending}
           onClick={runSync}

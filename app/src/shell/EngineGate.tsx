@@ -13,6 +13,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { type ReactNode, useState } from "react";
 
 import { Button } from "../design/primitives";
+import { ActivityMark } from "../shared/Activity";
 import { type EngineStatus, useEngineStatus } from "../state/engineStatus";
 
 /** The shell tries a start at most this many times (the first and four restarts). */
@@ -77,10 +78,11 @@ export function EngineGate({ children }: { children: ReactNode }) {
 
 function StartingPanel() {
   return (
-    <div className="q-gate-panel">
-      <p className="q-gate-starting" role="status">
-        Starting engine…
-      </p>
+    <div className="q-gate-boot">
+      <div className="q-gate-starting" role="status">
+        <ActivityMark large />
+        <span>Starting engine…</span>
+      </div>
     </div>
   );
 }
@@ -90,7 +92,7 @@ function RestartBanner({ attempt }: { attempt: number }) {
   const tryNumber = Math.min(attempt + 1, MAX_TRIES);
   return (
     <div className="q-gate-banner" role="alert">
-      <span className="q-gate-banner-mark" aria-hidden="true" />
+      <ActivityMark />
       <span>
         Engine stopped — restarting (attempt {String(tryNumber)} of{" "}
         {String(MAX_TRIES)})

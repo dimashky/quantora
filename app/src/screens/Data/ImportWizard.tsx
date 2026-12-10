@@ -16,6 +16,15 @@
  * task reports afterwards: no stale success, no commit button.
  */
 
+import {
+  ArrowLeft,
+  ClipboardCheck,
+  FileSearch,
+  FolderOpen,
+  RotateCcw,
+  Upload,
+  X,
+} from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   type ReactNode,
@@ -28,6 +37,11 @@ import {
 
 import { Button } from "../../design/primitives";
 import { queryKeys, type TaskRecord } from "../../engine/queries";
+import {
+  ActivityMark,
+  LoadingStatus,
+  ProgressMeter,
+} from "../../shared/Activity";
 import { chooseFile, hasNativeDialogs } from "../../shared/fileDialog";
 import { useInstruments } from "../../shared/instruments";
 import { ErrorState } from "../../shared/states";
@@ -387,6 +401,8 @@ function FileStep({
       {native ? (
         <div className="q-import-actions">
           <Button
+            variant="primary"
+            icon={FolderOpen}
             disabled={preview.isPending}
             aria-busy={preview.isPending}
             onClick={() => {
@@ -413,6 +429,8 @@ function FileStep({
             />
           </label>
           <Button
+            icon={FileSearch}
+            variant="primary"
             type="submit"
             disabled={path.trim() === "" || preview.isPending}
             aria-busy={preview.isPending}
@@ -522,8 +540,14 @@ function PreviewStep({
       </div>
 
       <div className="q-import-grid">
-        <fieldset className="q-import-fieldset">
+        <fieldset
+          className="q-import-fieldset"
+          aria-describedby={`${id}-mapping-help`}
+        >
           <legend className="q-import-legend">Columns</legend>
+          <p id={`${id}-mapping-help`} className="q-field-hint q-import-note">
+            Match the file headers to Quantora’s bar fields.
+          </p>
           {TARGETS.map((t) => (
             <label key={t.key} className="q-import-row">
               <span>{t.label}</span>
@@ -554,6 +578,7 @@ function PreviewStep({
               <span>Time zone of the file</span>
               <input
                 id={`${id}-tz`}
+                aria-describedby={`${id}-time-help`}
                 className="q-input"
                 type="text"
                 list={`${id}-zones`}
@@ -586,7 +611,7 @@ function PreviewStep({
                 ))}
               </select>
             </label>
-            <p className="q-data-quiet q-import-note">
+            <p id={`${id}-time-help`} className="q-data-quiet q-import-note">
               Times with their own offset keep it; the zone applies to the rest.
             </p>
           </fieldset>
@@ -666,10 +691,16 @@ function PreviewStep({
       {start.error !== null && <ErrorState error={start.error} />}
 
       <div className="q-import-actions">
-        <Button variant="quiet" onClick={onBack}>
+        <Button icon={ArrowLeft} onClick={onBack}>
           Back
         </Button>
-        <Button type="submit" disabled={!canCheck} aria-busy={start.isPending}>
+        <Button
+          icon={ClipboardCheck}
+          variant="primary"
+          type="submit"
+          disabled={!canCheck}
+          aria-busy={start.isPending}
+        >
           Check the file
         </Button>
         <span className="q-data-quiet">Nothing is stored yet.</span>
@@ -730,7 +761,7 @@ function TaskStep({
     (instrumentId === undefined ? "" : `Instrument ${String(instrumentId)}`);
 
   const startAgain = (
-    <Button variant="quiet" onClick={onStartAgain}>
+    <Button icon={RotateCcw} size="compact" onClick={onStartAgain}>
       Start again
     </Button>
   );
@@ -812,10 +843,20 @@ function TaskStep({
           <Report report={report} size={size} symbol={symbol} tf={tf} />
           {commitError !== null && <ErrorState error={commitError} />}
           <div className="q-import-actions">
-            <Button disabled={!canCommit} onClick={onCommit}>
+            <Button
+              variant="primary"
+              icon={Upload}
+              disabled={!canCommit}
+              onClick={onCommit}
+            >
               {`Import ${plural(report.rows, "row")}`}
             </Button>
-            <Button variant="quiet" disabled={cancelPending} onClick={onCancel}>
+            <Button
+              icon={X}
+              variant="default"
+              disabled={cancelPending}
+              onClick={onCancel}
+            >
               Cancel import
             </Button>
             <span className="q-data-quiet">
@@ -892,7 +933,9 @@ function TaskStep({
             )}
           </dl>
           <div className="q-import-actions">
-            <Button onClick={onStartAgain}>Import another file</Button>
+            <Button icon={Upload} variant="primary" onClick={onStartAgain}>
+              Import another file
+            </Button>
           </div>
         </>
       );
@@ -917,26 +960,28 @@ function Progress({
 }) {
   if (task === undefined)
     return (
-      <p className="q-data-quiet" aria-busy="true">
-        Loading the import
-      </p>
+      <LoadingStatus className="q-data-quiet" label="Loading the import" />
     );
   const waiting = WAITING_LABELS[task.state];
   const pct = Math.round(task.progress * 100);
   return (
     <div className="q-import-progress">
       <span className="q-sync-state-line">
-        <span>{waiting ?? message ?? "Working"}</span>
-        {waiting === undefined && (
+        <span className="q-activity-line">
+          {task.state === "running" && <ActivityMark />}
+          {waiting ?? message ?? "Working"}
+        </span>
+        {waiting === undefined && task.progress > 0 && (
           <span className="q-data-figures">{`${String(pct)}%`}</span>
         )}
       </span>
-      <span className="q-sync-meter" aria-hidden="true">
-        <span
-          className="q-sync-meter-fill"
-          style={{ width: `${String(task.progress * 100)}%` }}
-        />
-      </span>
+      <ProgressMeter
+        label="Import progress"
+        fraction={task.progress > 0 ? task.progress : undefined}
+        paused={
+          task.state === "paused" || task.state === "awaiting_confirmation"
+        }
+      />
     </div>
   );
 }

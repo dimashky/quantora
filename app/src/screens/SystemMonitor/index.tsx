@@ -12,6 +12,7 @@
  * metrics store themselves, so the screen as a whole does not re-render on each sample.
  */
 
+import { Layers } from "lucide-react";
 import "./system.css";
 
 import { useQuery } from "@tanstack/react-query";
@@ -116,8 +117,10 @@ function LoadedModels() {
         </p>
       )}
       <Button
+        icon={Layers}
+        size="compact"
         type="button"
-        variant="quiet"
+
         onClick={() => {
           setScreen("models");
         }}
@@ -129,7 +132,7 @@ function LoadedModels() {
   );
 }
 
-/** One line of live readings, like the Asset chart's legend: key in Mist, value in Snow. */
+/** Compact live readings for the resources the engine monitors. */
 function Readouts() {
   const m = useLiveMetrics();
   const reason = m ? null : NA_REASONS.metrics;
@@ -156,7 +159,6 @@ function Readouts() {
       {item("CPU", m?.cpu_pct, formatPct, NA_REASONS.metrics)}
       {item("GPU", m?.gpu_pct, formatPct, NA_REASONS.gpu)}
       {item("Wired", m?.wired_bytes, formatBytes, NA_REASONS.metrics)}
-      <span className="q-readouts-fill" />
       {item("Disk free", m?.disk_free, formatBytes, NA_REASONS.metrics)}
       {item("Data folder", m?.data_dir_bytes, formatBytes, NA_REASONS.dataDir)}
       <LastKnown at={m?.t} />

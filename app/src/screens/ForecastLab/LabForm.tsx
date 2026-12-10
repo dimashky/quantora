@@ -4,6 +4,7 @@
  * A context longer than the stored bars is not submitted.
  */
 
+import { ChartNoAxesCombined, Play } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Button } from "../../design/primitives";
@@ -277,9 +278,13 @@ export function LabForm({
         <div className="q-lab-group">
           <label className="q-lab-field">
             <span className="q-lab-label">{COPY.context}</span>
+            <span id="lab-context-help" className="q-field-hint">
+              {COPY.contextHint}
+            </span>
             <input
               className="q-lab-input"
               aria-label={COPY.context}
+              aria-describedby="lab-context-help"
               type="number"
               min={1}
               max={caps?.context}
@@ -295,9 +300,13 @@ export function LabForm({
           </label>
           <label className="q-lab-field">
             <span className="q-lab-label">{COPY.horizon}</span>
+            <span id="lab-horizon-help" className="q-field-hint">
+              {COPY.horizonHint}
+            </span>
             <input
               className="q-lab-input"
               aria-label={COPY.horizon}
+              aria-describedby="lab-horizon-help"
               type="number"
               min={1}
               max={caps?.horizon}
@@ -394,12 +403,18 @@ export function LabForm({
       </fieldset>
 
       <div className="q-lab-actions">
-        <Button type="submit" disabled={!canRun} aria-busy={runBusy}>
+        <Button
+          icon={Play}
+          variant="primary"
+          type="submit"
+          disabled={!canRun}
+          aria-busy={runBusy}
+        >
           {runBusy ? COPY.runningForecast : COPY.run}
         </Button>
         <Button
           type="button"
-          variant="quiet"
+          icon={ChartNoAxesCombined}
           aria-busy={compareBusy}
           disabled={!canRun || selected.length !== 1 || !asOfOk}
           onClick={() => {

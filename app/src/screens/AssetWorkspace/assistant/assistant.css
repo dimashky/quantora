@@ -64,7 +64,7 @@
   margin: 0;
   padding: var(--q-space-2) var(--q-space-3);
   border-left: 3px solid var(--q-amber);
-  border-radius: var(--q-radius-card);
+  border-radius: var(--q-radius);
   background: var(--q-raised);
   font-size: var(--q-text-12);
   line-height: var(--q-leading-16);
@@ -74,7 +74,7 @@
   margin: 0;
   padding: var(--q-space-2) var(--q-space-3);
   border-left: 3px solid var(--q-fall);
-  border-radius: var(--q-radius-card);
+  border-radius: var(--q-radius);
   background: var(--q-raised);
   font-size: var(--q-text-12);
 }
@@ -109,7 +109,7 @@
   margin: 0;
   padding: var(--q-space-1) var(--q-space-2);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-card);
+  border-radius: var(--q-radius);
   background: var(--q-raised);
   list-style: none;
   font-size: var(--q-text-12);
@@ -185,7 +185,7 @@
   gap: var(--q-space-2);
   padding: var(--q-space-3);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-card);
+  border-radius: var(--q-radius);
   background: var(--q-raised);
   font-size: var(--q-text-12);
 }
@@ -221,7 +221,7 @@
   margin: var(--q-space-1) 0;
   padding: var(--q-space-2);
   overflow: auto;
-  border-radius: var(--q-radius-card);
+  border-radius: var(--q-radius);
   background: var(--q-night);
   color: var(--q-snow);
   font-size: 11px;
@@ -273,7 +273,7 @@
   margin: 0;
   padding: 2px var(--q-space-2) 2px var(--q-space-3);
   border: 1px solid var(--q-amber);
-  border-radius: var(--q-radius-pill);
+  border-radius: var(--q-radius);
   font-size: var(--q-text-12);
 }
 
@@ -281,7 +281,7 @@
   width: 22px;
   height: 22px;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--q-radius);
   background: none;
   color: var(--q-mist);
   font: inherit;

@@ -64,7 +64,7 @@ const MODES: Choice<NetworkMode>[] = [
   {
     value: "hybrid",
     label: "Hybrid",
-    note: "Same as Sync in this phase; cloud features join it later.",
+    note: "Allows provider sync and configured AI features.",
   },
 ];
 

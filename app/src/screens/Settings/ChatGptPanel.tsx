@@ -1,3 +1,4 @@
+import { LogIn, LogOut } from "lucide-react";
 /** Sign in with ChatGPT: the sign-in page opens in the system browser, Quantora hears back on
  *  a loopback address, and the tokens stay in the Keychain. Shows the account, never a token. */
 
@@ -55,7 +56,7 @@ export function ChatGptPanel() {
   });
   const s = status.data;
   return (
-    <div className="q-key-form" aria-label="ChatGPT sign-in">
+    <div className="q-key-form q-ai-sign-in" aria-label="ChatGPT sign-in">
       <p className="q-key-status" aria-live="polite">
         {s === undefined
           ? "Checking the sign-in"
@@ -73,6 +74,9 @@ export function ChatGptPanel() {
       <div className="q-key-actions">
         {s?.signed_in !== true && (
           <Button
+            icon={LogIn}
+            variant="primary"
+            disabled={login.isPending}
             onClick={() => {
               login.mutate();
             }}
@@ -83,7 +87,7 @@ export function ChatGptPanel() {
         )}
         {s?.signed_in === true && (
           <Button
-            variant="quiet"
+            icon={LogOut}
             onClick={() => {
               setConfirmOut(true);
             }}

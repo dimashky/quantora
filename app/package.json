@@ -29,6 +29,7 @@
     "apache-arrow": "21.2.0",
     "cmdk": "1.1.1",
     "lightweight-charts": "5.3.0",
+    "lucide-react": "1.89.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zustand": "5.1.0"

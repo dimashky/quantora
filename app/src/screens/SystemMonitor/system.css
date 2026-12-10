@@ -30,37 +30,38 @@
   box-shadow: var(--q-elev-card);
 }
 
-/* ---- Readout line: like the Asset toolbar, a single quiet row ---- */
+/* ---- Live readings ---- */
 .q-sys-readouts {
   display: flex;
   flex: none;
-  align-items: center;
-  gap: var(--q-space-5);
-  height: 44px;
-  padding: 0 var(--q-space-4);
+  flex-wrap: wrap;
+  gap: var(--q-space-2);
+  padding: var(--q-space-2) var(--q-page-gutter);
   border-bottom: 1px solid var(--q-hairline);
-  font-family: var(--q-font-data);
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .q-readout {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
+  display: grid;
+  flex: 1 0 auto;
+  align-content: start;
+  gap: 2px;
+  padding: var(--q-space-1) var(--q-space-2);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius);
+  background: var(--q-deep-slate);
 }
 
 .q-readout-key {
   color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
 }
 
 .q-readout-value {
   font-size: var(--q-text-16);
   line-height: var(--q-leading-16);
-  font-weight: 500;
-}
-
-.q-readouts-fill {
-  flex: 1;
+  font-weight: 550;
 }
 
 /* ---- Sections ---- */
@@ -84,9 +85,9 @@
 
 .q-sys-heading h2 {
   margin: 0;
-  color: var(--q-mist);
-  font-size: var(--q-text-12);
-  line-height: var(--q-leading-12);
+  color: var(--q-snow);
+  font-size: var(--q-text-16);
+  line-height: var(--q-leading-16);
   font-weight: 500;
 }
 
@@ -164,7 +165,7 @@
 
 .q-sys-chart-stage {
   position: relative;
-  height: 256px;
+  height: clamp(168px, 27vh, 256px);
 }
 
 .q-memchart,
@@ -633,12 +634,14 @@
 
 @media (width < 1100px) {
   .q-sys {
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     overflow-y: auto;
   }
 
   .q-sys-main,
   .q-sys-side {
+    flex: none;
     overflow: visible;
   }
 
@@ -651,8 +654,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .q-sys-row--fill {
+    flex: none;
+  }
+
   .q-sys-row--fill > .q-sys-section {
-    overflow: visible;
+    min-width: 0;
+    overflow: auto;
   }
 
   .q-pressure-body {

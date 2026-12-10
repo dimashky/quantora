@@ -21,9 +21,9 @@
 .q-lab-main {
   display: flex;
   flex-direction: column;
-  gap: var(--q-space-3);
+  gap: var(--q-space-5);
   min-width: 0;
-  padding: var(--q-space-4);
+  padding: var(--q-page-gutter);
   overflow: auto;
 }
 
@@ -43,6 +43,7 @@
   flex: 1;
   min-height: 0;
   padding: var(--q-space-4) var(--q-space-4) 0;
+  gap: var(--q-space-5);
 }
 
 .q-lab-group,
@@ -77,8 +78,8 @@
   height: var(--q-control-height);
   min-width: 0;
   padding: 0 var(--q-space-2);
-  border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-control);
+  border: 1px solid var(--q-control-border);
+  border-radius: var(--q-radius);
   background: var(--q-night);
   color: var(--q-snow);
   font: inherit;
@@ -90,7 +91,7 @@
   align-items: baseline;
   gap: var(--q-space-2);
   padding: var(--q-space-1) var(--q-space-2);
-  border-radius: var(--q-radius-control);
+  border-radius: var(--q-radius);
 }
 
 .q-lab-check[data-on] {
@@ -125,7 +126,7 @@
   display: grid;
   place-items: center;
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-card);
+  border-radius: var(--q-radius);
   background: var(--q-night);
 }
 
@@ -155,7 +156,7 @@
   gap: var(--q-space-2);
   padding: var(--q-space-3);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-card);
+  border-radius: var(--q-radius);
   background: var(--q-deep-slate);
 }
 
@@ -184,40 +185,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.q-lab-meter {
-  display: block;
-  position: relative;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--q-hairline);
-}
-
-.q-lab-meter-fill {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 35%;
-  border-radius: 2px;
-  background: var(--q-snow);
-}
-
-.q-lab-meter-fill[data-live] {
-  background: linear-gradient(
-    90deg,
-    var(--q-snow) 0%,
-    color-mix(in srgb, var(--q-snow) 45%, transparent) 50%,
-    var(--q-snow) 100%
-  );
-  background-size: 200% 100%;
-  animation: q-shimmer 1.8s ease-in-out infinite;
-}
-
 .q-lab-heading {
   margin: 0;
-  font-size: var(--q-text-14);
+  font-size: var(--q-text-16);
   font-weight: 550;
+  line-height: var(--q-leading-16);
 }
 
 .q-lab-history-head {
@@ -283,4 +255,45 @@
   margin: 0;
   color: var(--q-snow);
   font-variant-numeric: tabular-nums;
+}
+
+.q-lab-run[data-active] {
+  border-inline-start: 2px solid var(--q-accent);
+}
+
+.q-lab-chart-wait[data-active] {
+  border-color: color-mix(in srgb, var(--q-accent) 34%, var(--q-hairline));
+}
+
+.q-lab-chart-preview {
+  display: block;
+  width: min(192px, 100%);
+  margin: 0 auto var(--q-space-4);
+  overflow: visible;
+  fill: none;
+  stroke: var(--q-accent);
+  stroke-width: 1.5;
+}
+
+.q-lab-chart-preview-fan {
+  fill: var(--q-accent-soft);
+  stroke: none;
+  animation: q-forecast-fan 2.6s ease-in-out infinite alternate;
+}
+
+.q-lab-chart-preview-line {
+  stroke-dasharray: 5 4;
+  animation: q-forecast-dash 1.4s linear infinite;
+}
+
+@keyframes q-forecast-fan {
+  from {
+    opacity: 0.35;
+  }
+}
+
+@keyframes q-forecast-dash {
+  to {
+    stroke-dashoffset: -18;
+  }
 }

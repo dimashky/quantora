@@ -7,6 +7,7 @@
  * symbol, Data -> Import when an import was planned, or the Dashboard.
  */
 
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import "./onboarding.css";
 
 import { useEffect, useRef, useState } from "react";
@@ -81,7 +82,7 @@ export function Onboarding() {
         <h2 ref={headingRef} tabIndex={-1} className="q-ob-title">
           {title}
         </h2>
-        <div className="q-ob-body">
+        <div key={step} className="q-ob-body q-result-arrive">
           {step === 0 && <WelcomeStep />}
           {step === 1 && <ModeStep />}
           {step === 2 && (
@@ -104,7 +105,7 @@ export function Onboarding() {
         {save.error !== null && <ErrorState error={save.error} />}
         <div className="q-ob-nav">
           <Button
-            variant="quiet"
+            icon={ArrowLeft}
             disabled={step === 0}
             onClick={() => {
               setStep(step - 1);
@@ -113,6 +114,8 @@ export function Onboarding() {
             Back
           </Button>
           <Button
+            variant="primary"
+            icon={ArrowRight}
             disabled={save.isPending}
             aria-busy={save.isPending}
             onClick={() => {

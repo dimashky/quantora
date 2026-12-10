@@ -39,7 +39,7 @@ export function ForecastBar({
       )}
       <Button
         type="button"
-        variant="quiet"
+        size="compact"
         onClick={() => {
           setScreen("lab");
         }}

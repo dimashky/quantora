@@ -8,6 +8,7 @@ import "./lab.css";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
+import { ActivityMark, LoadingStatus } from "../../shared/Activity";
 import { Button } from "../../design/primitives";
 import { fetchBars, type Timeframe } from "../../engine/bars";
 import { api } from "../../engine/client";
@@ -422,9 +423,10 @@ export function ForecastLab() {
             }}
           />
         ) : screenLoading ? (
-          <p className="q-lab-pad q-lab-note" role="status" aria-busy="true">
-            {COPY.loading}
-          </p>
+          <LoadingStatus
+            className="q-lab-pad q-lab-note"
+            label={COPY.loading}
+          />
         ) : (
           <LabForm
             instruments={instruments.data ?? []}
@@ -497,22 +499,34 @@ export function ForecastLab() {
         {series.length === 0 ? (
           <div
             className="q-lab-chart q-lab-chart-wait"
-            role={inFlight || screenLoading ? "status" : undefined}
-            aria-busy={inFlight || screenLoading}
+            data-active={inFlight || screenLoading || undefined}
           >
             <div className="q-lab-chart-wait-copy">
-              <p className="q-lab-note">
-                {inFlight
-                  ? COPY.drawingWhenReady
-                  : screenLoading
-                    ? COPY.loading
-                    : COPY.labEmpty}
-              </p>
               {inFlight || screenLoading ? (
-                <span className="q-lab-meter" aria-hidden="true">
-                  <span className="q-lab-meter-fill" data-live="" />
-                </span>
-              ) : null}
+                <>
+                  <svg
+                    viewBox="0 0 192 54"
+                    className="q-lab-chart-preview"
+                    aria-hidden="true"
+                  >
+                    <path d="M2 42 23 34 42 38 63 27 79 29 96 23" />
+                    <path
+                      className="q-lab-chart-preview-fan"
+                      d="M96 23 Q140 16 190 3 V50 Q144 33 96 23 Z"
+                    />
+                    <path
+                      className="q-lab-chart-preview-line"
+                      d="M96 23 Q145 20 190 18"
+                    />
+                  </svg>
+                  <p className="q-lab-note q-activity-line" role="status">
+                    <ActivityMark />
+                    {inFlight ? COPY.drawingWhenReady : COPY.loading}
+                  </p>
+                </>
+              ) : (
+                <p className="q-lab-note">{COPY.labEmpty}</p>
+              )}
             </div>
           </div>
         ) : (
@@ -588,9 +602,7 @@ export function ForecastLab() {
         </div>
         {confirmClear ? <p className="q-lab-note">{COPY.clearNote}</p> : null}
         {history.isLoading ? (
-          <p className="q-lab-note" role="status" aria-busy="true">
-            {COPY.loading}
-          </p>
+          <LoadingStatus className="q-lab-note" label={COPY.loading} />
         ) : (history.data ?? []).length === 0 ? (
           <p className="q-lab-note">{COPY.noForecasts}</p>
         ) : (

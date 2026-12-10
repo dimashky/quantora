@@ -3,11 +3,17 @@
  * A walk's numbers stay uncalibrated.
  */
 
+import { Download } from "lucide-react";
 import "./models.css";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import {
+  ActivityMark,
+  LoadingStatus,
+  ProgressMeter,
+} from "../../shared/Activity";
 import { Button } from "../../design/primitives";
 import { api } from "../../engine/client";
 import { queryKeys, type TaskRecord } from "../../engine/queries";
@@ -87,9 +93,7 @@ export function Models() {
           {pool.budget_mb} {COPY.mib} {pool.slots} slots.
         </p>
       ) : (
-        <p className="q-models-quiet" aria-busy="true">
-          {COPY.loading}
-        </p>
+        <LoadingStatus className="q-models-quiet" label={COPY.loading} />
       )}
       {error ? (
         <ErrorState
@@ -180,10 +184,10 @@ function ModelCard({
 
   return (
     <article aria-labelledby={`model-${model.id}`}>
-      <h3 id={`model-${model.id}`} className="q-models-name">
+      <h2 id={`model-${model.id}`} className="q-models-name">
         {model.name}
-      </h3>
-      <p className="q-models-quiet">
+      </h2>
+      <p className="q-models-status">
         {stateLabel(model.state)}. {backendLabel(model.backend)}.{" "}
         {model.licence}.
       </p>
@@ -219,6 +223,7 @@ function ModelCard({
         <Activity
           label={installLabel(task.data, message)}
           progress={task.data?.progress}
+          paused={task.data?.state === "paused"}
         />
       ) : null}
       {loading ? (
@@ -235,6 +240,8 @@ function ModelCard({
         {!model.installed ? (
           <Button
             type="button"
+            variant="primary"
+            icon={Download}
             aria-busy={installing}
             disabled={installing}
             onClick={() => {
@@ -275,7 +282,6 @@ function ModelCard({
             </Button>
             <Button
               type="button"
-              variant="quiet"
               aria-busy={loading}
               disabled={loading || unloading}
               onClick={() => {
@@ -296,7 +302,6 @@ function ModelCard({
         {model.state === "ready" || model.state === "running" ? (
           <Button
             type="button"
-            variant="quiet"
             aria-busy={unloading}
             disabled={unloading}
             onClick={() => {
@@ -338,27 +343,30 @@ function installLabel(
 function Activity({
   label,
   progress,
+  paused = false,
 }: {
   label: string;
   progress?: number | undefined;
+  paused?: boolean;
 }) {
   const determinate = progress !== undefined && progress > 0;
   const pct = determinate ? Math.round(progress * 100) : 0;
   return (
-    <div className="q-models-progress">
+    <div className="q-models-progress q-result-arrive">
       <p className="q-models-progress-line" role="status">
-        <span>{label}</span>
+        <span className="q-activity-line">
+          {!paused && <ActivityMark />}
+          {label}
+        </span>
         {determinate ? (
           <span className="q-models-progress-pct">{`${String(pct)}%`}</span>
         ) : null}
       </p>
-      <span className="q-models-meter" aria-hidden="true">
-        <span
-          className="q-models-meter-fill"
-          data-busy={determinate ? undefined : true}
-          style={determinate ? { width: `${String(pct)}%` } : undefined}
-        />
-      </span>
+      <ProgressMeter
+        label={label}
+        fraction={determinate ? progress : undefined}
+        paused={paused}
+      />
     </div>
   );
 }

@@ -10,7 +10,10 @@ export const COPY = {
   newSession: "New conversation",
   history: "Conversations",
   searchHistory: "Search conversations",
+  clearSearch: "Clear search",
+  loadingHistory: "Loading conversations…",
   noHistory: "No conversations yet",
+  noMatches: "No matching conversations",
   clear: "Clear history",
   clearTitle: "Clear all research history?",
   clearBody:

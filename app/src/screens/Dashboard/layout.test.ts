@@ -28,14 +28,14 @@ describe("dashboard layout", () => {
 
   it("each section is a card", () => {
     const section = rule(".q-dash-section");
-    expect(section).toContain("border-radius: var(--q-radius-card)");
+    expect(section).toContain("border-radius: var(--q-radius)");
     expect(section).toContain("box-shadow: var(--q-elev-card)");
     expect(section).not.toContain("border-bottom");
   });
 
   it("headings read as titles, not captions", () => {
     const heading = rule(".q-dash-heading");
-    expect(heading).toContain("font-size: var(--q-text-14)");
+    expect(heading).toContain("font-size: var(--q-text-16)");
     expect(heading).toContain("color: var(--q-snow)");
   });
 });

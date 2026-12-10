@@ -5,6 +5,11 @@
 
 import "./scanner.css";
 
+import {
+  ActivityMark,
+  LoadingStatus,
+  ProgressMeter,
+} from "../../shared/Activity";
 import { Button } from "../../design/primitives";
 import { EmptyState, ErrorState } from "../../shared/states";
 import { useInstruments } from "../../shared/instruments";
@@ -56,9 +61,10 @@ export function Scanner() {
               }}
             />
           ) : (
-            <p className="q-scan-quiet" aria-busy="true">
-              Loading the scanner
-            </p>
+            <LoadingStatus
+              className="q-scan-quiet"
+              label="Loading the scanner"
+            />
           )
         ) : (
           <ScanForm
@@ -97,17 +103,35 @@ export function Scanner() {
             {INTERRUPTED}
           </p>
         )}
+        {scan.starting && scan.task === undefined && (
+          <LoadingStatus className="q-scan-quiet" label="Starting scan…" />
+        )}
         {scan.task !== undefined && scan.active && scan.config !== null && (
-          <section className="q-scan-active" aria-label="Scan in progress">
+          <section
+            className="q-scan-active q-result-arrive"
+            aria-label="Scan in progress"
+          >
             <p>
               {LEAD[scan.origin]}
               {describeConfig(scan.config, feats, lists)}.
             </p>
-            <p className="q-scan-figures">
+            <p className="q-scan-figures q-activity-line" role="status">
+              {scan.task.state !== "paused" && <ActivityMark />}
               {scan.progressText ??
-                `${String(Math.round(scan.task.progress * 100))}% done`}
+                (scan.task.state === "queued"
+                  ? "Scan queued"
+                  : scan.task.state === "waiting_resources"
+                    ? "Waiting for resources"
+                    : scan.task.progress > 0
+                      ? `${String(Math.round(scan.task.progress * 100))}% done`
+                      : "Analyzing instruments…")}
               {scan.task.state === "paused" && " (paused)"}
             </p>
+            <ProgressMeter
+              label="Scan progress"
+              fraction={scan.task.progress > 0 ? scan.task.progress : undefined}
+              paused={scan.task.state === "paused"}
+            />
             <div className="q-scan-row">
               {taskActions(scan.task.state).map((a) => (
                 <Button
@@ -127,9 +151,7 @@ export function Scanner() {
           </section>
         )}
         {view.state === "loading" && (
-          <p className="q-scan-quiet" aria-busy="true">
-            Loading the run
-          </p>
+          <LoadingStatus className="q-scan-quiet" label="Loading the run" />
         )}
         {view.state === "error" && (
           <ErrorState

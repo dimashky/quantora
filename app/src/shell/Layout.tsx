@@ -12,14 +12,14 @@ import "./shell.css";
 import { lazy, Suspense, useEffect } from "react";
 
 import { Dashboard } from "../screens/Dashboard";
-import { Data } from "../screens/Data";
 import { Onboarding } from "../screens/Onboarding";
 import { Scanner } from "../screens/Scanner";
-import { Settings } from "../screens/Settings";
+import { SettingsWorkspace } from "../screens/Settings/SettingsWorkspace";
 import { Watchlists } from "../screens/Watchlists";
 import { useSettings } from "../shared/settings";
+import { LoadingStatus } from "../shared/Activity";
 import { ErrorState } from "../shared/states";
-import { SCREEN_LABELS, useUi } from "../state/ui";
+import { isSettingsTab, SCREEN_LABELS, useUi } from "../state/ui";
 import { EngineGate } from "./EngineGate";
 import { afterPaint, markLaunch } from "./launchTiming";
 import { PressureBanner } from "./PressureBanner";
@@ -30,13 +30,6 @@ import { StatusBar } from "./StatusBar";
 const AssetWorkspace = lazy(() =>
   import("../screens/AssetWorkspace").then((m) => ({
     default: m.AssetWorkspace,
-  })),
-);
-
-// The monitor brings the chart library too; it loads when the System screen first opens.
-const SystemMonitor = lazy(() =>
-  import("../screens/SystemMonitor").then((m) => ({
-    default: m.SystemMonitor,
   })),
 );
 
@@ -52,12 +45,6 @@ const Research = lazy(() =>
   })),
 );
 
-const Models = lazy(() =>
-  import("../screens/Models").then((m) => ({
-    default: m.Models,
-  })),
-);
-
 export function Layout() {
   const screen = useUi((s) => s.screen);
   const settings = useSettings();
@@ -66,7 +53,9 @@ export function Layout() {
   // Without settings we cannot tell a first run from a later one: say so, show neither.
   const failed = settings.isError && settings.data === undefined;
   const onboarding = settings.data?.onboarded === false;
-  const label = onboarding ? "Set up Quantora" : SCREEN_LABELS[screen];
+  const label = onboarding
+    ? "Set up Quantora"
+    : SCREEN_LABELS[isSettingsTab(screen) ? "settings" : screen];
   useEffect(() => {
     afterPaint(() => {
       markLaunch("shell-visible");
@@ -81,13 +70,20 @@ export function Layout() {
       <main className="q-shell-main" aria-labelledby="q-screen-title">
         <header className="q-titlebar" data-tauri-drag-region>
           <h1 id="q-screen-title" className="q-titlebar-title">
-            {label}
+            <span key={label} className="q-screen-heading-text">
+              {label}
+            </span>
           </h1>
         </header>
         <div className="q-shell-content">
           <PressureBanner />
           <EngineGate>
-            {checking ? null : failed ? (
+            {checking ? (
+              <LoadingStatus
+                className="q-screen-loading"
+                label="Loading workspace settings…"
+              />
+            ) : failed ? (
               <ErrorState
                 error={settings.error}
                 retry={() => {
@@ -97,7 +93,14 @@ export function Layout() {
             ) : onboarding ? (
               <Onboarding />
             ) : screen === "asset" ? (
-              <Suspense fallback={null}>
+              <Suspense
+                fallback={
+                  <LoadingStatus
+                    className="q-screen-loading"
+                    label={`Opening ${label}…`}
+                  />
+                }
+              >
                 <AssetWorkspace />
               </Suspense>
             ) : screen === "watchlists" ? (
@@ -105,25 +108,29 @@ export function Layout() {
             ) : screen === "scanner" ? (
               <Scanner />
             ) : screen === "research" ? (
-              <Suspense fallback={null}>
+              <Suspense
+                fallback={
+                  <LoadingStatus
+                    className="q-screen-loading"
+                    label={`Opening ${label}…`}
+                  />
+                }
+              >
                 <Research />
               </Suspense>
-            ) : screen === "data" ? (
-              <Data />
+            ) : isSettingsTab(screen) ? (
+              <SettingsWorkspace tab={screen} />
             ) : screen === "lab" ? (
-              <Suspense fallback={null}>
+              <Suspense
+                fallback={
+                  <LoadingStatus
+                    className="q-screen-loading"
+                    label={`Opening ${label}…`}
+                  />
+                }
+              >
                 <ForecastLab />
               </Suspense>
-            ) : screen === "models" ? (
-              <Suspense fallback={null}>
-                <Models />
-              </Suspense>
-            ) : screen === "system" ? (
-              <Suspense fallback={null}>
-                <SystemMonitor />
-              </Suspense>
-            ) : screen === "settings" ? (
-              <Settings />
             ) : (
               <Dashboard />
             )}

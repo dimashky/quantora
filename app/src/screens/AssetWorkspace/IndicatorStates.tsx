@@ -4,8 +4,10 @@
  * the chart's indicator legend, so none of them moves the chart.
  */
 
+import { RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { LoadingStatus } from "../../shared/Activity";
 import { Button } from "../../design/primitives";
 import { indicatorErrorText } from "./deriveStates";
 import type { IndicatorStatus } from "./useIndicators";
@@ -47,16 +49,17 @@ export function IndicatorStatusLine({
       <div className="q-ind-status" data-tone="error" role="alert">
         <span>{message}</span>
         {hint && <span className="q-ind-status-hint">{hint}</span>}
-        <Button variant="quiet" onClick={onRetry}>
+        <Button
+          icon={RotateCw}
+          variant="default"
+          size="compact"
+          onClick={onRetry}
+        >
           Try again
         </Button>
       </div>
     );
   }
   if (status !== "loading" || !slow) return null;
-  return (
-    <div className="q-ind-status" role="status">
-      Loading indicators…
-    </div>
-  );
+  return <LoadingStatus className="q-ind-status" label="Loading indicators…" />;
 }

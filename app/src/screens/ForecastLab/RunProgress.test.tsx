@@ -40,6 +40,11 @@ describe("forecast run progress", () => {
     ).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain(COPY.runningModel);
     expect(screen.getByText("35%")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("progressbar", { name: "Chronos-Bolt small" })
+        .getAttribute("aria-valuenow"),
+    ).toBe("35");
   });
 
   it("shows a moving bar with no percent before the first update", () => {
@@ -54,6 +59,26 @@ describe("forecast run progress", () => {
       COPY.states.queued,
     );
     expect(screen.queryByText(/%/)).toBeNull();
+    expect(screen.getByRole("progressbar").hasAttribute("aria-valuenow")).toBe(
+      false,
+    );
+  });
+
+  it("holds the reported value while paused", () => {
+    render(
+      <RunProgress
+        name="Forecast"
+        task={task({ state: "paused" })}
+        message={undefined}
+      />,
+    );
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe(
+      "35",
+    );
+    expect(screen.getByRole("progressbar").hasAttribute("data-paused")).toBe(
+      true,
+    );
+    expect(screen.getByRole("status").textContent).toBe(COPY.paused);
   });
 
   it("shows the error when the run fails", () => {

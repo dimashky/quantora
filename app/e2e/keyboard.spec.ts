@@ -7,13 +7,15 @@
 
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+import { openScreen, settingsTabs } from "./navigation";
+
 const SCREENS = [
   "Dashboard",
   "Asset",
   "Watchlists",
   "Scanner",
-  "Data",
-  "System",
+  "Research",
+  "Forecast Lab",
   "Settings",
 ] as const;
 
@@ -85,9 +87,9 @@ test("every screen reachable by keyboard only", async ({ page }) => {
     Asset: page.getByRole("button", { name: /^Instrument: / }),
     Watchlists: page.getByRole("button", { name: "New list" }),
     Scanner: page.getByLabel("Preset"),
-    Data: page.getByRole("tab", { name: "Providers" }),
-    System: page.getByRole("button", { name: /^Profile: / }),
-    Settings: page.getByRole("radio", { name: "Dark" }),
+    Research: page.getByRole("button", { name: "New conversation" }),
+    "Forecast Lab": page.getByRole("combobox", { name: "Asset" }),
+    Settings: settingsTabs(page).getByRole("tab", { name: "Settings" }),
   };
   for (const name of SCREENS) {
     const item = rail.getByRole("button", { name });
@@ -99,8 +101,19 @@ test("every screen reachable by keyboard only", async ({ page }) => {
     await expectRing(primary[name]);
   }
 
-  // Data: the arrows walk the tabs, each with its ring.
-  await page.getByRole("button", { name: "Data" }).click();
+  // The parent tabs activate with Enter and keep their own keyboard group.
+  const sections = settingsTabs(page);
+  for (const name of ["Models", "System", "Data"]) {
+    await page.keyboard.press("ArrowRight");
+    const tab = sections.getByRole("tab", { name, exact: true });
+    await expectRing(tab);
+    await expect(tab).toHaveAttribute("aria-selected", "false");
+    await page.keyboard.press("Enter");
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+  }
+
+  // Data's inner tabs have their own arrows.
+
   const providers = page.getByRole("tab", { name: "Providers" });
   await providers.focus();
   for (const tab of ["Sync jobs", "Import", "Export", "Coverage", "Issues"]) {
@@ -186,7 +199,7 @@ test("gap band and missing-volume band render on DEMO", async ({ page }) => {
 
   // The Evidence drawer lists the same issues, the zero-volume bar among them.
   const issues = page
-    .getByRole("complementary", { name: "Evidence" })
+    .getByRole("complementary", { name: "Insights" })
     .getByRole("list", { name: "Issues" });
   for (const kind of [/^Gap/, /^Missing volume/, /^Zero volume/])
     await expect(
@@ -266,8 +279,13 @@ test("a confirmation traps focus, gives it back on Escape, and a delete moves it
 
 test("the import wizard runs by keyboard only", async ({ page }) => {
   const rail = page.getByRole("toolbar", { name: "Screens" });
-  const item = rail.getByRole("button", { name: "Data" });
+  const item = rail.getByRole("button", { name: "Settings" });
   await item.focus();
+  await page.keyboard.press("Enter");
+  const firstTab = settingsTabs(page).getByRole("tab", { name: "Settings" });
+  await tabTo(page, firstTab);
+  await page.keyboard.press("End");
+  await expectRing(settingsTabs(page).getByRole("tab", { name: "Data" }));
   await page.keyboard.press("Enter");
   const providers = page.getByRole("tab", { name: "Providers" });
   await tabTo(page, providers);
@@ -323,7 +341,7 @@ test("the chart attribution link has a name", async ({ page }) => {
   await expect(
     chart.getByRole("link", { name: "TradingView Lightweight Charts" }),
   ).toHaveCount(1);
-  await page.getByRole("button", { name: "System" }).click();
+  await openScreen(page, "System");
   await expect(
     page.getByRole("link", { name: "TradingView Lightweight Charts" }),
   ).toHaveCount(1);

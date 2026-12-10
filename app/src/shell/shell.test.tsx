@@ -269,12 +269,9 @@ describe("Rail", () => {
     "Watchlists",
     "Scanner",
     "Research",
-    "Data",
     "Forecast Lab",
-    "Models",
-    "System",
     "Settings",
-  ];
+  ] as const;
 
   it("rail stays dark in the Daylight theme", () => {
     document.documentElement.dataset.theme = "daylight";
@@ -312,9 +309,7 @@ describe("Rail", () => {
     const items = within(nav).getAllByRole("button");
     expect(items.map((b) => b.getAttribute("aria-label"))).toEqual(NAMES);
     // Roving tabindex: only the current screen is in the tab order.
-    expect(items.map((b) => b.tabIndex)).toEqual([
-      0, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-    ]);
+    expect(items.map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1]);
     expect(items[0]?.getAttribute("aria-current")).toBe("page");
 
     await user.tab();
@@ -325,7 +320,7 @@ describe("Rail", () => {
     await user.keyboard("{ArrowDown}");
     expect(document.activeElement).toBe(items[1]);
     await user.keyboard("{ArrowUp}{ArrowUp}");
-    expect(document.activeElement).toBe(items[9]); // wraps to the end
+    expect(document.activeElement).toBe(items.at(-1)); // wraps to the end
     await user.keyboard("{Home}");
     expect(document.activeElement).toBe(items[0]);
     await user.keyboard("{End}{ArrowDown}");
@@ -333,9 +328,7 @@ describe("Rail", () => {
 
     await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
     expect(items[2]?.getAttribute("aria-current")).toBe("page");
-    expect(items.map((b) => b.tabIndex)).toEqual([
-      -1, -1, 0, -1, -1, -1, -1, -1, -1, -1,
-    ]);
+    expect(items.map((b) => b.tabIndex)).toEqual([-1, -1, 0, -1, -1, -1, -1]);
     const main = screen.getByRole("main");
     expect(within(main).getByRole("heading", { level: 1 }).textContent).toBe(
       "Watchlists",
@@ -380,28 +373,56 @@ describe("Rail", () => {
         expect(await within(main).findByLabelText("Dashboard")).toBeTruthy();
         continue;
       }
-      expect(
-        await within(main).findByText(
-          name === "Asset"
-            ? "Asset workspace"
-            : name === "System"
-              ? "System monitor"
-              : name === "Watchlists"
-                ? "Watchlists screen"
-                : name === "Scanner"
-                  ? "Scanner screen"
-                  : name === "Research"
-                    ? "Research screen"
-                    : name === "Data"
-                      ? "Data screen"
-                      : name === "Forecast Lab"
-                        ? "Forecast Lab screen"
-                        : name === "Models"
-                          ? "Models screen"
-                          : "Resources",
-        ),
-      ).toBeTruthy();
+      const text = {
+        Asset: "Asset workspace",
+        Watchlists: "Watchlists screen",
+        Scanner: "Scanner screen",
+        Research: "Research screen",
+        "Forecast Lab": "Forecast Lab screen",
+        Settings: "Resources",
+      }[name];
+      if (text) expect(await within(main).findByText(text)).toBeTruthy();
     }
+  });
+
+  it("opens Data, Models, and System under the same Settings entry", async () => {
+    const user = userEvent.setup();
+    ready();
+    wrap(<Layout />);
+    const rail = screen.getByRole("toolbar", { name: "Screens" });
+    const settings = within(rail).getByRole("button", { name: "Settings" });
+    await user.click(settings);
+    const tablist = screen.getByRole("tablist", { name: "Settings sections" });
+    expect(
+      within(tablist)
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent),
+    ).toEqual(["Settings", "Models", "System", "Data"]);
+
+    const models = within(tablist).getByRole("tab", { name: "Models" });
+    within(tablist).getByRole("tab", { name: "Settings" }).focus();
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(models);
+    expect(models.getAttribute("aria-selected")).toBe("false");
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText("Models screen")).toBeTruthy();
+    expect(settings.getAttribute("aria-current")).toBe("page");
+
+    act(() => {
+      useUi.getState().setScreen("data");
+    });
+    expect(await screen.findByText("Data screen")).toBeTruthy();
+    expect(
+      within(tablist)
+        .getByRole("tab", { name: "Data" })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "Settings",
+    );
+
+    await user.click(within(tablist).getByRole("tab", { name: "System" }));
+    expect(await screen.findByText("System monitor")).toBeTruthy();
   });
 
   it("the window can be dragged from the top edge", () => {

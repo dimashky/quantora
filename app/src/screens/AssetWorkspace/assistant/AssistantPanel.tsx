@@ -4,6 +4,7 @@
  * only ever started by the owner's click.
  */
 
+import { Plus, Trash2 } from "lucide-react";
 import "../../../shared/chat/chat.css";
 import "./assistant.css";
 
@@ -291,7 +292,9 @@ export function AssistantPanel(props: AssistantPanelProps) {
           {props.symbol ? `${props.symbol} · ${tf}` : tf}
         </span>
         <Button
-          variant="quiet"
+          icon={Plus}
+          size="compact"
+
           disabled={turns.length === 0 && confirm === null}
           onClick={() => {
             setTurns([]);
@@ -456,7 +459,6 @@ export function AssistantPanel(props: AssistantPanelProps) {
                 {COPY.confirm}
               </Button>
               <Button
-                variant="quiet"
                 onClick={() => {
                   setConfirm(null);
                   setSessionId(null);
@@ -490,7 +492,10 @@ export function AssistantPanel(props: AssistantPanelProps) {
                   {d.points[0] ? ` · ${String(d.points[0].price)}` : ""}
                 </span>
                 <Button
-                  variant="quiet"
+                  icon={Trash2}
+                  size="compact"
+                  variant="destructive"
+
                   onClick={() => {
                     void apiHooks.deleteDrawing(d.id);
                   }}

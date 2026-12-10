@@ -214,6 +214,7 @@ export function WatchlistTable({
                   className="q-icon-button q-press"
                   tabIndex={-1}
                   aria-label={`Remove ${item.symbol} from ${list.name}`}
+                  title={`Remove ${item.symbol} from ${list.name}`}
                   onClick={() => {
                     refocus.current =
                       ids[ids.indexOf(item.instrument_id) + 1] ??

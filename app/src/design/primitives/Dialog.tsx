@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import type { ComponentPropsWithRef, ReactNode } from "react";
 
@@ -47,14 +48,9 @@ export function DialogContent({
         <DialogPrimitive.Close
           className="q-icon-button q-press q-dialog-close"
           aria-label="Close"
+          title="Close"
         >
-          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-            <path
-              d="M2 2l8 8M10 2l-8 8"
-              stroke="currentColor"
-              strokeWidth="1.5"
-            />
-          </svg>
+          <X size={14} aria-hidden="true" />
         </DialogPrimitive.Close>
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>

@@ -174,7 +174,7 @@ test("indicators: add, read, remove and restore by keyboard", async ({
   await expectRing(trigger);
 
   // Statistics tab by keyboard: its wording says breakouts are past behaviour, not a signal.
-  const drawerToggle = page.getByRole("button", { name: /^Evidence/ });
+  const drawerToggle = page.getByRole("button", { name: /^Insights/ });
   if ((await drawerToggle.getAttribute("aria-expanded")) !== "true")
     await drawerToggle.click();
   const statsTab = page.getByRole("tab", { name: "Statistics" });

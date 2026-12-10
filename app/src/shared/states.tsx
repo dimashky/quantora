@@ -7,6 +7,7 @@
  *   `./offline`) says what blocked it and offers to switch to Sync mode.
  */
 
+import { RefreshCw, Wifi } from "lucide-react";
 import "./states.css";
 
 import type { ReactNode } from "react";
@@ -47,9 +48,11 @@ export function EmptyState({
       {children !== undefined && <div className="q-state-body">{children}</div>}
       {(action !== undefined || secondary !== undefined) && (
         <div className="q-state-actions">
-          {action !== undefined && <ActionButton action={action} />}
+          {action !== undefined && (
+            <ActionButton action={action} variant="primary" />
+          )}
           {secondary !== undefined && (
-            <ActionButton action={secondary} variant="quiet" />
+            <ActionButton action={secondary} variant="default" />
           )}
         </div>
       )}
@@ -62,7 +65,7 @@ function ActionButton({
   variant = "default",
 }: {
   action: StateAction;
-  variant?: "default" | "quiet";
+  variant?: "default" | "primary";
 }) {
   return (
     <Button
@@ -96,7 +99,9 @@ export function ErrorState({ error, retry }: ErrorStateProps) {
       <ErrorLines error={error} />
       {retry !== undefined && (
         <div className="q-state-actions">
-          <Button onClick={retry}>Try again</Button>
+          <Button icon={RefreshCw} onClick={retry}>
+            Try again
+          </Button>
         </div>
       )}
     </div>
@@ -129,6 +134,8 @@ export function OfflineBlocked({ error, onSwitched }: OfflineBlockedProps) {
       <ErrorLines error={error} />
       <div className="q-state-actions">
         <Button
+          variant="primary"
+          icon={Wifi}
           disabled={toSync.isPending}
           aria-busy={toSync.isPending}
           onClick={() => {

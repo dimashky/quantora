@@ -1,10 +1,11 @@
 /**
- * Shown while an answer is on its way: three pulsing dots, a shimmering bar and a status line
+ * Shown while an answer is on its way: an activity ring, a shimmering bar and a status line
  * that moves on every few seconds, so a slow model never looks stuck. Screen readers hear one
  * steady "working" label, not the changing phrases.
  */
 
 import "./chat.css";
+import { ActivityMark } from "../Activity";
 
 import { useEffect, useState } from "react";
 
@@ -32,11 +33,7 @@ export function Working({
   const phrase = phrases[Math.min(i, phrases.length - 1)] ?? label;
   return (
     <div className="q-working q-enter" role="status" aria-label={label}>
-      <span className="q-working-dots" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </span>
+      <ActivityMark />
       <span className="q-working-text" aria-hidden="true">
         <span key={phrase} className="q-working-phrase">
           {phrase}

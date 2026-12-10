@@ -5,6 +5,8 @@
  * timeframe (the Watchlists rule); imported datasets are never stale by sync time; the words say so and amber only marks the dot.
  */
 
+import { LoadingStatus } from "../../shared/Activity";
+import { RefreshCw } from "lucide-react";
 import "./dashboard.css";
 
 import { useQueryClient } from "@tanstack/react-query";
@@ -62,8 +64,8 @@ export function Dashboard() {
   }
   if (lists.data === undefined) {
     return (
-      <section className="q-dash-whole" aria-label="Dashboard" aria-busy="true">
-        <p className="q-dash-quiet">Loading</p>
+      <section className="q-dash-whole" aria-label="Dashboard">
+        <LoadingStatus className="q-dash-quiet" label="Loading" />
       </section>
     );
   }
@@ -331,6 +333,8 @@ function Freshness() {
               </span>
               <span className="q-dash-tf">{c.timeframe}</span>
               <Button
+                icon={RefreshCw}
+                size="compact"
                 disabled={sync.isPending}
                 onClick={() => {
                   run(c.instrument_id, c.timeframe);

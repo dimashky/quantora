@@ -7,13 +7,15 @@ import path from "node:path";
 
 import { expect, type Page, test } from "@playwright/test";
 
+import { openScreen } from "./navigation";
+
 /**
  * The open dataset's stored bar count, from the Evidence drawer. A re-run of `make
  * seed-dev` syncs BTCUSDT 1h on to the present, so the count is read rather than fixed.
  */
 async function storedBars(page: Page): Promise<number> {
   const text = await page
-    .getByRole("complementary", { name: "Evidence" })
+    .getByRole("complementary", { name: "Insights" })
     .getByText(/^[\d,]+ bars$/)
     .first()
     .textContent();
@@ -61,9 +63,11 @@ test("the rail is navigable by keyboard", async ({ page }) => {
   await expect(rail.getByRole("button", { name: "Dashboard" })).toBeFocused();
   await page.keyboard.press("ArrowUp"); // and back to the bottom
   await page.keyboard.press("ArrowUp");
-  await expect(rail.getByRole("button", { name: "System" })).toBeFocused();
+  await expect(
+    rail.getByRole("button", { name: "Forecast Lab" }),
+  ).toBeFocused();
   await page.keyboard.press("Space");
-  await expect(title).toHaveText("System");
+  await expect(title).toHaveText("Forecast Lab");
 });
 
 test.describe("asset workspace chart", () => {
@@ -92,7 +96,7 @@ test.describe("asset workspace chart", () => {
     await expect(chart).toHaveAttribute("aria-label", "Price chart, 5000 bars");
 
     // The drawer is open by default.
-    const drawer = page.getByRole("complementary", { name: "Evidence" });
+    const drawer = page.getByRole("complementary", { name: "Insights" });
     await expect(drawer.getByText("binance", { exact: true })).toBeVisible();
     expect(await storedBars(page)).toBeGreaterThan(8000);
     await expect(
@@ -122,7 +126,7 @@ test.describe("asset workspace chart", () => {
       page.getByTestId("price-chart").locator("canvas").first(),
     ).toBeVisible();
     const drawerSplit = page.getByRole("separator", {
-      name: "Resize evidence drawer",
+      name: "Resize insights panel",
     });
     await drawerSplit.focus();
     await page.keyboard.press("ArrowLeft");
@@ -266,7 +270,7 @@ test.describe("system monitor", () => {
     });
     page.on("pageerror", (e) => problems.push(e.message));
 
-    await page.getByRole("button", { name: "System" }).click();
+    await openScreen(page, "System");
     await expect(
       page.getByTestId("memory-chart").locator("canvas").first(),
     ).toBeVisible();
@@ -287,12 +291,8 @@ test.describe("system monitor", () => {
     await expect(
       page.getByRole("button", { name: /^Profile: / }),
     ).toBeVisible();
-    await expect(
-      page.getByText("Loaded models — available in Phase 3"),
-    ).toBeVisible();
-    await expect(
-      page.getByText("OpenAI budget — available in Phase 4"),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Models" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "AI usage" })).toBeVisible();
 
     const tasks = page.getByRole("table", { name: "Tasks" });
     await expect(tasks.getByRole("row").first()).toBeVisible();
@@ -391,7 +391,7 @@ test.describe("data screen", () => {
   test("Providers shows the key form, disabled in the browser harness", async ({
     page,
   }) => {
-    await page.getByRole("button", { name: "Data" }).click();
+    await openScreen(page, "Data");
     await expect(page.getByRole("tab", { name: "Providers" })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -406,7 +406,7 @@ test.describe("data screen", () => {
   });
 
   test("Sync jobs lists the sync tasks", async ({ page }) => {
-    await page.getByRole("button", { name: "Data" }).click();
+    await openScreen(page, "Data");
     await page.getByRole("tab", { name: "Sync jobs" }).click();
     await expect(
       page.getByRole("form", { name: "Start a sync" }).getByRole("checkbox", {
@@ -449,7 +449,7 @@ test.describe("data screen", () => {
       import.meta.dirname,
       "../../engine/tests/fixtures/import_ok.csv",
     );
-    await page.getByRole("button", { name: "Data" }).click();
+    await openScreen(page, "Data");
     await page.getByRole("tab", { name: "Import" }).click();
 
     const file = page.getByRole("region", { name: "Choose a file" });
@@ -509,7 +509,7 @@ test.describe("data screen", () => {
   test("Coverage shows the seeded datasets; a row opens Asset on it", async ({
     page,
   }) => {
-    await page.getByRole("button", { name: "Data" }).click();
+    await openScreen(page, "Data");
     await page.getByRole("tab", { name: "Coverage" }).click();
     const grid = page.getByRole("grid", { name: "Coverage" });
     // The seed: BTCUSDT and ETHUSDT at 1h and 1D from Binance, DEMO 1D from a file.
@@ -537,7 +537,7 @@ test.describe("data screen", () => {
   test("Issues lists issues; Enter on an old one opens Asset centred on it", async ({
     page,
   }) => {
-    await page.getByRole("button", { name: "Data" }).click();
+    await openScreen(page, "Data");
     await page.getByRole("tab", { name: "Issues" }).click();
     const grid = page.getByRole("grid", { name: "Issues" });
     await expect(grid.getByRole("row").nth(1)).toBeVisible();

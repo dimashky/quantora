@@ -8,8 +8,10 @@
  * cue: every figure is also text.
  */
 
+import { RotateCw } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { LoadingStatus } from "../../shared/Activity";
 import { Button } from "../../design/primitives";
 import { formatCount } from "./format";
 import type { StatsResponse, UseStats } from "./useStats";
@@ -49,9 +51,10 @@ export function StatsPanel({ stats, zoneLabel, breakoutN }: StatsPanelProps) {
     return <p className="q-ev-empty">No bars to calculate from.</p>;
   if (stats.state === "loading")
     return (
-      <p className="q-ev-empty" role="status">
-        Calculating statistics for the bars on the chart...
-      </p>
+      <LoadingStatus
+        className="q-ev-empty"
+        label="Calculating statistics for the bars on the chart..."
+      />
     );
   if (stats.state === "error") {
     const hint = (stats.error as { hint?: string | null }).hint;
@@ -59,7 +62,12 @@ export function StatsPanel({ stats, zoneLabel, breakoutN }: StatsPanelProps) {
       <div className="q-ev-error" role="alert">
         <p>{stats.error.message}</p>
         {hint ? <p className="q-ev-note">{hint}</p> : null}
-        <Button variant="quiet" onClick={stats.retry}>
+        <Button
+          icon={RotateCw}
+          variant="default"
+          size="compact"
+          onClick={stats.retry}
+        >
           Try again
         </Button>
       </div>

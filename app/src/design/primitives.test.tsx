@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { ScanSearch } from "lucide-react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -80,6 +81,20 @@ describe("focus ring visible on every primitive", () => {
     render(<Button>Sync now</Button>);
     await user.tab();
     expectFocusRing(screen.getByRole("button", { name: "Sync now" }));
+  });
+
+  it("keeps the action name when a compact primary button has an icon", () => {
+    render(
+      <Button variant="primary" size="compact" icon={ScanSearch}>
+        Run scan
+      </Button>,
+    );
+    const button = screen.getByRole("button", { name: "Run scan" });
+    expect(button.classList.contains("q-button--primary")).toBe(true);
+    expect(button.classList.contains("q-button--compact")).toBe(true);
+    expect(button.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+      "true",
+    );
   });
 
   it("Toggle, and it reports its pressed state", async () => {

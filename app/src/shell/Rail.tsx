@@ -1,5 +1,5 @@
 /**
- * The navigation rail: one icon button per screen.
+ * The navigation rail: one icon button per top-level screen.
  *
  * Keyboard: one Tab stop (the current screen, roving tabindex); arrow keys move between the
  * buttons and wrap, Home and End jump to the ends, Enter or Space opens the screen.
@@ -8,8 +8,12 @@
 import { type KeyboardEvent, useRef, useState } from "react";
 
 import { Tooltip } from "../design/primitives";
-import { SCREEN_LABELS, SCREENS, useUi } from "../state/ui";
+import { isSettingsTab, SCREEN_LABELS, SCREENS, useUi } from "../state/ui";
 import { SCREEN_ICONS } from "./icons";
+
+const RAIL_SCREENS = SCREENS.filter(
+  (id) => id === "settings" || !isSettingsTab(id),
+);
 
 const NEXT_KEYS = new Set(["ArrowDown", "ArrowRight"]);
 const PREVIOUS_KEYS = new Set(["ArrowUp", "ArrowLeft"]);
@@ -21,11 +25,12 @@ export function Rail() {
   // The roving stop follows focus inside the rail and returns to the current screen when
   // focus leaves it.
   const [focused, setFocused] = useState<number | null>(null);
-  const current = SCREENS.indexOf(screen);
+  const railScreen = isSettingsTab(screen) ? "settings" : screen;
+  const current = RAIL_SCREENS.indexOf(railScreen);
   const stop = focused ?? current;
 
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
-    const last = SCREENS.length - 1;
+    const last = RAIL_SCREENS.length - 1;
     const from = focused ?? current;
     let to: number;
     if (NEXT_KEYS.has(event.key)) to = from === last ? 0 : from + 1;
@@ -54,7 +59,7 @@ export function Rail() {
               setFocused(null);
           }}
         >
-          {SCREENS.map((id, index) => {
+          {RAIL_SCREENS.map((id, index) => {
             const label = SCREEN_LABELS[id];
             const Glyph = SCREEN_ICONS[id];
             return (
@@ -66,7 +71,7 @@ export function Rail() {
                   type="button"
                   className="q-rail-item q-press"
                   aria-label={label}
-                  aria-current={id === screen ? "page" : undefined}
+                  aria-current={id === railScreen ? "page" : undefined}
                   tabIndex={index === stop ? 0 : -1}
                   onFocus={() => {
                     setFocused(index);
@@ -75,7 +80,7 @@ export function Rail() {
                     setScreen(id);
                   }}
                 >
-                  <Glyph />
+                  <Glyph size={20} strokeWidth={1.75} aria-hidden="true" />
                 </button>
               </Tooltip>
             );

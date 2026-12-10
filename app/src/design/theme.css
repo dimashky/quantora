@@ -11,6 +11,7 @@
   --q-night: #101011;
   --q-deep-slate: #151516;
   --q-raised: #1d1d1f;
+  --q-control-border: #73737c;
   --q-hover: #242427;
   --q-hairline: #2a2a2d;
   --q-mist: #a3a3a3;
@@ -46,6 +47,7 @@
   --q-night: #f6f6f7;
   --q-deep-slate: #ffffff;
   --q-raised: #efeff1;
+  --q-control-border: #81818b;
   --q-hover: #ebebed;
   --q-hairline: #e3e3e6;
   --q-mist: #5f5f66;
@@ -118,11 +120,8 @@
   --q-space-6: 32px;
   --q-space-7: 48px;
 
-  /* Steady's radii: controls 10, cards and panels 12, sheets and dialogs 20, pills round. */
-  --q-radius-control: 10px;
-  --q-radius-card: 12px;
-  --q-radius-sheet: 20px;
-  --q-radius-pill: 9999px;
+  /* Shared corners for controls and surfaces. */
+  --q-radius: 10px;
 
   /* Menus, tooltips and dialogs (portalled to <body>) sit above every in-page layer. */
   --q-layer-float: 100;
@@ -132,7 +131,9 @@
   --q-elev-card: inset 0 1px 0 var(--q-highlight);
   --q-elev-pop:
     inset 0 1px 0 var(--q-highlight), 0 16px 40px -20px var(--q-shadow);
-  --q-control-height: 28px;
+  --q-control-height: 36px;
+  --q-control-compact: 28px;
+  --q-page-gutter: var(--q-space-5);
 
   /* Steady's motion: quick for a response to a press, slower for something arriving.
      settle decelerates and stops without overshoot (the default); sheet is the iOS-style
@@ -223,6 +224,12 @@
   text-rendering: optimizeLegibility;
 }
 
+@media (width < 1200px) {
+  :root {
+    --q-page-gutter: var(--q-space-4);
+  }
+}
+
 *,
 ::before,
 ::after {
@@ -242,6 +249,73 @@ body,
 ::selection {
   background: var(--q-selection);
   color: var(--q-snow);
+}
+
+/* Use app styling for button chrome across WebKit and Chromium. */
+:where(button) {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+/* Native controls share the same corners as styled controls. */
+:where(
+  button:not([role="radio"]),
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  select,
+  textarea
+) {
+  border-radius: var(--q-radius);
+}
+
+/* Reset the browser's fieldset frame. Sections that need a panel supply their own. */
+:where(fieldset) {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+:where(select:not([multiple], [size]), input[type="search"]) {
+  min-inline-size: 0;
+  height: var(--q-control-height);
+  padding-inline: var(--q-space-2);
+  border: 1px solid var(--q-control-border);
+  background-color: var(--q-night);
+  color: var(--q-snow);
+  font: inherit;
+}
+
+/* Native menus still handle selection, while the closed control uses our own chrome. */
+:root select:not([multiple], [size]) {
+  appearance: none;
+  padding-inline-end: var(--q-space-6);
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    right 15px center,
+    right 11px center;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+}
+
+:where(input[type="search"]) {
+  appearance: none;
+}
+
+:where(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--q-accent);
+}
+
+@media (forced-colors: active) {
+  :root select:not([multiple], [size]) {
+    appearance: auto;
+    padding-inline-end: var(--q-space-2);
+    background-image: none;
+  }
 }
 
 /* ---- Focus: a visible 2 px mint (accent) ring on every control ---- */
@@ -273,6 +347,18 @@ body,
 .q-press:active {
   scale: 0.97;
   transition-duration: 70ms, 200ms, 70ms, 70ms, 70ms, 70ms, 200ms, 70ms;
+}
+
+/* Short, state-driven entrances shared by status and result surfaces. */
+@keyframes q-status-arrive {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+.q-result-arrive {
+  animation: q-status-arrive var(--q-dur-base) var(--q-ease-settle) both;
 }
 
 /* ---- Loading placeholders: a soft light sweeping across (Steady's shimmer) ---- */
@@ -310,4 +396,17 @@ body,
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* Supporting copy uses the same reading rhythm across forms and page headers. */
+.q-field-hint,
+.q-page-description {
+  color: var(--q-mist);
+  font-size: var(--q-text-14);
+  line-height: var(--q-leading-14);
+}
+
+.q-page-description {
+  margin: 0;
+  max-width: 72ch;
 }

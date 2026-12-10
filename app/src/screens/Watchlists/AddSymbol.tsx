@@ -116,9 +116,7 @@ function Search({ list, close }: { list: Watchlist; close: () => void }) {
         <span className="q-wl-notice" role="status">
           {notice}
         </span>
-        <Button variant="quiet" onClick={close}>
-          Done
-        </Button>
+        <Button onClick={close}>Done</Button>
       </div>
     </div>
   );

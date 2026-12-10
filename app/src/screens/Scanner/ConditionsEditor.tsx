@@ -1,5 +1,6 @@
 /** Up to four conditions, all of which must hold. Values stay text until the run. */
 
+import { Plus, X } from "lucide-react";
 import { useId } from "react";
 
 import { Button } from "../../design/primitives";
@@ -73,6 +74,9 @@ export function ConditionsEditor({
             <input
               className="q-scan-input q-scan-value"
               aria-label="Value"
+              aria-describedby={
+                unit ? `${id}-unit-${String(d.key)}` : undefined
+              }
               aria-invalid={blank}
               inputMode="decimal"
               value={d.value}
@@ -84,6 +88,9 @@ export function ConditionsEditor({
               <input
                 className="q-scan-input q-scan-value"
                 aria-label="Second value"
+                aria-describedby={
+                  unit ? `${id}-unit-${String(d.key)}` : undefined
+                }
                 aria-invalid={d.value2.trim() === ""}
                 inputMode="decimal"
                 value={d.value2}
@@ -92,9 +99,16 @@ export function ConditionsEditor({
                 }}
               />
             )}
-            {unit !== undefined && <span className="q-scan-unit">{unit}</span>}
+            {unit !== undefined && (
+              <span className="q-scan-unit" id={`${id}-unit-${String(d.key)}`}>
+                {unit}
+              </span>
+            )}
             <Button
-              variant="quiet"
+              icon={X}
+              size="compact"
+              variant="destructive"
+
               aria-label={`Remove condition ${String(n)}`}
               onClick={() => {
                 onChange(drafts.filter((x) => x.key !== d.key));
@@ -107,6 +121,7 @@ export function ConditionsEditor({
       })}
       <div className="q-scan-row">
         <Button
+          icon={Plus}
           disabled={full}
           aria-describedby={full ? `${id}-max` : undefined}
           onClick={() => {

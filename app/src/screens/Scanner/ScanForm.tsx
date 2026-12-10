@@ -1,5 +1,6 @@
 /** The scan request: preset, universe, timeframe, conditions, sort, benchmark, Run. */
 
+import { ScanSearch } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "../../design/primitives";
@@ -213,7 +214,12 @@ export function ScanForm({
           </select>
         </label>
       )}
-      <Button type="submit" disabled={!canRun}>
+      <Button
+        icon={ScanSearch}
+        variant="primary"
+        type="submit"
+        disabled={!canRun}
+      >
         Run scan
       </Button>
     </form>

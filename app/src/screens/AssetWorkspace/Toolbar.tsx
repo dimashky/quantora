@@ -6,6 +6,7 @@
  * engine's own words when the engine refused extended hours (`bars.rth_only`).
  */
 
+import { PanelRight, RefreshCw, Search } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 
 import {
@@ -24,7 +25,6 @@ import { Chevron } from "../../shared/icons";
 import { RadioMenu } from "../../shared/RadioMenu";
 import { type Instrument, type Sessions, TIMEFRAMES } from "./data";
 import { instrumentName } from "./format";
-import { EvidenceGlyph, ReloadGlyph } from "./icons";
 import { IndicatorPicker, type IndicatorPickerProps } from "./IndicatorPicker";
 
 export interface ToolbarProps {
@@ -69,6 +69,26 @@ export function Toolbar(props: ToolbarProps) {
     onReload,
     reloading,
   } = props;
+  const timeframeFrame = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (timeframeFrame.current !== null) {
+        cancelAnimationFrame(timeframeFrame.current);
+        timeframeFrame.current = null;
+      }
+    };
+  }, [instrument?.id]);
+
+  const selectTimeframe = (next: Timeframe) => {
+    if (timeframeFrame.current !== null)
+      cancelAnimationFrame(timeframeFrame.current);
+    // Give the menu its close and focus work before starting a chart update.
+    timeframeFrame.current = requestAnimationFrame(() => {
+      timeframeFrame.current = null;
+      props.onTimeframe(next);
+    });
+  };
+
   const reasonId = useId();
   const locked = sessionsLockedReason !== null;
   // When the engine locks the toggle while it has focus (the user just asked for extended
@@ -85,205 +105,206 @@ export function Toolbar(props: ToolbarProps) {
 
   return (
     <div className="q-asset-toolbar" role="toolbar" aria-label="Chart">
-      <Menu>
-        <MenuTrigger asChild>
-          <button
-            type="button"
-            className="q-instrument-trigger"
-            aria-label={`Instrument: ${instrument?.symbol ?? "none"}`}
-          >
-            <span className="q-instrument-symbol">
-              {instrument?.symbol ?? "No instrument"}
-            </span>
-            {instrument && (
-              <span className="q-instrument-name">
-                {instrumentName(instrument)}
-              </span>
-            )}
-            <Chevron />
-          </button>
-        </MenuTrigger>
-        <MenuContent className="q-instrument-menu">
-          <MenuLabel>Instruments</MenuLabel>
-          {instruments.map((i) => (
-            <MenuItem
-              key={i.id}
-              onSelect={() => {
-                props.onInstrument(i.id);
-              }}
-              data-current={i.id === instrument?.id ? "" : undefined}
+      <div className="q-chart-control-group">
+        <Menu>
+          <MenuTrigger asChild>
+            <button
+              type="button"
+              className="q-instrument-trigger"
+              aria-label={`Instrument: ${instrument?.symbol ?? "none"}`}
             >
-              <span className="q-instrument-item-symbol">{i.symbol}</span>
-              <span className="q-instrument-item-name">
-                {instrumentName(i)}
+              <span className="q-instrument-symbol">
+                {instrument?.symbol ?? "No instrument"}
               </span>
-            </MenuItem>
-          ))}
-        </MenuContent>
-      </Menu>
+              {instrument && (
+                <span className="q-instrument-name">
+                  {instrumentName(instrument)}
+                </span>
+              )}
+              <Chevron />
+            </button>
+          </MenuTrigger>
+          <MenuContent className="q-instrument-menu">
+            <MenuLabel>Instruments</MenuLabel>
+            {instruments.map((i) => (
+              <MenuItem
+                key={i.id}
+                onSelect={() => {
+                  props.onInstrument(i.id);
+                }}
+                data-current={i.id === instrument?.id ? "" : undefined}
+              >
+                <span className="q-instrument-item-symbol">{i.symbol}</span>
+                <span className="q-instrument-item-name">
+                  {instrumentName(i)}
+                </span>
+              </MenuItem>
+            ))}
+          </MenuContent>
+        </Menu>
 
-      <span className="q-toolbar-rule" aria-hidden="true" />
-
-      <RadioMenu
-        label="Timeframe"
-        value={tf}
-        // Every timeframe: one with no data yet says so, and picking it offers its sync.
-        options={TIMEFRAMES.map((t) => ({
-          value: t,
-          label: t,
-          hint: timeframes.includes(t) ? undefined : "Not synced",
-        }))}
-        onChange={(t) => {
-          props.onTimeframe(t);
-        }}
-        trigger={
-          <Button
-            variant="quiet"
-            className="q-toolbar-menu"
-            aria-label={`Timeframe: ${tf}`}
-          >
-            {tf}
-            <Chevron />
-          </Button>
-        }
-        emptyLabel="No datasets yet"
-      />
-
-      <Tooltip
-        content={sessionsLockedReason ?? "Show pre- and post-market bars"}
-        describedBy={locked ? reasonId : undefined}
-      >
-        {/* A disabled button gets no pointer events or focus; while locked the wrapper
+        <RadioMenu
+          label="Timeframe"
+          value={tf}
+          // Every timeframe: one with no data yet says so, and picking it offers its sync.
+          options={TIMEFRAMES.map((t) => ({
+            value: t,
+            label: t,
+            hint: timeframes.includes(t) ? undefined : "Not synced",
+          }))}
+          onChange={selectTimeframe}
+          trigger={
+            <Button
+              size="compact"
+              className="q-toolbar-menu"
+              aria-label={`Timeframe: ${tf}`}
+            >
+              {tf}
+              <Chevron />
+            </Button>
+          }
+          emptyLabel="No datasets yet"
+        />
+      </div>
+      <div className="q-chart-control-group q-chart-options">
+        <Tooltip
+          content={sessionsLockedReason ?? "Show pre- and post-market bars"}
+          describedBy={locked ? reasonId : undefined}
+        >
+          {/* A disabled button gets no pointer events or focus; while locked the wrapper
             carries the tooltip and stands in for it (named, unavailable, described by the
             reason, once: the tooltip repeats it on screen only), and the disabled button
             inside is hidden from assistive tech. */}
-        <span
-          ref={hoursRef}
-          className="q-toggle-wrap"
-          tabIndex={locked ? 0 : -1}
-          onFocus={() => {
-            hoursFocused.current = true;
-          }}
-          onBlur={(event) => {
-            // Focus moved somewhere else (not lost to the page when the button disabled).
-            const next = event.relatedTarget;
-            if (next !== null && !event.currentTarget.contains(next))
-              hoursFocused.current = false;
-          }}
-          {...(locked && {
-            role: "button",
-            "aria-label": "Extended hours",
-            "aria-disabled": true,
-            "aria-pressed": false,
-          })}
-        >
-          <Toggle
-            pressed={!locked && sessions === "all"}
-            disabled={locked}
-            onPressedChange={(on) => {
-              props.onSessions(on ? "all" : "regular");
+          <span
+            ref={hoursRef}
+            className="q-toggle-wrap"
+            tabIndex={locked ? 0 : -1}
+            onFocus={() => {
+              hoursFocused.current = true;
             }}
-            aria-hidden={locked || undefined}
-            className="q-hours-toggle"
+            onBlur={(event) => {
+              // Focus moved somewhere else (not lost to the page when the button disabled).
+              const next = event.relatedTarget;
+              if (next !== null && !event.currentTarget.contains(next))
+                hoursFocused.current = false;
+            }}
+            {...(locked && {
+              role: "button",
+              "aria-label": "Extended hours",
+              "aria-disabled": true,
+              "aria-pressed": false,
+            })}
           >
-            Extended hours
-          </Toggle>
-        </span>
-      </Tooltip>
-      {locked && (
-        <span id={reasonId} className="q-visually-hidden">
-          {sessionsLockedReason}
-        </span>
-      )}
-
-      {props.indicatorPicker && <IndicatorPicker {...props.indicatorPicker} />}
-
-      {props.structure && (
-        <Tooltip content="Show support and resistance levels found in the bars on screen">
-          <Toggle
-            pressed={props.structure.on}
-            onPressedChange={props.structure.onChange}
-            className="q-hours-toggle q-structure-toggle"
-          >
-            Structure
-          </Toggle>
-        </Tooltip>
-      )}
-
-      {props.patterns && (
-        <Tooltip content="Show chart patterns found in the bars on screen: double tops and bottoms, head and shoulders, ranges and channels">
-          <Toggle
-            pressed={props.patterns.on}
-            onPressedChange={props.patterns.onChange}
-            className="q-hours-toggle q-patterns-toggle"
-          >
-            Patterns
-          </Toggle>
-        </Tooltip>
-      )}
-
-      {props.forecast && (
-        <Tooltip content="Draw one stored forecast past the last bar on screen">
-          <Toggle
-            pressed={props.forecast.on}
-            onPressedChange={props.forecast.onChange}
-            className="q-hours-toggle q-forecast-toggle"
-          >
-            Forecast
-          </Toggle>
-        </Tooltip>
-      )}
-
-      <span className="q-toolbar-fill" />
-
-      {onReload !== undefined && (
-        <Tooltip content="Reload the chart from local data">
-          <button
-            type="button"
-            className="q-icon-button q-press q-reload"
-            aria-label="Reload chart"
-            aria-busy={reloading}
-            onClick={onReload}
-          >
-            <ReloadGlyph />
-          </button>
-        </Tooltip>
-      )}
-
-      {following && (
-        <Tooltip content="New candles appear shortly after they close.">
-          <span className="q-follow" tabIndex={0}>
-            <span className="q-follow-dot" aria-hidden="true" />
-            Auto-sync
+            <Toggle
+              pressed={!locked && sessions === "all"}
+              disabled={locked}
+              onPressedChange={(on) => {
+                props.onSessions(on ? "all" : "regular");
+              }}
+              aria-hidden={locked || undefined}
+              className="q-hours-toggle"
+            >
+              Extended hours
+            </Toggle>
           </span>
         </Tooltip>
-      )}
+        {locked && (
+          <span id={reasonId} className="q-visually-hidden">
+            {sessionsLockedReason}
+          </span>
+        )}
 
-      <button
-        type="button"
-        className="q-command-hint"
-        aria-keyshortcuts="Meta+K"
-        onClick={() => {
-          usePalette.getState().show();
-        }}
-      >
-        Open anything
-        <kbd>⌘K</kbd>
-      </button>
+        {props.indicatorPicker && (
+          <IndicatorPicker {...props.indicatorPicker} />
+        )}
 
-      <Button
-        variant="quiet"
-        className="q-evidence-toggle"
-        aria-expanded={drawerOpen}
-        aria-controls={props.drawerId}
-        data-open={drawerOpen ? "" : undefined}
-        onClick={() => {
-          props.onDrawer(!drawerOpen);
-        }}
-      >
-        <EvidenceGlyph />
-        Insights
-      </Button>
+        {props.structure && (
+          <Tooltip content="Show support and resistance levels found in the bars on screen">
+            <Toggle
+              pressed={props.structure.on}
+              onPressedChange={props.structure.onChange}
+              className="q-hours-toggle q-structure-toggle"
+            >
+              Structure
+            </Toggle>
+          </Tooltip>
+        )}
+
+        {props.patterns && (
+          <Tooltip content="Show chart patterns found in the bars on screen: double tops and bottoms, head and shoulders, ranges and channels">
+            <Toggle
+              pressed={props.patterns.on}
+              onPressedChange={props.patterns.onChange}
+              className="q-hours-toggle q-patterns-toggle"
+            >
+              Patterns
+            </Toggle>
+          </Tooltip>
+        )}
+
+        {props.forecast && (
+          <Tooltip content="Draw one stored forecast past the last bar on screen">
+            <Toggle
+              pressed={props.forecast.on}
+              onPressedChange={props.forecast.onChange}
+              className="q-hours-toggle q-forecast-toggle"
+            >
+              Forecast
+            </Toggle>
+          </Tooltip>
+        )}
+      </div>
+      <div className="q-chart-control-group q-chart-tools">
+        {onReload !== undefined && (
+          <Tooltip content="Reload the chart from local data">
+            <button
+              type="button"
+              className="q-icon-button q-press q-reload"
+              aria-label="Reload chart"
+              aria-busy={reloading}
+              onClick={onReload}
+            >
+              <RefreshCw size={16} aria-hidden="true" />
+            </button>
+          </Tooltip>
+        )}
+
+        {following && (
+          <Tooltip content="New candles appear shortly after they close.">
+            <span className="q-follow" tabIndex={0}>
+              <span className="q-follow-dot" aria-hidden="true" />
+              Auto-sync
+            </span>
+          </Tooltip>
+        )}
+
+        <button
+          type="button"
+          className="q-command-hint"
+          aria-keyshortcuts="Meta+K"
+          onClick={() => {
+            usePalette.getState().show();
+          }}
+        >
+          <Search size={14} aria-hidden="true" />
+          Open anything
+          <kbd>⌘K</kbd>
+        </button>
+
+        <Button
+          size="compact"
+          icon={PanelRight}
+          className="q-evidence-toggle"
+          aria-expanded={drawerOpen}
+          aria-controls={props.drawerId}
+          data-open={drawerOpen ? "" : undefined}
+          onClick={() => {
+            props.onDrawer(!drawerOpen);
+          }}
+        >
+          Insights
+        </Button>
+      </div>
     </div>
   );
 }

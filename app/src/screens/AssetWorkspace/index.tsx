@@ -13,6 +13,8 @@
 
 import "./asset.css";
 
+import { ActivityMark, LoadingStatus } from "../../shared/Activity";
+
 import {
   type CSSProperties,
   useEffect,
@@ -578,6 +580,12 @@ export function AssetWorkspace() {
       >
         <div className="q-asset-stage" data-stale={stale ? "" : undefined}>
           {stage}
+          {shown && dataset && (stale || bars.isFetching) && (
+            <LoadingStatus
+              className="q-chart-fetch"
+              label={stale ? "Fetching bars" : "Refreshing bars"}
+            />
+          )}
         </div>
         <div className="q-drawer-slot">
           <EvidenceDrawer
@@ -700,7 +708,10 @@ function StageLoading() {
       aria-label="Loading bars"
       data-testid="chart-skeleton"
     >
-      <span className="q-visually-hidden">Loading bars…</span>
+      <span className="q-chart-wait-label q-activity-line">
+        <ActivityMark />
+        Loading bars…
+      </span>
       <svg
         className="q-skeleton-price"
         viewBox="0 0 100 100"

@@ -18,6 +18,13 @@ export const SCREENS = [
 ] as const;
 export type Screen = (typeof SCREENS)[number];
 
+export const SETTINGS_TABS = ["settings", "models", "system", "data"] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
+
+export function isSettingsTab(screen: string): screen is SettingsTab {
+  return SETTINGS_TABS.some((tab) => tab === screen);
+}
+
 export const SCREEN_LABELS: Readonly<Record<Screen, string>> = {
   dashboard: "Dashboard",
   asset: "Asset",

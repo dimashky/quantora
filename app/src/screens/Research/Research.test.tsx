@@ -5,11 +5,13 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useEngineStatus } from "../../state/engineStatus";
+import { useSystem } from "../../state/system";
 import { COPY } from "./copy";
 import { Research } from "./index";
 
@@ -103,9 +105,10 @@ function engine(s: Scenario) {
       });
     }
     if (path === "/research/sessions") {
-      return Promise.resolve([
-        { id: "s1", title: "BTC trend", created: 1, updated: 2 },
-      ]);
+      const q = (opts as { query?: { q?: string } }).query?.q;
+      return Promise.resolve(
+        q ? [] : [{ id: "s1", title: "BTC trend", created: 1, updated: 2 }],
+      );
     }
     if (path === "/research/sessions/{session_id}") {
       return Promise.resolve({
@@ -128,12 +131,14 @@ function engine(s: Scenario) {
         report: s.report ?? null,
         rendered_md: "# md",
         validator: null,
-        task_id: s.awaiting === true ? "t1" : null,
+        task_id: s.status === "running" ? "t1" : null,
       });
     }
     if (path === "/tasks/{task_id}") {
       return Promise.resolve({
         id: "t1",
+        progress: 0.5,
+        notes: [],
         state: s.awaiting === true ? "awaiting_confirmation" : "running",
         result: {
           kind: "research_confirm",
@@ -172,10 +177,37 @@ function mount() {
 afterEach(() => {
   cleanup();
   useEngineStatus.getState().reset();
+  useSystem.getState().reset();
   apiCall.mockReset();
 });
 
 describe("Research screen", () => {
+  it("keeps the selected conversation accessible after clearing a search", async () => {
+    engine({});
+    mount();
+    const history = within(
+      screen.getByRole("complementary", { name: COPY.history }),
+    );
+    const saved = await history.findByRole("button", { name: "BTC trend" });
+    expect(saved.querySelector("time")?.dateTime).toBe(
+      "1970-01-01T00:00:00.002Z",
+    );
+    fireEvent.click(saved);
+
+    const search = history.getByRole("searchbox", { name: COPY.searchHistory });
+    fireEvent.change(search, { target: { value: "unmatched" } });
+    expect(await history.findByText("No matching conversations")).toBeTruthy();
+    expect(history.queryByRole("button", { name: "BTC trend" })).toBeNull();
+
+    fireEvent.click(history.getByRole("button", { name: "Clear search" }));
+    expect(document.activeElement).toBe(search);
+    expect(
+      (await history.findByRole("button", { name: "BTC trend" })).getAttribute(
+        "aria-current",
+      ),
+    ).toBe("true");
+  });
+
   it("says why AI is off and still lets a question be asked", async () => {
     const asked: unknown[] = [];
     engine({ blockedBy: "llm.needs_hybrid", asked });
@@ -219,6 +251,20 @@ describe("Research screen", () => {
     expect(
       screen.getByLabelText<HTMLTextAreaElement>("Research question").value,
     ).toBe(COPY.examples[0]);
+  });
+
+  it("uses the engine's live description while collecting evidence", async () => {
+    engine({ status: "running" });
+    useSystem.getState().setTaskMessage("t1", "Collecting evidence.");
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "BTC trend" }));
+    expect(await screen.findByText("Collecting evidence.")).toBeTruthy();
+    const meter = screen.getByRole("progressbar", {
+      name: "Research progress",
+    });
+    await waitFor(() => {
+      expect(meter.getAttribute("aria-valuenow")).toBe("50");
+    });
   });
 
   it("shows the preview and waits for a confirmation", async () => {

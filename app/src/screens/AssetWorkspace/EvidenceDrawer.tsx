@@ -275,6 +275,7 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
           type="button"
           className="q-icon-button q-press"
           aria-label="Close insights"
+          title="Close insights"
           onClick={props.onClose}
         >
           <Close />

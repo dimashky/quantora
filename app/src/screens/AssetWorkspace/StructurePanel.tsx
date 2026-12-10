@@ -8,8 +8,10 @@
  * written out. A missing number reads "n/a".
  */
 
+import { RotateCw } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { LoadingStatus } from "../../shared/Activity";
 import { Button } from "../../design/primitives";
 import type { Timeframe } from "../../engine/bars";
 import {
@@ -101,9 +103,10 @@ function LevelsBlock({
     return <p className="q-ev-empty">No bars to calculate from.</p>;
   if (levels.state === "loading")
     return (
-      <p className="q-ev-empty" role="status">
-        Calculating support and resistance for the bars on the chart...
-      </p>
+      <LoadingStatus
+        className="q-ev-empty"
+        label="Calculating support and resistance for the bars on the chart..."
+      />
     );
   if (levels.state === "error") {
     const hint = (levels.error as { hint?: string | null }).hint;
@@ -111,7 +114,12 @@ function LevelsBlock({
       <div className="q-ev-error" role="alert">
         <p>{levels.error.message}</p>
         {hint ? <p className="q-ev-note">{hint}</p> : null}
-        <Button variant="quiet" onClick={levels.retry}>
+        <Button
+          icon={RotateCw}
+          variant="default"
+          size="compact"
+          onClick={levels.retry}
+        >
           Try again
         </Button>
       </div>
@@ -295,9 +303,10 @@ function PatternsBlock({
     return <p className="q-ev-empty">No bars to look for patterns in.</p>;
   if (result.state === "loading")
     return (
-      <p className="q-ev-empty" role="status">
-        Looking for chart patterns in the bars on the chart...
-      </p>
+      <LoadingStatus
+        className="q-ev-empty"
+        label="Looking for chart patterns in the bars on the chart..."
+      />
     );
   if (result.state === "error") {
     const hint = (result.error as { hint?: string | null }).hint;
@@ -305,7 +314,12 @@ function PatternsBlock({
       <div className="q-ev-error" role="alert">
         <p>{result.error.message}</p>
         {hint ? <p className="q-ev-note">{hint}</p> : null}
-        <Button variant="quiet" onClick={result.retry}>
+        <Button
+          icon={RotateCw}
+          variant="default"
+          size="compact"
+          onClick={result.retry}
+        >
           Try again
         </Button>
       </div>

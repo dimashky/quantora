@@ -1,11 +1,19 @@
 /**
- * The chat input: one rounded box with a field that grows with what you type and a round send
- * button inside it. Enter sends, Shift+Enter adds a line, and a hint says so.
+ * The chat input grows with what you type and keeps the send button inside it.
+ * Enter sends, and Shift+Enter adds a line.
  */
 
+import { ArrowUp } from "lucide-react";
 import "./chat.css";
+import { ActivityMark } from "../Activity";
 
-import { type Ref, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import {
+  type Ref,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+} from "react";
 
 const MAX_HEIGHT = 160;
 
@@ -36,6 +44,7 @@ export function Composer({
   inputRef?: Ref<HTMLTextAreaElement>;
   maxLength?: number;
 }) {
+  const hintId = useId();
   const own = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(
     inputRef,
@@ -64,6 +73,7 @@ export function Composer({
           ref={own}
           className="q-composer"
           aria-label={label}
+          aria-describedby={hintId}
           placeholder={placeholder}
           value={value}
           maxLength={maxLength}
@@ -91,23 +101,12 @@ export function Composer({
           title={busy ? busyLabel : sendLabel}
           disabled={disabled || busy || empty}
         >
-          {busy ? (
-            <span className="q-send-spin" aria-hidden="true" />
-          ) : (
-            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path
-                d="M8 13V3M3.5 7.5 8 3l4.5 4.5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          )}
+          {busy ? <ActivityMark /> : <ArrowUp size={16} aria-hidden="true" />}
         </button>
       </form>
-      <p className="q-composer-hint">{hint}</p>
+      <p id={hintId} className="q-composer-hint">
+        {hint}
+      </p>
     </div>
   );
 }

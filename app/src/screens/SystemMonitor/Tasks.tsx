@@ -184,7 +184,8 @@ export function Tasks() {
                     {taskActions(t.state).map((a) => (
                       <Button
                         key={a}
-                        variant="quiet"
+                        size="compact"
+                        variant={a === "cancel" ? "destructive" : "default"}
                         className="q-task-action"
                         disabled={
                           action.isPending && action.variables.id === t.id

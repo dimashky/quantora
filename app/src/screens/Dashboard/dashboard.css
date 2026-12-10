@@ -7,11 +7,11 @@
 
 .q-dash {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: var(--q-space-4);
+  grid-template-columns: minmax(0, 1fr) minmax(272px, 320px);
+  gap: var(--q-space-5);
   height: 100%;
   min-height: 0;
-  padding: var(--q-space-4);
+  padding: var(--q-page-gutter);
   overflow-y: auto;
 }
 
@@ -30,13 +30,13 @@
 .q-dash-main {
   width: 100%;
   max-width: 960px;
-  justify-self: center;
+  justify-self: start;
 }
 
 .q-dash-section {
   padding: var(--q-space-4);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-card);
+  border-radius: var(--q-radius);
   background: var(--q-deep-slate);
   box-shadow: var(--q-elev-card);
 }
@@ -44,8 +44,8 @@
 .q-dash-heading {
   margin: 0;
   color: var(--q-snow);
-  font-size: var(--q-text-14);
-  line-height: var(--q-leading-14);
+  font-size: var(--q-text-16);
+  line-height: var(--q-leading-16);
   font-weight: 600;
 }
 
@@ -84,7 +84,7 @@
   min-height: 44px;
   padding: var(--q-space-2);
   border: 0;
-  border-radius: var(--q-radius-control);
+  border-radius: var(--q-radius);
   background: none;
   color: var(--q-snow);
   font: inherit;

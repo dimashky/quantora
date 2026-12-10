@@ -11,8 +11,10 @@
  * number is written. A missing number reads "n/a".
  */
 
+import { RotateCw } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 
+import { LoadingStatus } from "../../shared/Activity";
 import { Button } from "../../design/primitives";
 import type { Timeframe } from "../../engine/bars";
 import type { Instrument } from "./data";
@@ -98,9 +100,10 @@ function Body({
   if (result.state === "idle" || chosen.length === 0) return null;
   if (result.state === "loading")
     return (
-      <p className="q-ev-empty q-stats-block" role="status">
-        Comparing returns...
-      </p>
+      <LoadingStatus
+        className="q-ev-empty q-stats-block"
+        label="Comparing returns..."
+      />
     );
   if (result.state === "error") {
     const hint = (result.error as { hint?: string | null }).hint;
@@ -108,7 +111,12 @@ function Body({
       <div className="q-ev-error q-stats-block" role="alert">
         <p>{result.error.message}</p>
         {hint ? <p className="q-ev-note">{hint}</p> : null}
-        <Button variant="quiet" onClick={result.retry}>
+        <Button
+          icon={RotateCw}
+          variant="default"
+          size="compact"
+          onClick={result.retry}
+        >
           Try again
         </Button>
       </div>

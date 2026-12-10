@@ -199,11 +199,7 @@ export function Issues({ preset }: { preset?: DataPreset | undefined }) {
             ))}
           </select>
         </label>
-        {filtered && (
-          <Button variant="quiet" className="q-issues-clear" onClick={clear}>
-            Clear filters
-          </Button>
-        )}
+        {filtered && <Button onClick={clear}>Clear filters</Button>}
       </div>
       <VirtualGrid<Issue>
         // A new set of filters is a new list: focus and scroll start at the top.

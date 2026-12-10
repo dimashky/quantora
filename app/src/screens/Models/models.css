@@ -5,10 +5,10 @@
 .q-models {
   display: flex;
   flex-direction: column;
-  gap: var(--q-space-4);
+  gap: var(--q-space-5);
   height: 100%;
   min-height: 0;
-  padding: var(--q-space-4);
+  padding: var(--q-page-gutter);
   overflow: auto;
 }
 
@@ -30,19 +30,35 @@
   list-style: none;
 }
 
+.q-models-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+}
+
 .q-models-card {
   display: flex;
   flex-direction: column;
   gap: var(--q-space-2);
-  padding-bottom: var(--q-space-3);
-  border-bottom: 1px solid var(--q-hairline);
+  padding: var(--q-space-4);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius);
+  background: var(--q-deep-slate);
 }
 
 .q-models-name,
 .q-models-heading {
   margin: 0;
-  font-size: var(--q-text-14);
-  font-weight: 550;
+  font-size: var(--q-text-16);
+  line-height: var(--q-leading-16);
+  font-weight: 600;
+}
+
+.q-models-pool {
+  padding: var(--q-space-2) var(--q-space-3);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius);
+  background: var(--q-deep-slate);
+  font-variant-numeric: tabular-nums;
 }
 
 .q-models-actions {
@@ -70,32 +86,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.q-models-meter {
-  display: block;
-  position: relative;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--q-hairline);
-}
-
-.q-models-meter-fill {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  border-radius: 2px;
-  background: var(--q-snow);
-}
-
-.q-models-meter-fill[data-busy] {
-  width: 35%;
-  background: linear-gradient(
-    90deg,
-    transparent 35%,
-    color-mix(in srgb, var(--q-snow) 70%, transparent) 50%,
-    transparent 65%
-  );
-  background-size: 200% 100%;
-  animation: q-shimmer 1.8s ease-in-out infinite;
+.q-models-status {
+  margin: var(--q-space-1) 0 var(--q-space-2);
+  font-weight: 500;
 }

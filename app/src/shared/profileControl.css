@@ -10,7 +10,7 @@
   margin: 0 0 var(--q-space-3);
   padding: 6px var(--q-space-3);
   border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius-card);
+  border-radius: var(--q-radius);
   background: var(--q-night);
   color: var(--q-snow);
   font: inherit;

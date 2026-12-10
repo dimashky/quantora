@@ -3,15 +3,23 @@
  * Every assistant turn is a run card that follows its run until it ends.
  */
 
+import { Send, Square, X } from "lucide-react";
 import "../../shared/chat/chat.css";
 import "./research.css";
 
 import { useEffect, useRef, useState } from "react";
 
+import {
+  ActivityMark,
+  LoadingStatus,
+  ProgressMeter,
+} from "../../shared/Activity";
 import { Button } from "../../design/primitives";
 import { Composer } from "../../shared/chat/Composer";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { ErrorState } from "../../shared/states";
+import { useSystem } from "../../state/system";
+import { ConversationHistory } from "./ConversationHistory";
 import { COPY } from "./copy";
 import { Report } from "./Report";
 import {
@@ -24,7 +32,6 @@ import {
   useLlmStatus,
   useRun,
   useSession,
-  useSessions,
   useTaskResult,
 } from "./research";
 
@@ -58,22 +65,48 @@ function RunCard({ runId }: { runId: string }) {
   const run = useRun(runId);
   const taskId = run.data?.task_id;
   const task = useTaskResult(taskId);
+  const message = useSystem((s) =>
+    taskId ? s.taskMessages[taskId] : undefined,
+  );
   const confirm = useConfirm();
   const cancel = useCancelRun();
   if (run.isError)
     return <ErrorState error={run.error} retry={() => void run.refetch()} />;
-  if (!run.data) return <p aria-busy="true">{COPY.loading}</p>;
+  if (!run.data)
+    return <LoadingStatus className="q-run-note" label={COPY.loading} />;
   const status = String(run.data.run.status);
   const awaiting = task.data?.state === "awaiting_confirmation";
   const preview = (task.data?.result ?? {}) as Preview;
   const report = run.data.report as ReportData | null;
+  const progress = task.data?.progress ?? 0;
+  const at = stepIndex(progress);
+  const paused = task.data?.state === "paused";
+  const queued = task.data?.state === "queued";
+  const waiting = task.data?.state === "waiting_resources";
+  const label = paused
+    ? "Research paused"
+    : waiting
+      ? "Waiting for resources"
+      : queued
+        ? "Research queued"
+        : (message ?? "Research in progress…");
   return (
     <section className="q-run" aria-live="polite" aria-label="Research run">
       {status === "running" && !awaiting && (
-        <div className="q-run-progress">
+        <div className="q-run-progress q-result-arrive">
+          <p className="q-run-note q-activity-line">
+            {!paused && <ActivityMark />}
+            <span key={label} className="q-result-arrive">
+              {label}
+            </span>
+          </p>
+          <ProgressMeter
+            label="Research progress"
+            fraction={progress > 0 ? progress : undefined}
+            paused={paused}
+          />
           <ol className="q-run-steps" aria-label={COPY.working}>
             {STEP_ORDER.map((step, i) => {
-              const at = stepIndex(task.data?.progress ?? 0);
               const state = i < at ? "done" : i === at ? "active" : "todo";
               return (
                 <li
@@ -92,7 +125,8 @@ function RunCard({ runId }: { runId: string }) {
           )}
           {taskId && (
             <Button
-              variant="quiet"
+              size="compact"
+              icon={Square}
               onClick={() => {
                 cancel.mutate(taskId);
               }}
@@ -103,7 +137,11 @@ function RunCard({ runId }: { runId: string }) {
         </div>
       )}
       {awaiting && (
-        <div className="q-confirm" role="group" aria-label={COPY.confirmTitle}>
+        <div
+          className="q-confirm q-result-arrive"
+          role="group"
+          aria-label={COPY.confirmTitle}
+        >
           <h3>{COPY.confirmTitle}</h3>
           <p>{COPY.confirmBody}</p>
           <details>
@@ -132,6 +170,8 @@ function RunCard({ runId }: { runId: string }) {
           )}
           <div className="q-run-confirm-actions">
             <Button
+              variant="primary"
+              icon={Send}
               onClick={() => {
                 confirm.mutate(runId);
               }}
@@ -142,7 +182,7 @@ function RunCard({ runId }: { runId: string }) {
             </Button>
             {taskId && (
               <Button
-                variant="quiet"
+                icon={X}
                 onClick={() => {
                   cancel.mutate(taskId);
                 }}
@@ -179,9 +219,7 @@ export function Research() {
   const [pending, setPending] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [activeRun, setActiveRun] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
-  const sessions = useSessions(search);
   const session = useSession(sessionId);
   const llm = useLlmStatus();
   const ask = useAsk();
@@ -238,53 +276,13 @@ export function Research() {
 
   return (
     <div className="q-research">
-      <aside className="q-research-side" aria-label={COPY.history}>
-        <Button
-          variant="quiet"
-          onClick={() => {
-            resetTo(null);
-          }}
-        >
-          {COPY.newSession}
-        </Button>
-        <input
-          className="q-input"
-          type="search"
-          aria-label={COPY.searchHistory}
-          placeholder={COPY.searchHistory}
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-          }}
-        />
-        <ul className="q-research-list">
-          {sessions.data?.length === 0 && (
-            <li className="q-research-none">{COPY.noHistory}</li>
-          )}
-          {sessions.data?.map((s) => (
-            <li key={s.id}>
-              <button
-                type="button"
-                className="q-press q-research-item"
-                aria-current={s.id === sessionId ? "true" : undefined}
-                onClick={() => {
-                  resetTo(s.id);
-                }}
-              >
-                {s.title}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <Button
-          variant="quiet"
-          onClick={() => {
-            setConfirmClear(true);
-          }}
-        >
-          {COPY.clear}
-        </Button>
-      </aside>
+      <ConversationHistory
+        currentId={sessionId}
+        onOpen={resetTo}
+        onClear={() => {
+          setConfirmClear(true);
+        }}
+      />
       <section className="q-research-main" aria-label={COPY.title}>
         <div className="q-thread" ref={threadRef}>
           {empty && (
@@ -322,9 +320,10 @@ export function Research() {
               {activeRun !== null && !known.has(activeRun) ? (
                 <RunCard runId={activeRun} />
               ) : (
-                <p className="q-run-note" aria-busy="true">
-                  {COPY.working}
-                </p>
+                <LoadingStatus
+                  className="q-run-note"
+                  label="Starting research…"
+                />
               )}
             </div>
           )}

@@ -1,0 +1,105 @@
+.q-activity-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--q-space-2);
+  min-width: 0;
+}
+
+.q-activity-mark {
+  --q-activity-size: 16px;
+
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--q-activity-size);
+  height: var(--q-activity-size);
+  color: var(--q-accent);
+}
+
+.q-activity-mark::before,
+.q-activity-mark[data-large]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-top-color: currentColor;
+  border-inline-end-color: currentColor;
+  border-radius: 50%;
+  animation: q-activity-spin 900ms linear infinite;
+}
+
+.q-activity-mark[data-large] {
+  --q-activity-size: 48px;
+}
+
+.q-activity-mark[data-large]::before {
+  animation-duration: 1.5s;
+}
+
+.q-activity-mark[data-large]::after {
+  inset: 9px;
+  border-width: 1px;
+  border-inline-end-color: transparent;
+  animation-direction: reverse;
+  animation-duration: 1.1s;
+}
+
+.q-activity-meter {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--q-hairline);
+}
+
+.q-activity-meter-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--q-accent);
+  transform: scaleX(var(--q-activity-fraction, 0));
+  transform-origin: left center;
+  transition: transform var(--q-dur-slow) var(--q-ease-settle);
+}
+
+.q-activity-meter[data-indeterminate] .q-activity-meter-fill {
+  width: 30%;
+  transform: translateX(-100%);
+  animation: q-activity-sweep 1.5s var(--q-ease-settle) infinite;
+}
+
+.q-activity-meter[data-paused] .q-activity-meter-fill {
+  background: var(--q-mist);
+  transition: none;
+}
+
+.q-activity-meter[data-paused][data-indeterminate] .q-activity-meter-fill {
+  transform: none;
+  animation: none;
+}
+
+@keyframes q-activity-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes q-activity-sweep {
+  to {
+    transform: translateX(335%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-activity-mark::before,
+  .q-activity-mark[data-large]::after,
+  .q-activity-meter[data-indeterminate] .q-activity-meter-fill {
+    animation: none;
+  }
+
+  .q-activity-meter[data-indeterminate] .q-activity-meter-fill {
+    transform: none;
+  }
+}

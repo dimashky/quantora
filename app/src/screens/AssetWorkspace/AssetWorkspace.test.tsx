@@ -964,14 +964,14 @@ describe("AssetWorkspace", () => {
     await waitFor(() => {
       expect(calls.some((c) => c.args.tf === "1D")).toBe(true);
     });
-    // The 1h chart is still on screen, marked stale, with no loading message.
+    // The 1h chart is still on screen, marked stale while the new bars fetch.
     const chart = screen.getByTestId("chart");
     expect(chart.dataset.tf).toBe("1h");
     expect(chart.dataset.bars).toBe("100");
     expect(
       container.querySelector(".q-asset-stage[data-stale]"),
     ).not.toBeNull();
-    expect(screen.queryByText("Loading bars…")).toBeNull();
+    expect(screen.getByRole("status", { name: "Fetching bars" })).toBeTruthy();
     expect(screen.queryByTestId("chart-skeleton")).toBeNull();
 
     act(() => {
@@ -979,9 +979,12 @@ describe("AssetWorkspace", () => {
     });
     await waitFor(() => {
       expect(screen.getByTestId("chart").dataset.tf).toBe("1D");
+      expect(screen.getByTestId("chart").dataset.bars).toBe("30");
+      expect(container.querySelector(".q-asset-stage[data-stale]")).toBeNull();
+      expect(
+        screen.queryByRole("status", { name: "Fetching bars" }),
+      ).toBeNull();
     });
-    expect(screen.getByTestId("chart").dataset.bars).toBe("30");
-    expect(container.querySelector(".q-asset-stage[data-stale]")).toBeNull();
   });
 
   it("data.updated outside window does not refetch", async () => {

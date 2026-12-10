@@ -6,6 +6,8 @@
 
 import { expect, type Page, test } from "@playwright/test";
 
+import { openScreen } from "./navigation";
+
 /** Console errors, CSP reports and uncaught exceptions seen by the page. */
 function watchProblems(page: Page): string[] {
   const problems: string[] = [];
@@ -17,21 +19,13 @@ function watchProblems(page: Page): string[] {
   return problems;
 }
 
-async function open(page: Page, name: string): Promise<void> {
-  await page
-    .getByRole("toolbar", { name: "Screens" })
-    .getByRole("button", { name })
-    .click();
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-}
-
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
 
 test("dashboard opens without console errors", async ({ page }) => {
   const problems = watchProblems(page);
-  await open(page, "Dashboard");
+  await openScreen(page, "Dashboard");
   const empty = page.getByText("No watchlists yet — Add a symbol");
   await expect(
     empty.or(page.getByRole("region", { name: "Markets you follow" })),
@@ -42,7 +36,7 @@ test("dashboard opens without console errors", async ({ page }) => {
 
 test("watchlists opens without console errors", async ({ page }) => {
   const problems = watchProblems(page);
-  await open(page, "Watchlists");
+  await openScreen(page, "Watchlists");
   await expect(page.getByRole("button", { name: "New list" })).toBeVisible();
   await page.waitForTimeout(500);
   expect(problems).toEqual([]);
@@ -50,7 +44,7 @@ test("watchlists opens without console errors", async ({ page }) => {
 
 test("every data tab opens without console errors", async ({ page }) => {
   const problems = watchProblems(page);
-  await open(page, "Data");
+  await openScreen(page, "Data");
   for (const tab of [
     "Providers",
     "Sync jobs",
@@ -72,7 +66,7 @@ test("every data tab opens without console errors", async ({ page }) => {
 
 test("settings opens without console errors", async ({ page }) => {
   const problems = watchProblems(page);
-  await open(page, "Settings");
+  await openScreen(page, "Settings");
   await expect(page.getByRole("radiogroup", { name: "Theme" })).toBeVisible();
   await page.waitForTimeout(500);
   expect(problems).toEqual([]);
@@ -82,7 +76,7 @@ test("the asset screen opens DEMO 1h without console errors", async ({
   page,
 }) => {
   const problems = watchProblems(page);
-  await open(page, "Asset");
+  await openScreen(page, "Asset");
   await page.getByRole("button", { name: /^Instrument: / }).click();
   await page.getByRole("menuitem", { name: /^DEMO/ }).click();
   await page.getByRole("button", { name: /^Timeframe: / }).click();

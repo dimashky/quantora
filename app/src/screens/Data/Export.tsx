@@ -6,6 +6,8 @@
  * raw, with a provenance file beside them (the engine's doing).
  */
 
+import { ActivityMark, ProgressMeter } from "../../shared/Activity";
+import { Download } from "lucide-react";
 import { type SubmitEvent, useId, useState } from "react";
 
 import { Button } from "../../design/primitives";
@@ -335,7 +337,13 @@ export function Export() {
       {start.error !== null && <ErrorState error={start.error} />}
 
       <div className="q-import-actions">
-        <Button type="submit" disabled={!ready} aria-busy={start.isPending}>
+        <Button
+          icon={Download}
+          variant="primary"
+          type="submit"
+          disabled={!ready}
+          aria-busy={start.isPending}
+        >
           {native ? "Export…" : "Export"}
         </Button>
       </div>
@@ -363,15 +371,19 @@ function ExportProgress({ task }: { task: TaskRecord | undefined }) {
       {active && (
         <div className="q-import-progress">
           <span className="q-sync-state-line">
-            <span>{message ?? "Exporting"}</span>
-            <span className="q-data-figures">{`${String(Math.round(task.progress * 100))}%`}</span>
+            <span className="q-activity-line">
+              {task.state === "running" && <ActivityMark />}
+              {message ?? "Exporting"}
+            </span>
+            {task.progress > 0 && (
+              <span className="q-data-figures">{`${String(Math.round(task.progress * 100))}%`}</span>
+            )}
           </span>
-          <span className="q-sync-meter" aria-hidden="true">
-            <span
-              className="q-sync-meter-fill"
-              style={{ width: `${String(task.progress * 100)}%` }}
-            />
-          </span>
+          <ProgressMeter
+            label="Export progress"
+            fraction={task.progress > 0 ? task.progress : undefined}
+            paused={task.state === "paused"}
+          />
         </div>
       )}
       {task?.state === "failed" && task.error !== null && (

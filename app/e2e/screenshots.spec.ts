@@ -13,6 +13,8 @@ import path from "node:path";
 
 import { expect, type Page, test } from "@playwright/test";
 
+import { openScreen } from "./navigation";
+
 const OUT = path.resolve(import.meta.dirname, "../../docs/design");
 const THEMES = ["dark", "daylight"] as const;
 const ONBOARDING = process.env.QUANTORA_HARNESS_DATA === "onboarding";
@@ -38,14 +40,6 @@ async function switchTheme(
 
 async function restoreDark(page: Page): Promise<void> {
   await switchTheme(page, "dark");
-}
-
-async function openScreen(page: Page, name: string): Promise<void> {
-  await page
-    .getByRole("toolbar", { name: "Screens" })
-    .getByRole("button", { name })
-    .click();
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 }
 
 /** For each theme: switch, reopen the screen (`show`), let it settle, shoot. */

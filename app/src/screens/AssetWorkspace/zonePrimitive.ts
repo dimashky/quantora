@@ -26,6 +26,8 @@ export interface Zone {
   p0: number;
   p1: number;
   title: string;
+  /** This zone's colour; the primitive's own when absent. */
+  color?: string;
 }
 
 type Canvas = Parameters<IPrimitivePaneRenderer["draw"]>[0];
@@ -89,9 +91,10 @@ export class ZonesPrimitive implements ISeriesPrimitive {
           const top = Math.min(y0, y1) * vr;
           const w = Math.abs(x1 - x0) * hr;
           const h = Math.abs(y1 - y0) * vr;
-          ctx.fillStyle = withAlpha(this.color, ZONE_ALPHA);
+          const color = z.color ?? this.color;
+          ctx.fillStyle = withAlpha(color, ZONE_ALPHA);
           ctx.fillRect(left, top, w, h);
-          ctx.strokeStyle = this.color;
+          ctx.strokeStyle = color;
           ctx.lineWidth = Math.max(1, hr);
           ctx.setLineDash([4 * hr, 3 * hr]);
           ctx.strokeRect(left, top, w, h);

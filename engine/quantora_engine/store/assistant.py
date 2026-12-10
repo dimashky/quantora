@@ -92,13 +92,14 @@ class AssistantStore:
         label: str,
         session_id: str | None,
         evidence_ids: list[str],
+        color: str = "amber",
     ) -> dict[str, Any]:
         did = uuid.uuid4().hex[:12]
         now = self._now()
         with self._db.tx() as conn:
             conn.execute(
                 "INSERT INTO chart_drawings (id, instrument_id, tf, shape, points_json, label, "
-                "session_id, evidence_json, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "session_id, evidence_json, ts, color) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     did,
                     instrument_id,
@@ -109,6 +110,7 @@ class AssistantStore:
                     session_id,
                     json.dumps(evidence_ids),
                     now,
+                    color,
                 ),
             )
         drawing = self.drawing(did)
@@ -118,7 +120,7 @@ class AssistantStore:
     def drawing(self, did: str) -> dict[str, Any] | None:
         rows = self._db.execute(
             "SELECT id, instrument_id, tf, shape, points_json, label, created_by, session_id, "
-            "evidence_json, deleted, ts FROM chart_drawings WHERE id = ?",
+            "evidence_json, deleted, ts, color FROM chart_drawings WHERE id = ?",
             (did,),
         )
         return _drawing(rows[0]) if rows else None
@@ -126,7 +128,7 @@ class AssistantStore:
     def drawings(self, instrument_id: int, tf: str | None = None) -> list[dict[str, Any]]:
         sql = (
             "SELECT id, instrument_id, tf, shape, points_json, label, created_by, session_id, "
-            "evidence_json, deleted, ts FROM chart_drawings "
+            "evidence_json, deleted, ts, color FROM chart_drawings "
             "WHERE instrument_id = ? AND deleted = 0"
         )
         args: tuple[Any, ...] = (instrument_id,)

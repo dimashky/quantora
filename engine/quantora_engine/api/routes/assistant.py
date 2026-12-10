@@ -57,6 +57,7 @@ class DrawingOut(BaseModel):
     session_id: str | None
     evidence_ids: list[str]
     ts: int
+    color: str
 
 
 @router.post("/assistant/sessions", status_code=201, response_model=AssistantSessionOut)

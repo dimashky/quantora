@@ -13,10 +13,11 @@ import { Button } from "../../../design/primitives";
 import { api } from "../../../engine/client";
 import type { Timeframe } from "../../../engine/bars";
 import { Composer } from "../../../shared/chat/Composer";
+import { useChartColors } from "../../../shared/chartColors";
 import { useUi } from "../../../state/ui";
 import { useLlmStatus } from "../../Research/research";
 import { useDrawerTab } from "../drawerTab";
-import type { Drawing } from "../drawings";
+import { type Drawing, drawingColor } from "../drawings";
 import type { Layout } from "../layout";
 import {
   type Applied,
@@ -63,6 +64,7 @@ interface Turn {
 export function AssistantPanel(props: AssistantPanelProps) {
   const { instrumentId, tf, source, datasetKey, layout } = props;
   const llm = useLlmStatus();
+  const palette = useChartColors();
   const apiHooks = useAssistantApi();
   const drawings = useDrawings(instrumentId, tf);
   const pin = useUi((s) => s.assetPin);
@@ -456,7 +458,13 @@ export function AssistantPanel(props: AssistantPanelProps) {
             {items.map((d: Drawing) => (
               <li key={d.id}>
                 <span>
-                  {COPY.aiDrawn}: {d.shape} · {d.label}
+                  <span
+                    className="q-asst-swatch"
+                    aria-hidden="true"
+                    style={{ background: drawingColor(d.color, palette) }}
+                  />
+                  {COPY.aiDrawn}: {d.color ? `${d.color} ` : ""}
+                  {d.shape} · {d.label}
                   {d.points[0] ? ` · ${String(d.points[0].price)}` : ""}
                 </span>
                 <Button

@@ -12,7 +12,13 @@ import numpy as np
 import pyarrow as pa
 
 from quantora_engine.analysis.registry import REGISTRY, Spec, validate_specs
-from quantora_engine.assistant.schemas import MAX_LABEL, Action, IndicatorState, ViewState
+from quantora_engine.assistant.schemas import (
+    DEFAULT_COLOR,
+    MAX_LABEL,
+    Action,
+    IndicatorState,
+    ViewState,
+)
 from quantora_engine.context import EngineContext
 from quantora_engine.core.errors import EngineError
 from quantora_engine.data.providers.base import TF_MS
@@ -131,6 +137,7 @@ def _draw(
         label=label,
         session_id=session_id,
         evidence_ids=cited,
+        color=a.color or DEFAULT_COLOR,
     )
     return {"type": "draw", "drawing": drawing}
 

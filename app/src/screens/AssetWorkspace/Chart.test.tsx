@@ -17,6 +17,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { CANVAS_FONT } from "../../design/tokens";
 import type { BarsPage } from "../../engine/bars";
 import type { IndicatorDef, IndicatorResult } from "../../engine/indicators";
+import type { Drawing } from "./drawings";
 import { Chart } from "./Chart";
 import { CloudPrimitive } from "./cloudPrimitive";
 import type { Detection } from "./patternLines";
@@ -1812,7 +1813,7 @@ describe("Chart: the assistant's drawings", () => {
     shape: "hline" | "trend" | "zone" | "marker",
     pts: [number, number][],
     label = "Key level",
-  ) => ({
+  ): Drawing => ({
     id,
     instrument_id: 2,
     tf: "1h",
@@ -1867,6 +1868,26 @@ describe("Chart: the assistant's drawings", () => {
     expect(text).toEqual(
       expect.arrayContaining(["AI · Key level", "AI · Pivot"]),
     );
+  });
+
+  it("draws each mark in its own colour, amber when it has none", () => {
+    const w = fullWindow(20);
+    const t = (i: number) => w.ts[i] ?? 0;
+    render(
+      <Chart
+        {...props(w, [
+          { ...mk("a", "hline", [[t(19), 120]], "Support"), color: "green" },
+          { ...mk("b", "hline", [[t(19), 130]], "Resistance"), color: "red" },
+          mk("c", "hline", [[t(19), 140]], "Plain"),
+        ])}
+      />,
+    );
+    const byTitle = Object.fromEntries(
+      candleLines().map((l) => [l.title, l.color]),
+    );
+    expect(byTitle["AI · Support"]).toBe(BASE_COLORS.rise);
+    expect(byTitle["AI · Resistance"]).toBe(BASE_COLORS.fall);
+    expect(byTitle["AI · Plain"]).toBe(BASE_COLORS.amber);
   });
 
   it("draws nothing for another window, and clears when the drawings go", () => {

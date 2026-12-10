@@ -4,9 +4,33 @@
  * the chart's display time and drops what cannot be placed.
  */
 
+import type { ColorTokens } from "../../design/tokens";
 import { lowerBound } from "./window";
 
 export type DrawingShape = "hline" | "trend" | "zone" | "marker";
+
+/** The colour names the assistant may use, and the theme colour each one is drawn in. */
+export const DRAWING_COLORS = {
+  amber: "amber",
+  green: "rise",
+  red: "fall",
+  blue: "series5",
+  cyan: "series4",
+  purple: "series6",
+  pink: "series7",
+  gray: "mist",
+} as const satisfies Record<string, keyof ColorTokens>;
+
+export type DrawingColor = keyof typeof DRAWING_COLORS;
+
+/** A stored colour name as a theme colour; an unknown name is amber. */
+export function drawingColor(name: string | undefined, c: ColorTokens): string {
+  const token =
+    name !== undefined && name in DRAWING_COLORS
+      ? DRAWING_COLORS[name as DrawingColor]
+      : "amber";
+  return c[token];
+}
 
 export interface Drawing {
   id: string;
@@ -17,6 +41,8 @@ export interface Drawing {
   label: string;
   created_by: string;
   evidence_ids: string[];
+  /** One of `DRAWING_COLORS`; older drawings have none (amber). */
+  color?: string;
 }
 
 /** What is drawn for one drawing: points in the chart's display seconds. */
@@ -25,6 +51,7 @@ export interface DrawingSpec {
   shape: DrawingShape;
   /** "AI · " and the label: the mark is always named as the assistant's. */
   title: string;
+  color: string | undefined;
   points: { time: number; price: number }[];
 }
 
@@ -81,6 +108,7 @@ export function drawingSpecs(
       id: d.id,
       shape: d.shape,
       title: AI_PREFIX + d.label,
+      color: d.color,
       points:
         d.shape === "hline" && price !== undefined
           ? [{ time: 0, price }]

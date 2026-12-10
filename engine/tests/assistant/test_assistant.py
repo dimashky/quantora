@@ -51,7 +51,7 @@ def action(type_: str, **kw: Any) -> dict[str, Any]:
     base: dict[str, Any] = {
         k: None
         for k in (
-            "id params layer on panel tf ts shape points label drawing_ids model_id horizon "
+            "id params layer on panel tf ts shape points label color drawing_ids model_id horizon "
             "evidence_ids"
         ).split()
     }
@@ -222,6 +222,41 @@ async def test_clear_and_restore_drawings(ctx: EngineContext) -> None:
     assert res["actions"][0]["drawing_ids"] == [did]
     assert ctx.assistant.drawings(iid, "1D") == []
     assert ctx.assistant.set_deleted(did, False) and len(ctx.assistant.drawings(iid, "1D")) == 1
+
+
+@respx.mock
+async def test_drawings_keep_their_color_and_default_to_amber(ctx: EngineContext) -> None:
+    iid = seed(ctx)
+    hybrid(ctx)
+    end, close = last_bar(ctx, iid)
+    sid = ctx.assistant.create_session("t", confirmed=True)
+    pt = [{"ts": end, "price": close}]
+    respx.post(URL).respond(
+        200,
+        json=text_response(
+            turn(
+                "ok",
+                [
+                    action("draw", shape="hline", points=pt, label="Support", color="green"),
+                    action("draw", shape="hline", points=pt, label="Plain"),
+                ],
+            )
+        ),
+    )
+    await at.chat_turn(ctx, sid, "mark", view(iid))
+    colors = {d["label"]: d["color"] for d in ctx.assistant.drawings(iid, "1D")}
+    assert colors == {"Support": "green", "Plain": "amber"}
+
+
+def test_a_color_outside_the_palette_does_not_validate() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    from quantora_engine.assistant.schemas import Action
+
+    base = {k: None for k in Action.model_fields}
+    with pytest.raises(ValidationError):
+        Action.model_validate({**base, "type": "draw", "color": "#ff0000"})
 
 
 @respx.mock

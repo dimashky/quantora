@@ -89,3 +89,11 @@
 .q-asst-drawings {
   font-size: var(--q-text-12);
 }
+
+.q-asst-swatch {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: var(--q-space-1);
+  border-radius: 50%;
+}

@@ -1355,6 +1355,10 @@
       },
       "DrawingOut": {
         "properties": {
+          "color": {
+            "title": "Color",
+            "type": "string"
+          },
           "created_by": {
             "title": "Created By",
             "type": "string"
@@ -1422,7 +1426,8 @@
           "created_by",
           "session_id",
           "evidence_ids",
-          "ts"
+          "ts",
+          "color"
         ],
         "title": "DrawingOut",
         "type": "object"

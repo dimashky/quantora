@@ -1834,6 +1834,8 @@ export interface components {
         };
         /** DrawingOut */
         DrawingOut: {
+            /** Color */
+            color: string;
             /** Created By */
             created_by: string;
             /** Evidence Ids */

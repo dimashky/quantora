@@ -88,7 +88,7 @@ import {
   patternLines,
 } from "./patternLines";
 import { ProvenanceMarks } from "./gapPrimitive";
-import { type Drawing, drawingSpecs } from "./drawings";
+import { type Drawing, drawingColor, drawingSpecs } from "./drawings";
 import { ZonesPrimitive } from "./zonePrimitive";
 import { NO_VOLUME_TEXT, deriveStates } from "./deriveStates";
 import type { IndicatorStatus } from "./useIndicators";
@@ -1232,17 +1232,18 @@ export function Chart({
     if (!h) return;
     clearDrawings();
     if (drawingKey !== win.key || !drawingItems?.length) return;
-    const color = colors.amber;
     const zones: {
       t0: number;
       t1: number;
       p0: number;
       p1: number;
       title: string;
+      color: string;
     }[] = [];
     for (const spec of drawingSpecs(drawingItems, win)) {
       const [a, b] = spec.points;
       if (a === undefined) continue;
+      const color = drawingColor(spec.color, colors);
       if (spec.shape === "hline") {
         drawnLines.current.push(
           h.candles.createPriceLine({
@@ -1262,6 +1263,7 @@ export function Chart({
             p0: a.price,
             p1: b.price,
             title: spec.title,
+            color,
           });
       } else {
         const pts = spec.shape === "trend" && b !== undefined ? [a, b] : [a];
@@ -1303,7 +1305,7 @@ export function Chart({
     if (zones.length > 0) {
       const prim = new ZonesPrimitive();
       h.candles.attachPrimitive(prim);
-      prim.setZones(zones, color, colors.snow);
+      prim.setZones(zones, colors.amber, colors.snow);
       drawnZones.current = prim;
     }
   }, [drawingKey, drawingItems, win, colors]);

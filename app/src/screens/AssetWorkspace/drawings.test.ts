@@ -1,6 +1,13 @@
+import { tokens } from "../../design/tokens";
 import { describe, expect, it } from "vitest";
 
-import { type Drawing, drawingSpecs, displayTime } from "./drawings";
+import {
+  DRAWING_COLORS,
+  type Drawing,
+  displayTime,
+  drawingColor,
+  drawingSpecs,
+} from "./drawings";
 
 const axis = {
   ts: new Float64Array([1000, 2000, 3000]),
@@ -69,5 +76,21 @@ describe("drawingSpecs", () => {
     expect(specs.every((s) => s.title.startsWith("AI · "))).toBe(true);
     expect(specs[0]?.points).toEqual([{ time: 0, price: 50 }]);
     expect(specs[1]?.points.map((p) => p.time)).toEqual([11, 13]);
+  });
+});
+
+describe("drawing colours", () => {
+  const theme = tokens.dark;
+  it("maps each name to a theme colour, and an unknown or missing one to amber", () => {
+    expect(drawingColor("green", theme)).toBe(theme.rise);
+    expect(drawingColor("red", theme)).toBe(theme.fall);
+    expect(drawingColor("purple", theme)).toBe(theme.series6);
+    expect(drawingColor("gray", theme)).toBe(theme.mist);
+    expect(drawingColor(undefined, theme)).toBe(theme.amber);
+    expect(drawingColor("#ff0000", theme)).toBe(theme.amber);
+  });
+  it("differs between the palette names", () => {
+    const all = Object.keys(DRAWING_COLORS).map((n) => drawingColor(n, theme));
+    expect(new Set(all).size).toBe(all.length);
   });
 });

@@ -24,6 +24,8 @@ ActionType = Literal[
 Layer = Literal["structure", "patterns", "forecast"]
 Panel = Literal["evidence", "statistics", "structure", "timeframes", "relationships", "regimes"]
 Shape = Literal["hline", "trend", "zone", "marker"]
+Color = Literal["amber", "green", "red", "blue", "cyan", "purple", "pink", "gray"]
+DEFAULT_COLOR: Color = "amber"
 FetchTool = Literal[
     "price_summary",
     "indicators",
@@ -66,6 +68,7 @@ class Action(_Strict):
     shape: Shape | None
     points: list[Point] | None
     label: str | None
+    color: Color | None  # draw: null means amber
     drawing_ids: list[str] | None  # drawings_clear: null clears every AI drawing of this asset
     model_id: str | None  # request_forecast
     horizon: int | None

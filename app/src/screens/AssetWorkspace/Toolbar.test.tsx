@@ -31,7 +31,6 @@ function Harness({
     drawerOpen: false,
     onDrawer: () => undefined,
     drawerId: "drawer",
-    issueCount: undefined,
     following: false,
     onReload: undefined,
     reloading: false,
@@ -111,7 +110,6 @@ describe("Structure toggle", () => {
           drawerOpen={false}
           onDrawer={() => undefined}
           drawerId="drawer"
-          issueCount={undefined}
           following={false}
           onReload={undefined}
           reloading={false}
@@ -141,7 +139,6 @@ describe("Structure toggle", () => {
           drawerOpen={false}
           onDrawer={() => undefined}
           drawerId="drawer"
-          issueCount={undefined}
           following={false}
           onReload={undefined}
           reloading={false}

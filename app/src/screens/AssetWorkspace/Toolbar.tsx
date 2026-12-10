@@ -23,7 +23,7 @@ import { usePalette } from "../../palette/store";
 import { Chevron } from "../../shared/icons";
 import { RadioMenu } from "../../shared/RadioMenu";
 import { type Instrument, type Sessions, TIMEFRAMES } from "./data";
-import { instrumentName, plural } from "./format";
+import { instrumentName } from "./format";
 import { EvidenceGlyph, ReloadGlyph } from "./icons";
 import { IndicatorPicker, type IndicatorPickerProps } from "./IndicatorPicker";
 
@@ -41,7 +41,6 @@ export interface ToolbarProps {
   drawerOpen: boolean;
   onDrawer: (open: boolean) => void;
   drawerId: string;
-  issueCount: number | undefined;
   /** The chart is kept current by catch-up syncs as candles close. */
   following: boolean;
   /** Read the chart again from local data; undefined while there is no chart. */
@@ -66,7 +65,6 @@ export function Toolbar(props: ToolbarProps) {
     sessions,
     sessionsLockedReason,
     drawerOpen,
-    issueCount,
     following,
     onReload,
     reloading,
@@ -285,14 +283,6 @@ export function Toolbar(props: ToolbarProps) {
       >
         <EvidenceGlyph />
         Insights
-        {issueCount !== undefined && issueCount > 0 && (
-          <span
-            className="q-evidence-count"
-            aria-label={plural(issueCount, "issue")}
-          >
-            {issueCount}
-          </span>
-        )}
       </Button>
     </div>
   );

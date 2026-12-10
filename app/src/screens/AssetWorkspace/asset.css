@@ -226,18 +226,6 @@
   color: var(--q-snow);
 }
 
-.q-evidence-count {
-  min-width: 20px;
-  padding: 0 6px;
-  border: 1px solid color-mix(in srgb, var(--q-amber) 45%, transparent);
-  border-radius: var(--q-radius-pill);
-  color: var(--q-amber-text);
-  font-family: var(--q-font-data);
-  font-size: var(--q-text-12);
-  line-height: 16px;
-  text-align: center;
-}
-
 .q-asset-forecast {
   display: flex;
   align-items: center;
@@ -490,6 +478,9 @@
   width: var(--q-drawer-w, 360px);
   border-left: 1px solid var(--q-hairline);
   background: var(--q-deep-slate);
+  /* One reading size for every tab: 14px, not the page's 16px. */
+  font-size: var(--q-text-14);
+  line-height: var(--q-leading-14);
   transform: translateX(0);
   transition:
     transform var(--q-dur-slow) var(--q-ease-sheet),
@@ -651,7 +642,7 @@
 
 .q-ev-fact {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-columns: 72px minmax(0, 1fr);
   gap: var(--q-space-3);
 }
 
@@ -1198,7 +1189,7 @@
 
 .q-stats-tick {
   fill: var(--q-mist);
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .q-stats-table {

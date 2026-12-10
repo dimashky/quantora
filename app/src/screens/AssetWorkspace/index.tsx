@@ -522,7 +522,6 @@ export function AssetWorkspace() {
         drawerOpen={drawerOpen}
         onDrawer={openDrawer}
         drawerId={drawerId}
-        issueCount={dataset ? issues.data?.total : undefined}
         following={following}
         onReload={
           dataset

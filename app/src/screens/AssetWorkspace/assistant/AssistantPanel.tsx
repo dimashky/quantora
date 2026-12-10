@@ -308,8 +308,8 @@ export function AssistantPanel(props: AssistantPanelProps) {
         aria-live="polite"
       >
         {turns.length === 0 && (
-          <div className="q-start">
-            <p className="q-asst-note">{COPY.intro}</p>
+          <div className="q-start q-asst-start">
+            <p className="q-asst-intro">{COPY.intro}</p>
             <p className="q-start-title">{COPY.examplesTitle}</p>
             <div className="q-start-examples">
               {COPY.examples.map((ex) => (

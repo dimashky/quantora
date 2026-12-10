@@ -3,9 +3,12 @@
 .q-asst {
   display: flex;
   flex-direction: column;
-  gap: var(--q-space-2);
+  gap: var(--q-space-3);
   height: 100%;
   min-height: 0;
+  padding: var(--q-space-3) var(--q-space-4) var(--q-space-4);
+  font-size: var(--q-text-14);
+  line-height: var(--q-leading-14);
 }
 
 .q-asst-bar {
@@ -18,11 +21,35 @@
 }
 
 .q-asst-title {
+  font-size: var(--q-text-12);
   font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* Before the first question: the intro and the example chips, from the top. */
+.q-asst-thread .q-asst-start {
+  margin: 0;
+  gap: var(--q-space-2);
+}
+
+.q-asst-intro {
+  margin: 0;
+  color: var(--q-mist);
+  line-height: var(--q-leading-16);
+}
+
+.q-asst-start .q-start-title {
+  margin-top: var(--q-space-2);
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .q-asst-thread {
-  gap: var(--q-space-4, var(--q-space-3));
+  gap: var(--q-space-4);
+  padding-right: 0;
   scroll-behavior: smooth;
 }
 

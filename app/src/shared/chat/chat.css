@@ -21,7 +21,7 @@
   margin: 0;
   padding: var(--q-space-2) var(--q-space-3);
   border-radius: var(--q-radius-card);
-  line-height: var(--q-leading-20, 1.4);
+  line-height: 1.45;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -51,10 +51,26 @@
 }
 
 .q-example {
-  padding: var(--q-space-1) var(--q-space-3);
-  border: 1px solid var(--q-line, currentColor);
+  padding: 4px var(--q-space-3);
+  border: 1px solid var(--q-hairline);
   border-radius: var(--q-radius-pill);
+  background: none;
+  color: var(--q-mist);
+  font: inherit;
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-16);
   text-align: left;
+  cursor: pointer;
+  transition:
+    color var(--q-dur-base) var(--q-ease-settle),
+    border-color var(--q-dur-base) var(--q-ease-settle),
+    background-color var(--q-dur-base) var(--q-ease-settle);
+}
+
+.q-example:hover {
+  border-color: var(--q-mist);
+  background: var(--q-raised);
+  color: var(--q-snow);
 }
 
 .q-composer-wrap {
@@ -64,23 +80,91 @@
   gap: var(--q-space-2);
 }
 
+.q-composer-box {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--q-space-2);
+  padding: var(--q-space-2) var(--q-space-2) var(--q-space-2) var(--q-space-3);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-card);
+  background: var(--q-raised);
+  transition: border-color var(--q-dur-base) var(--q-ease-settle);
+}
+
+.q-composer-box:focus-within {
+  border-color: var(--q-accent);
+}
+
+.q-composer-box[data-disabled] {
+  opacity: 0.6;
+}
+
 .q-composer {
   flex: 1 1 auto;
-  min-height: 3rem;
-  max-height: 10rem;
-  resize: vertical;
+  min-height: 28px;
+  max-height: 160px;
+  padding: 4px 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--q-text-14);
+  line-height: var(--q-leading-14);
+  resize: none;
+}
+
+.q-composer::placeholder {
+  color: var(--q-mist);
+}
+
+.q-send {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--q-primary);
+  color: var(--q-on-primary);
+  cursor: pointer;
+  transition:
+    opacity var(--q-dur-base) var(--q-ease-settle),
+    background-color var(--q-dur-base) var(--q-ease-settle);
+}
+
+.q-send:disabled {
+  background: var(--q-hover);
+  color: var(--q-mist);
+  cursor: default;
+}
+
+.q-send[aria-busy="true"]:disabled {
+  background: var(--q-hover);
+}
+
+.q-send-spin {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--q-hairline);
+  border-top-color: var(--q-primary);
+  border-radius: 50%;
+  animation: q-send-spin 0.8s linear infinite;
+}
+
+@keyframes q-send-spin {
+  to {
+    rotate: 360deg;
+  }
 }
 
 .q-composer-hint {
   margin: 0;
   color: var(--q-mist);
   font-size: var(--q-text-12);
-}
-
-.q-chat-ask {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--q-space-2);
+  line-height: var(--q-leading-12);
 }
 
 /* ---- Motion: new things ease in, and a pending answer shows it is alive. The global

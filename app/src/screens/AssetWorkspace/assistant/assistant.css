@@ -13,6 +13,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--q-space-2);
+  padding-bottom: var(--q-space-2);
+  border-bottom: 1px solid var(--q-hairline);
 }
 
 .q-asst-title {
@@ -20,7 +22,8 @@
 }
 
 .q-asst-thread {
-  gap: var(--q-space-3);
+  gap: var(--q-space-4, var(--q-space-3));
+  scroll-behavior: smooth;
 }
 
 .q-asst-note {
@@ -30,72 +33,106 @@
   line-height: var(--q-leading-16);
 }
 
+.q-asst-notice {
+  margin: 0;
+  padding: var(--q-space-2) var(--q-space-3);
+  border-left: 3px solid var(--q-amber);
+  border-radius: var(--q-radius-card);
+  background: var(--q-raised);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-16);
+}
+
 .q-asst-error {
   margin: 0;
-  color: var(--q-fall-text, var(--q-fall));
+  padding: var(--q-space-2) var(--q-space-3);
+  border-left: 3px solid var(--q-fall);
+  border-radius: var(--q-radius-card);
+  background: var(--q-raised);
+  font-size: var(--q-text-12);
+}
+
+/* One assistant message: a small name above plain text, so it reads differently from yours. */
+.q-asst-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 94%;
+}
+
+.q-asst-who {
+  color: var(--q-mist);
+  font-size: var(--q-text-11, var(--q-text-12));
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .q-asst-reply {
-  border: 1px solid var(--q-line, currentColor);
+  margin: 0;
+  line-height: var(--q-leading-20, 1.45);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
+/* What the assistant changed: one card, a row each, a tick or an undo arrow. */
 .q-asst-actions,
-.q-asst-rejected,
-.q-asst-drawings ul {
+.q-asst-rejected {
   display: flex;
   flex-direction: column;
-  gap: var(--q-space-1);
   margin: 0;
-  padding: 0;
+  padding: var(--q-space-1) var(--q-space-2);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-card);
+  background: var(--q-raised);
   list-style: none;
   font-size: var(--q-text-12);
 }
 
 .q-asst-actions li,
-.q-asst-drawings li {
+.q-asst-rejected li {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--q-space-2);
+  min-height: 28px;
 }
 
-.q-asst-actions li[data-undone="true"] span {
+.q-asst-actions li + li,
+.q-asst-rejected li + li {
+  border-top: 1px solid var(--q-hairline);
+}
+
+.q-asst-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.q-asst-glyph {
+  flex: none;
+  width: 1.2em;
+  color: var(--q-rise);
+  text-align: center;
+}
+
+.q-asst-actions li[data-undone="true"] .q-asst-label {
   color: var(--q-mist);
   text-decoration: line-through;
 }
 
-.q-asst-rejected li {
+.q-asst-actions li[data-undone="true"] .q-asst-glyph {
   color: var(--q-mist);
 }
 
-.q-asst-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--q-space-2);
-  padding: var(--q-space-3);
-  border: 1px solid var(--q-line, currentColor);
-  border-radius: var(--q-radius-card);
+.q-asst-undoall {
+  justify-content: flex-end;
 }
 
-.q-asst-card p {
-  margin: 0;
+.q-asst-rejected {
+  color: var(--q-mist);
 }
 
-.q-asst-row {
-  display: flex;
-  gap: var(--q-space-2);
-}
-
-.q-asst-drawings {
-  font-size: var(--q-text-12);
-}
-
-.q-asst-swatch {
-  display: inline-block;
-  width: 0.7em;
-  height: 0.7em;
-  margin-right: var(--q-space-1);
-  border-radius: 50%;
+.q-asst-rejected .q-asst-glyph {
+  color: var(--q-mist);
 }
 
 /* The applied actions arrive one after another. */
@@ -113,4 +150,113 @@
 
 .q-asst-actions li:nth-child(n + 4) {
   animation-delay: 210ms;
+}
+
+.q-asst-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--q-space-2);
+  padding: var(--q-space-3);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius-card);
+  background: var(--q-raised);
+  font-size: var(--q-text-12);
+}
+
+.q-asst-card p {
+  margin: 0;
+}
+
+.q-asst-row {
+  display: flex;
+  gap: var(--q-space-2);
+}
+
+.q-asst-evidence,
+.q-asst-drawings {
+  font-size: var(--q-text-12);
+  color: var(--q-mist);
+}
+
+.q-asst-evidence summary,
+.q-asst-drawings summary {
+  cursor: pointer;
+}
+
+.q-asst-evidence ul {
+  margin: var(--q-space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-asst-json {
+  max-height: 160px;
+  margin: var(--q-space-1) 0;
+  padding: var(--q-space-2);
+  overflow: auto;
+  border-radius: var(--q-radius-card);
+  background: var(--q-night);
+  color: var(--q-snow);
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+
+.q-asst-drawings ul {
+  display: flex;
+  flex-direction: column;
+  margin: var(--q-space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-asst-drawings li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--q-space-2);
+  min-height: 28px;
+  color: var(--q-snow);
+}
+
+.q-asst-swatch {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: var(--q-space-1);
+  border-radius: 50%;
+}
+
+.q-asst-quick {
+  display: flex;
+  gap: var(--q-space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.q-asst-quick .q-example {
+  flex: none;
+  white-space: nowrap;
+}
+
+.q-asst-pin {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--q-space-2);
+  margin: 0;
+  padding: 2px var(--q-space-2) 2px var(--q-space-3);
+  border: 1px solid var(--q-amber);
+  border-radius: var(--q-radius-pill);
+  font-size: var(--q-text-12);
+}
+
+.q-asst-pin-clear {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--q-mist);
+  font: inherit;
+  cursor: pointer;
 }

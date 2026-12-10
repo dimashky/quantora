@@ -28,7 +28,7 @@
 
 .q-bubble-user {
   align-self: flex-end;
-  border: 1px solid var(--q-line, currentColor);
+  background: var(--q-raised);
   font-weight: 500;
 }
 

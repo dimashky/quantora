@@ -234,6 +234,34 @@ describe("AssistantPanel", () => {
     expect((await screen.findByRole("alert")).textContent).toMatch(/Hybrid/);
   });
 
+  it("offers follow-ups after an answer, and a click sends one at once", async () => {
+    engine({ chat: chat({ reply: "First." }) });
+    mount();
+    expect(screen.queryByLabelText(COPY.quickTitle)).toBeNull();
+    ask("Hi");
+    expect(await screen.findByText("First.")).toBeTruthy();
+    const quick = await screen.findByLabelText(COPY.quickTitle);
+    fireEvent.click(within(quick).getByRole("button", { name: COPY.quick[0] }));
+    await vi.waitFor(() => {
+      expect(posted("/assistant/sessions/{session_id}/chat")).toHaveLength(2);
+    });
+    const second = posted("/assistant/sessions/{session_id}/chat")[1]?.[2] as {
+      body: { question: string };
+    };
+    expect(second.body.question).toBe(COPY.quick[0]);
+  });
+
+  it("shows a pinned point and lets it be removed", () => {
+    engine({ chat: chat() });
+    useUi
+      .getState()
+      .setAssetPin({ ts: Date.UTC(2026, 0, 2, 3, 4), price: 101.5 });
+    mount();
+    expect(screen.getByText(/2026-01-02 03:04 UTC/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: COPY.pinClear }));
+    expect(useUi.getState().assetPin).toBeNull();
+  });
+
   it("needs an open asset", () => {
     engine({ chat: chat() });
     mount({ instrumentId: undefined, datasetKey: null });

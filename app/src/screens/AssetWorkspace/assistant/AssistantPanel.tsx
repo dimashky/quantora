@@ -83,7 +83,9 @@ export function AssistantPanel(props: AssistantPanelProps) {
 
   useEffect(() => {
     const el = threadRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    // The CSS gives the thread smooth scrolling (and none under reduced motion).
+    el.scrollTop = el.scrollHeight;
   }, [turns, confirm, busy]);
 
   const view = (): ViewState | null => {
@@ -161,8 +163,8 @@ export function AssistantPanel(props: AssistantPanelProps) {
     }
   };
 
-  const send = async () => {
-    const text = question.trim();
+  const send = async (override?: string) => {
+    const text = (override ?? question).trim();
     const v = view();
     if (text === "" || busy || !v) return;
     const id = nextId.current++;
@@ -291,6 +293,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
         </span>
         <Button
           variant="quiet"
+          disabled={turns.length === 0 && confirm === null}
           onClick={() => {
             setTurns([]);
             setSessionId(null);
@@ -327,21 +330,27 @@ export function AssistantPanel(props: AssistantPanelProps) {
         )}
         {turns.map((t) => (
           <div key={t.id} className="q-turn q-enter">
-            <p className="q-bubble q-bubble-user">{t.question}</p>
+            <p className="q-bubble q-bubble-user q-enter">{t.question}</p>
             {t.error && (
               <p role="alert" className="q-asst-error">
                 {t.error}
               </p>
             )}
             {t.reply && (
-              <p className="q-bubble q-asst-reply q-enter">{t.reply}</p>
+              <div className="q-asst-msg q-enter">
+                <span className="q-asst-who">{COPY.assistantName}</span>
+                <p className="q-asst-reply">{t.reply}</p>
+              </div>
             )}
             {t.fellBack && <p className="q-asst-note">{COPY.fellBack}</p>}
             {t.applied && t.applied.length > 0 && (
               <ul className="q-asst-actions q-enter" aria-label={COPY.done}>
                 {t.applied.map((a, i) => (
                   <li key={`${String(i)}-${a.label}`} data-undone={a.undone}>
-                    <span>{a.label}</span>
+                    <span className="q-asst-glyph" aria-hidden="true">
+                      {a.undone ? "↺" : "✓"}
+                    </span>
+                    <span className="q-asst-label">{a.label}</span>
                     <Button
                       variant="quiet"
                       disabled={a.undone}
@@ -354,7 +363,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
                   </li>
                 ))}
                 {t.applied.length > 1 && (
-                  <li>
+                  <li className="q-asst-undoall">
                     <Button
                       variant="quiet"
                       onClick={() => {
@@ -396,16 +405,31 @@ export function AssistantPanel(props: AssistantPanelProps) {
             {t.rejected && t.rejected.length > 0 && (
               <ul className="q-asst-rejected" aria-label={COPY.rejectedTitle}>
                 {t.rejected.map((r, i) => (
-                  <li key={`${String(i)}-${r.type}`}>{r.reason}</li>
+                  <li key={`${String(i)}-${r.type}`}>
+                    <span className="q-asst-glyph" aria-hidden="true">
+                      –
+                    </span>
+                    <span>{r.reason}</span>
+                  </li>
                 ))}
               </ul>
             )}
             {t.evidence && t.evidence.length > 0 && (
               <details className="q-asst-evidence">
-                <summary>{COPY.evidence}</summary>
-                <pre className="q-evidence-json">
-                  {JSON.stringify(t.evidence, null, 2)}
-                </pre>
+                <summary>
+                  {COPY.evidence} ({t.evidence.length})
+                </summary>
+                <ul>
+                  {t.evidence.map((ev, i) => (
+                    <li key={`${String(i)}-${String(ev.id)}`}>
+                      <strong>{String(ev.id)}</strong> {String(ev.tool)} ·{" "}
+                      {String(ev.kind)}
+                      <pre className="q-asst-json">
+                        {JSON.stringify(ev.summary, null, 2)}
+                      </pre>
+                    </li>
+                  ))}
+                </ul>
               </details>
             )}
           </div>
@@ -420,7 +444,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
             <p>{COPY.confirmBody}</p>
             <details>
               <summary>{COPY.payload}</summary>
-              <pre className="q-evidence-json">
+              <pre className="q-asst-json">
                 {JSON.stringify(confirm.preview, null, 2)}
               </pre>
             </details>
@@ -480,15 +504,43 @@ export function AssistantPanel(props: AssistantPanelProps) {
         )}
       </details>
       {blocked && (
-        <p className="q-asst-note" role="status">
+        <p className="q-asst-notice" role="status">
           {COPY.blocked[blocked] ?? blocked}
         </p>
       )}
+      {turns.length > 0 && !busy && confirm === null && (
+        <div className="q-asst-quick" aria-label={COPY.quickTitle}>
+          {COPY.quick.map((q) => (
+            <button
+              key={q}
+              type="button"
+              className="q-press q-example"
+              onClick={() => {
+                void send(q);
+              }}
+            >
+              {q}
+            </button>
+          ))}
+        </div>
+      )}
       {pin && (
-        <p className="q-asst-note">
-          Pinned:{" "}
-          {new Date(pin.ts).toISOString().slice(0, 16).replace("T", " ")} UTC at{" "}
-          {pin.price}
+        <p className="q-asst-pin">
+          <span>
+            {COPY.pinned}{" "}
+            {new Date(pin.ts).toISOString().slice(0, 16).replace("T", " ")} UTC
+            · {pin.price}
+          </span>
+          <button
+            type="button"
+            className="q-press q-asst-pin-clear"
+            aria-label={COPY.pinClear}
+            onClick={() => {
+              useUi.getState().setAssetPin(null);
+            }}
+          >
+            ×
+          </button>
         </p>
       )}
       <Composer

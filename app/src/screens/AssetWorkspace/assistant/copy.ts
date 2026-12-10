@@ -17,6 +17,11 @@ export const COPY = {
   sending: "Working",
   working: ["Reading the chart", "Checking stored data", "Preparing changes"],
   newChat: "New chat",
+  assistantName: "Assistant",
+  quickTitle: "Follow-ups",
+  quick: ["Explain what you did", "Add a level I missed", "Clean up the chart"],
+  pinned: "Pinned:",
+  pinClear: "Remove the pin",
   you: "You",
   confirmTitle: "Review before anything is sent",
   confirmBody:

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from quantora_engine.data.live_iex import IexCandle, equity_window
+from quantora_engine.data.live_equity import EquityCandle, equity_window
 
 
 def ms(stamp: str) -> int:
@@ -15,13 +15,33 @@ def test_early_close_caps_the_regular_four_hour_bucket() -> None:
     assert window.end_ts == ms("2026-11-27T13:00:00-05:00")
     assert equity_window(window.end_ts, "4h", "all") is None
     assert equity_window(ms("2026-12-25T10:00:00-05:00"), "1m", "all") is None
+    assert equity_window(ms("2026-12-24T13:59:00-05:00"), "1m", "all") is not None
+    assert equity_window(ms("2026-12-24T14:00:00-05:00"), "1m", "all") is None
+
+
+def test_overnight_sip_follows_delayed_trade_time_and_trade_date() -> None:
+    evening = ms("2026-12-06T21:00:00-05:00")
+    assert equity_window(evening, "1m", "all") is None
+    assert equity_window(evening + 14 * 60_000, "1m", "all", "delayed_sip") is None
+    current = evening + 21 * 60_000
+    window = equity_window(current, "5m", "all", "delayed_sip")
+    assert window is not None
+    assert (window.ts, window.end_ts) == (evening + 5 * 60_000, evening + 10 * 60_000)
+    assert equity_window(current, "5m", "regular", "delayed_sip") is None
+    daily = equity_window(current, "1D", "all", "delayed_sip")
+    assert daily is not None
+    assert daily.ts == ms("2026-12-07T00:00:00-05:00")
+    assert daily.data_start == evening
+    cutoff = ms("2026-12-07T04:15:00-05:00")
+    assert equity_window(cutoff - 1, "1m", "all", "delayed_sip") is not None
+    assert equity_window(cutoff, "1m", "all", "delayed_sip") is None
 
 
 def test_iex_open_candle_uses_trade_order_and_retracts_cancelled_high() -> None:
     now = ms("2026-12-10T09:30:12-05:00")
     window = equity_window(now, "5m", "regular")
     assert window is not None
-    state = IexCandle()
+    state = EquityCandle()
 
     def trade(trade_id: int, second: str, price: int, condition: str = "@") -> None:
         state.apply(
@@ -47,7 +67,7 @@ def test_last_iex_price_stays_visible_in_a_new_minute_without_trades() -> None:
     now = ms("2026-12-10T09:36:00-05:00")
     window = equity_window(now, "1m", "regular")
     assert window is not None
-    state = IexCandle()
+    state = EquityCandle()
     state.apply(
         {
             "T": "t",
@@ -69,7 +89,7 @@ def test_revised_iex_minute_close_wins_over_an_earlier_trade_in_that_minute() ->
     now = ms("2026-12-10T09:31:32-05:00")
     window = equity_window(now, "5m", "regular")
     assert window is not None
-    state = IexCandle()
+    state = EquityCandle()
     state.apply(
         {
             "T": "t",

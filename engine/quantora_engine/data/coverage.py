@@ -147,15 +147,32 @@ class CoverageRepo:
         self._db.write(work)
 
     def mark_synced(
-        self, instrument_id: int, tf: str, source: str, error: str | None = None
+        self,
+        instrument_id: int,
+        tf: str,
+        source: str,
+        error: str | None = None,
+        *,
+        checked_through: int | None = None,
     ) -> None:
         self._update(
             instrument_id,
             tf,
             source,
-            "last_synced_at = now(), last_error = ?, last_error_code = NULL, last_error_at = NULL",
+            "last_synced_at = now(), last_error = ?, last_error_code = NULL, last_error_at = NULL,"
+            " checked_through_ts = GREATEST(checked_through_ts, make_timestamp_ms(?)::TIMESTAMPTZ)",
             error,
+            checked_through,
         )
+
+    def checked_through(self, instrument_id: int, tf: str, source: str) -> int | None:
+        with self._db.cursor() as cur:
+            row = cur.execute(
+                "SELECT checked_through_ts FROM coverage "
+                "WHERE instrument_id = ? AND timeframe = ? AND source = ?",
+                [instrument_id, tf, source],
+            ).fetchone()
+        return _ms(row[0]) if row else None
 
     def mark_error(self, instrument_id: int, tf: str, source: str, code: str, message: str) -> None:
         """Record why the last sync failed, with its code and time; last_synced_at is unchanged."""

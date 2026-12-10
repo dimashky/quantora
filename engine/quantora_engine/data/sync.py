@@ -355,10 +355,12 @@ def _set_splits_note(ectx: "EngineContext", plan: SyncPlan, available: bool) -> 
             ectx.coverage.set_notes(plan.instrument_id, c.timeframe, c.source, None)
 
 
-def _mark_synced(ectx: "EngineContext", iid: int, tf: str, source: str) -> bool:
+def _mark_synced(
+    ectx: "EngineContext", iid: int, tf: str, source: str, checked_through: int | None = None
+) -> bool:
     if not _has_coverage(ectx, iid, tf, source):
         return False
-    ectx.coverage.mark_synced(iid, tf, source)  # also clears last_error
+    ectx.coverage.mark_synced(iid, tf, source, checked_through=checked_through)
     return True
 
 
@@ -625,16 +627,60 @@ class _Run:
         self.announcer = _Announcer(ectx, plan)
 
 
+def _equity_follow_due(ectx: "EngineContext", plan: SyncPlan, now: int) -> bool:
+    delay = plan.provider.capabilities().delay_ms
+    horizon = now - delay
+    calendar = SessionCalendar.get()
+    if calendar.session_of(horizon) != "closed":
+        return True
+    dataset = next(
+        (
+            c
+            for c in ectx.coverage.get(plan.instrument_id)
+            if c.timeframe == plan.fetch_tf and c.source == plan.source
+        ),
+        None,
+    )
+    if dataset is None or dataset.end_ts is None:
+        return True
+    # A follow still fetches the final bar when its delay expires after the session ends.
+    checked = ectx.coverage.checked_through(plan.instrument_id, plan.fetch_tf, plan.source)
+    latest = dataset.end_ts + TF_MS[plan.fetch_tf]
+    return calendar.had_bar_close(plan.fetch_tf, max(latest, checked or latest), horizon)
+
+
 async def _sync(
     ectx: "EngineContext", tc: TaskContext, plan: SyncPlan, params: dict[str, Any], run: _Run
 ) -> None:
     _ensure_online(ectx)
     end_ms = _now_ms()
     checkpoint = params.get(CHECKPOINT_PARAM)
+    if (
+        params.get("follow")
+        and not checkpoint
+        and plan.provider.id == "alpaca"
+        and plan.fetch_tf in _INTRADAY
+        and not await asyncio.to_thread(_equity_follow_due, ectx, plan, end_ms)
+    ):
+        tc.set_result(
+            {
+                "source": plan.source,
+                "tf": plan.fetch_tf,
+                "inserted": 0,
+                "updated": 0,
+                "unchanged": 0,
+                "revised": 0,
+                "issues": 0,
+                "start_ts": None,
+                "end_ts": None,
+            }
+        )
+        return
     if checkpoint:
         state = {"back_to_ms": None, "floor_ms": None, **checkpoint}  # older ones never walk
     else:
         state = await asyncio.to_thread(_initial_state, ectx, plan, params, end_ms)
+    checked_through = None
     if state["next_start_ms"] is not None:
         span = max(1, end_ms - state["from_ms"])
         await _fetch_range(
@@ -647,6 +693,8 @@ async def _sync(
             end_ms,
             lambda covered: (covered - state["from_ms"]) / span,
         )
+        if plan.provider.id == "alpaca" and plan.fetch_tf in _INTRADAY:
+            checked_through = end_ms - plan.provider.capabilities().delay_ms
         await tc.checkpoint(state)  # every page is in: a resume goes on from here
     if state["back_to_ms"] is not None:
         await _walk_back(ectx, tc, plan, state, run, end_ms)
@@ -658,7 +706,7 @@ async def _sync(
     if plan.is_equity:
         await _sync_splits(ectx, plan, low, end_ms)
     iid = plan.instrument_id
-    await asyncio.to_thread(_mark_synced, ectx, iid, plan.fetch_tf, plan.source)
+    await asyncio.to_thread(_mark_synced, ectx, iid, plan.fetch_tf, plan.source, checked_through)
     result: dict[str, Any] = {
         "source": plan.source,
         "tf": plan.fetch_tf,

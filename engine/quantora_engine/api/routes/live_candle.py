@@ -13,16 +13,26 @@ from quantora_engine.api.routes.bars import Timeframe
 from quantora_engine.api.security import WS_PROTOCOL
 from quantora_engine.context import EngineContext
 from quantora_engine.core.errors import EngineError, ProviderError
-from quantora_engine.data.live_iex import Sessions, equity_window, stream_iex
+from quantora_engine.data.calendar import SessionCalendar
+from quantora_engine.data.live_equity import EquityWindow, Sessions, equity_window, stream_equity
 from quantora_engine.data.providers.alpaca import AlpacaProvider
 from quantora_engine.data.providers.base import LiveUpdate
 from quantora_engine.data.providers.binance import BinanceProvider
 from quantora_engine.data.symbols import SymbolRef
-from quantora_engine.net.gateway import BlockedByNetworkMode
+from quantora_engine.net.gateway import AlpacaStreamFeed, BlockedByNetworkMode
 
 router = APIRouter()
-Feed = Literal["binance", "alpaca_iex"]
-Status = Literal["connecting", "live", "market_closed", "reconnecting", "unavailable"]
+Feed = Literal["binance", "alpaca_iex", "alpaca_delayed_sip"]
+Status = Literal[
+    "connecting",
+    "live",
+    "market_closed",
+    "session_closed",
+    "feed_closed",
+    "waiting",
+    "reconnecting",
+    "unavailable",
+]
 
 
 class Selection(BaseModel):
@@ -30,6 +40,26 @@ class Selection(BaseModel):
     tf: Timeframe
     source: str
     sessions: Sessions
+
+
+def _stock_window(sel: Selection, now: int) -> tuple[AlpacaStreamFeed, EquityWindow | None, Status]:
+    iex = equity_window(now, sel.tf, sel.sessions)
+    if iex is not None:
+        return "iex", iex, "connecting"
+    night = equity_window(now, sel.tf, sel.sessions, "delayed_sip")
+    if night is not None:
+        return "delayed_sip", night, "connecting"
+    tag = SessionCalendar.get().session_of(now)
+    extended = sel.tf not in ("1h", "4h") and (
+        sel.sessions == "all" or sel.tf in ("1D", "1W", "1M")
+    )
+    if tag == "overnight" and extended:
+        return "delayed_sip", None, "waiting"
+    if tag == "closed":
+        return "iex", None, "market_closed"
+    if not extended and tag != "regular":
+        return "iex", None, "session_closed"
+    return "iex", None, "feed_closed"
 
 
 def _selection(ctx: EngineContext, sel: Selection) -> tuple[Feed, SymbolRef] | None:
@@ -71,7 +101,8 @@ async def _stream(
         retry = 1
         await send("live", update)
 
-    await send("connecting")
+    if feed == "binance":
+        await send("connecting")
     last_closed: int | None = None
     while ctx.settings_cache.network_mode != "offline":
         failure: str | None = None
@@ -96,18 +127,17 @@ async def _stream(
                 if not isinstance(alpaca, AlpacaProvider):
                     await send("unavailable")
                     return
-                now = time.time_ns() // 1_000_000
-                window = await asyncio.to_thread(equity_window, now, sel.tf, sel.sessions)
-                if window is None:
-                    await send("market_closed")
-                    await ctx.gateway.sleep(5)
-                    continue
-                async with ctx.iex_live_lock:
-                    # A prior chart may have been closing while this one was waiting.
+                async with ctx.stock_preview_lock:
                     now = time.time_ns() // 1_000_000
-                    window = await asyncio.to_thread(equity_window, now, sel.tf, sel.sessions)
+                    stock_feed, window, status = await asyncio.to_thread(_stock_window, sel, now)
+                    feed = "alpaca_iex" if stock_feed == "iex" else "alpaca_delayed_sip"
+                    await send(status)
                     if window is not None:
-                        await stream_iex(alpaca, ref, sel.tf, sel.sessions, window, emit)
+                        await stream_equity(
+                            alpaca, ref, sel.tf, sel.sessions, stock_feed, window, emit
+                        )
+                if window is None:
+                    await ctx.gateway.sleep(5)
         except BlockedByNetworkMode:
             return
         except ProviderError as exc:
@@ -116,16 +146,15 @@ async def _stream(
             failure = "provider.bad_response"
         if failure is None:
             continue
-        if failure in (
-            "provider.missing_credentials",
-            "provider.invalid_credentials",
-            "provider.iex_rejected",
-        ):
+        if failure in ("provider.missing_credentials", "provider.invalid_credentials"):
             await send("unavailable", reason=failure)
             return
-        await send("reconnecting", reason=failure)
+        rejected = failure == "provider.stock_feed_rejected"
+        await send("unavailable" if rejected else "reconnecting", reason=failure)
         try:
-            wait = 60 if failure in ("provider.banned", "provider.rate_limited") else retry
+            wait = (
+                60 if rejected or failure in ("provider.banned", "provider.rate_limited") else retry
+            )
             await ctx.gateway.sleep(wait)
         except BlockedByNetworkMode:
             return

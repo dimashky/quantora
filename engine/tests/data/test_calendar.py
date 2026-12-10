@@ -64,6 +64,46 @@ def test_post_window_edges(cal: SessionCalendar) -> None:
     assert cal.session_of(ny(2024, 7, 1, 16, 0)) == "post"
 
 
+@pytest.mark.parametrize(
+    ("stamp", "session"),
+    [
+        ((2026, 12, 3, 21, 0), "closed"),  # before launch
+        ((2026, 12, 6, 20, 59), "closed"),
+        ((2026, 12, 6, 21, 0), "overnight"),
+        ((2026, 12, 7, 3, 59), "overnight"),
+        ((2026, 12, 7, 4, 0), "pre"),
+        ((2026, 12, 7, 20, 0), "closed"),
+        ((2026, 12, 11, 21, 0), "closed"),  # Friday
+        ((2026, 12, 24, 16, 59), "post"),  # early close
+        ((2026, 12, 24, 17, 0), "closed"),
+        ((2026, 12, 24, 21, 0), "closed"),  # Christmas trade date is closed
+        ((2027, 1, 17, 21, 0), "closed"),  # Monday holiday
+        ((2027, 1, 18, 21, 0), "overnight"),  # holiday evening reopens for Tuesday
+    ],
+)
+def test_exchange_overnight_hours(cal: SessionCalendar, stamp: tuple, session: str) -> None:
+    assert cal.session_of(ny(*stamp)) == session
+
+
+def test_extended_bar_opens_include_the_previous_evenings_overnight_session(
+    cal: SessionCalendar,
+) -> None:
+    start, end = ny(2026, 12, 6, 20), ny(2026, 12, 7, 4)
+    opens = cal.expected_bar_opens("30m", start, end, "all")
+    assert len(opens) == 15
+    assert (opens[0], opens[-1]) == (ny(2026, 12, 6, 21), end)
+    assert len(cal.expected_bar_opens("30m", start, end, "regular")) == 0
+
+
+def test_follow_can_fetch_the_last_bar_then_skip_the_maintenance_break(
+    cal: SessionCalendar,
+) -> None:
+    end = ny(2026, 12, 7, 20)
+    assert cal.had_bar_close("5m", end - 1, end)
+    assert not cal.had_bar_close("5m", end, ny(2026, 12, 7, 21))
+    assert cal.had_bar_close("5m", end, ny(2026, 12, 7, 21, 5))
+
+
 def test_early_close_day_counts(cal: SessionCalendar) -> None:
     opens = day_opens(cal, 2024, 7, 3, "30m")
     assert len(opens) == 7
@@ -162,3 +202,27 @@ def test_warm_async_uses_daemon_thread_and_swallows_failures(
     assert not thread.is_alive()
     assert "Warming the session calendar failed" in caplog.text
     assert cal_mod._instance is None
+
+
+def test_all_hours_bucket_boundaries_and_period_labels(cal: SessionCalendar) -> None:
+    sunday = ny(2026, 12, 6, 21)
+    assert cal.all_hours_bucket(sunday, "4h") == (sunday, sunday, ny(2026, 12, 7, 1))
+    assert cal.all_hours_bucket(ny(2026, 12, 7, 0, 30), "4h") == (
+        sunday, sunday, ny(2026, 12, 7, 1)
+    )
+    assert cal.all_hours_bucket(sunday, "1D") == (
+        ny(2026, 12, 7), sunday, ny(2026, 12, 7, 20)
+    )
+    assert cal.all_hours_bucket(sunday, "1W") == (
+        ny(2026, 12, 7), sunday, ny(2026, 12, 11, 20)
+    )
+    assert cal.all_hours_bucket(sunday, "1M") == (
+        ny(2026, 12, 1), ny(2026, 12, 1, 4), ny(2026, 12, 31, 20)
+    )
+    assert cal.all_hours_bucket(ny(2026, 12, 24, 16, 30), "4h") == (
+        ny(2026, 12, 24, 13), ny(2026, 12, 24, 13), ny(2026, 12, 24, 17)
+    )
+    assert cal.all_hours_bucket(ny(2026, 12, 24, 17), "1h") is None
+    assert cal.all_hours_labels("4h", sunday - 1, ny(2026, 12, 7, 5)).tolist() == [
+        sunday, ny(2026, 12, 7, 1), ny(2026, 12, 7, 5)
+    ]

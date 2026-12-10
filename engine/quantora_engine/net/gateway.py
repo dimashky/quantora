@@ -13,7 +13,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any, Literal, NoReturn
 
 import httpx
 from websockets.asyncio.client import ClientConnection, connect
@@ -40,7 +40,9 @@ MODEL_HOSTS: frozenset[str] = frozenset({"huggingface.co", "us.aws.cdn.hf.co"})
 # server and the Codex inference endpoint). The LLM client uses them only for that backend.
 LLM_HOSTS: frozenset[str] = frozenset({"api.openai.com", "auth.openai.com", "chatgpt.com"})
 EGRESS_ALLOWLIST: frozenset[str] = PROVIDER_HOSTS | MODEL_HOSTS | LLM_HOSTS
-ALPACA_IEX_STREAM = "wss://stream.data.alpaca.markets/v2/iex"
+AlpacaStreamFeed = Literal["iex", "delayed_sip"]
+_ALPACA_STREAM_HOST = "stream.data.alpaca.markets"
+_ALPACA_STREAM_PATHS = {"iex": "/v2/iex", "delayed_sip": "/v2/delayed_sip"}
 _WS_LOG = logging.Logger("quantora.egress.websocket", level=logging.CRITICAL + 1)
 
 MAX_ATTEMPTS = 5
@@ -142,11 +144,11 @@ class EgressGateway:
     # -- public ------------------------------------------------------------
 
     @asynccontextmanager
-    async def alpaca_iex_stream(
-        self, headers: Mapping[str, str]
+    async def alpaca_stock_stream(
+        self, feed: AlpacaStreamFeed, headers: Mapping[str, str]
     ) -> AsyncIterator[ClientConnection]:
-        """Open the only allowed provider socket and track it for its full lifetime."""
-        host, path = "stream.data.alpaca.markets", "/v2/iex"
+        """Open an allowlisted Alpaca stock socket and track it for its full lifetime."""
+        host, path = _ALPACA_STREAM_HOST, _ALPACA_STREAM_PATHS[feed]
         method = "WS"
         if self._mode() is NetworkMode.OFFLINE:
             self._refuse(method, host, path, "alpaca", BlockedByNetworkMode())
@@ -157,7 +159,7 @@ class EgressGateway:
         opened = False
         try:
             async with _DirectSocket(
-                ALPACA_IEX_STREAM,
+                f"wss://{host}{path}",
                 additional_headers=headers,
                 proxy=None,
                 logger=_WS_LOG,
@@ -207,7 +209,7 @@ class EgressGateway:
             rejected = status in (401, 403)
             raise ProviderError(
                 "provider.invalid_credentials" if rejected else "provider.network_error",
-                "Alpaca refused the IEX connection." if rejected else "The IEX connection dropped.",
+                "Alpaca refused the data feed." if rejected else "The Alpaca connection dropped.",
                 (
                     "Check your Alpaca connection in Data → Providers."
                     if rejected

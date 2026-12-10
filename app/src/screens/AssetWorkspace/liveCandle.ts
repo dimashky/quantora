@@ -5,9 +5,16 @@ import { reconnectDelay, WS_PROTOCOL } from "../../engine/events";
 import { useEngineStatus } from "../../state/engineStatus";
 import type { DatasetSel, Sessions } from "./data";
 
-type Feed = "binance" | "alpaca_iex";
+type Feed = "binance" | "alpaca_iex" | "alpaca_delayed_sip";
 type Status =
-  "connecting" | "live" | "market_closed" | "reconnecting" | "unavailable";
+  | "connecting"
+  | "live"
+  | "market_closed"
+  | "session_closed"
+  | "feed_closed"
+  | "waiting"
+  | "reconnecting"
+  | "unavailable";
 
 export interface FormingCandle {
   ts: number;
@@ -27,6 +34,12 @@ export interface LiveCandleFrame {
   closed_ts: number | null;
   candle: FormingCandle | null;
 }
+
+export const FEED_LABEL: Record<Feed, string> = {
+  binance: "Binance",
+  alpaca_iex: "IEX",
+  alpaca_delayed_sip: "Delayed SIP",
+};
 
 function feedFor(source: string | undefined): Feed | null {
   if (source === "binance") return "binance";
@@ -63,10 +76,14 @@ function decodeFrame(raw: unknown, feed: Feed): LiveCandleFrame | null {
   const row = parsed as Record<string, unknown>;
   const { status, candle } = row;
   if (
-    row.feed !== feed ||
+    (row.feed !== feed &&
+      !(feed === "alpaca_iex" && row.feed === "alpaca_delayed_sip")) ||
     (status !== "live" &&
       status !== "connecting" &&
       status !== "market_closed" &&
+      status !== "session_closed" &&
+      status !== "feed_closed" &&
+      status !== "waiting" &&
       status !== "reconnecting" &&
       status !== "unavailable") ||
     !isNumber(row.observed_at) ||
@@ -117,6 +134,7 @@ export function useLiveCandle(
     let retryTimer: number | undefined;
     let staleTimer: number | undefined;
     let attempts = 0;
+    let lastFeed: Feed = feed;
     const show = (frame: LiveCandleFrame | null) => {
       setState({ key, frame });
     };
@@ -128,7 +146,7 @@ export function useLiveCandle(
       socket = null;
     };
     const retry = () => {
-      show(pending(feed, "reconnecting"));
+      show(pending(lastFeed, "reconnecting"));
       retryTimer = window.setTimeout(
         () => void connect(),
         reconnectDelay(attempts++, Math.random),
@@ -159,13 +177,14 @@ export function useLiveCandle(
           if (!current() || ws !== socket) return;
           const frame = decodeFrame(event.data, feed);
           if (!frame) return;
+          lastFeed = frame.feed;
           show(frame);
           attempts = 0;
           unavailable = frame.status === "unavailable";
           window.clearTimeout(staleTimer);
           if (frame.status === "live") {
             staleTimer = window.setTimeout(() => {
-              show(pending(feed, "reconnecting"));
+              show(pending(frame.feed, "reconnecting"));
             }, 12_000);
           }
         };
@@ -175,7 +194,7 @@ export function useLiveCandle(
           window.clearTimeout(staleTimer);
           if (unavailable) return;
           if ([1008, 4401, 4403].includes(event.code)) {
-            show(pending(feed, "unavailable"));
+            show(pending(lastFeed, "unavailable"));
           } else {
             retry();
           }

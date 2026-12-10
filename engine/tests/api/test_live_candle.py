@@ -2,6 +2,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -11,7 +12,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from quantora_engine.api.routes import live_candle
 from quantora_engine.context import EngineContext
-from quantora_engine.data import live_iex
+from quantora_engine.data import live_equity
 from quantora_engine.net import gateway
 
 from .seed import add_instrument, seed_bars
@@ -39,18 +40,27 @@ def test_live_candle_uses_loopback_auth(
 
 
 @pytest.mark.respx(assert_all_called=False)
-def test_iex_live_preview_closes_its_provider_socket_when_offline(
+@pytest.mark.parametrize(
+    ("feed", "clock", "stamp"),
+    [
+        ("iex", "2026-12-11T15:10:10Z", "2026-12-11T15:10:01.000000010Z"),
+        ("delayed_sip", "2026-12-07T02:25:10Z", "2026-12-07T02:10:01.000000010Z"),
+    ],
+)
+def test_stock_preview_selects_the_session_feed_and_closes_when_offline(
     client: TestClient,
     ctx: EngineContext,
     token: str,
     auth: dict[str, str],
     monkeypatch: pytest.MonkeyPatch,
     respx_mock: respx.MockRouter,
+    feed: str,
+    clock: str,
+    stamp: str,
 ) -> None:
-    now = 1_797_001_810_000  # 2026-12-11 10:10:10 New York
-    stamp = "2026-12-11T15:10:01.000000010Z"
+    now = int(datetime.fromisoformat(clock).timestamp() * 1000)
     monkeypatch.setattr(live_candle, "time", SimpleNamespace(time_ns=lambda: now * 1_000_000))
-    monkeypatch.setattr(live_iex, "_now", lambda: now)
+    monkeypatch.setattr(live_equity, "_now", lambda: now)
     ctx.secrets.set("alpaca.key_id", "fake-key")
     ctx.secrets.set("alpaca.secret_key", "fake-secret")
     respx_mock.get("https://paper-api.alpaca.markets/v2/assets").respond(200, json=[])
@@ -84,7 +94,7 @@ def test_iex_live_preview_closes_its_provider_socket_when_offline(
 
     @asynccontextmanager
     async def socket(url: str, **options: object) -> AsyncIterator[SimpleNamespace]:
-        assert url == "wss://stream.data.alpaca.markets/v2/iex"
+        assert url == f"wss://stream.data.alpaca.markets/v2/{feed}"
         assert options["proxy"] is None
         try:
             yield SimpleNamespace(recv=recv, send=send)
@@ -95,18 +105,19 @@ def test_iex_live_preview_closes_its_provider_socket_when_offline(
     iid = add_instrument(ctx, "AAPL")
     saved = seed_bars(ctx, iid, "1m", "alpaca", 1)
     protocols = ["quantora.v1", f"token.{token}"]
-    url = (
-        f"ws://127.0.0.1:48123/live-candle?instrument_id={iid}&tf=1m&source=alpaca&sessions=regular"
-    )
+    url = f"ws://127.0.0.1:48123/live-candle?instrument_id={iid}&tf=1m&source=alpaca&sessions=all"
     response = client.put("/settings/network-mode", headers=auth, json={"mode": "sync"})
     assert response.status_code == 200
     with client.websocket_connect(url, subprotocols=protocols) as ws:
         assert ws.receive_json()["status"] == "connecting"
         frame = ws.receive_json()
         assert frame["status"] == "live"
-        assert frame["feed"] == "alpaca_iex"
+        assert frame["feed"] == f"alpaca_{feed}"
         assert frame["price"] == 140
         assert frame["candle"]["open"] == 140
+        assert frame["candle"]["ts"] == now // 60_000 * 60_000 - (
+            15 * 60_000 if feed == "delayed_sip" else 0
+        )
         response = client.put("/settings/network-mode", headers=auth, json={"mode": "offline"})
         assert response.status_code == 200
         with pytest.raises(WebSocketDisconnect) as disconnected:
@@ -114,5 +125,5 @@ def test_iex_live_preview_closes_its_provider_socket_when_offline(
         assert disconnected.value.code == 1000
     assert closed == [True]
     assert subscriptions[0]["trades"] == ["AAPL"]
-    assert trades.calls[0].request.url.params["feed"] == "iex"
+    assert trades.calls[0].request.url.params["feed"] == ("sip" if feed == "delayed_sip" else "iex")
     assert ctx.coverage.get(iid)[0].end_ts == saved[0]

@@ -13,6 +13,7 @@ import {
   FLAG_GAP,
   FLAG_REVISED,
   SESSION_NA,
+  SESSION_OVERNIGHT,
   SESSION_POST,
   SESSION_PRE,
   SESSION_REGULAR,
@@ -61,6 +62,11 @@ function toBuffer(bytes: Uint8Array): ArrayBuffer {
 }
 
 describe("decodeBars", () => {
+  it("preserves the overnight equity session tag", () => {
+    expect(decodeBars(toBuffer(ipc(1, ["overnight"]))).session[0]).toBe(
+      SESSION_OVERNIGHT,
+    );
+  });
   it("decodes columns and headers", async () => {
     const cols = decodeBars(toBuffer(ipc(5)));
     expect(cols.ts).toBeInstanceOf(Float64Array);

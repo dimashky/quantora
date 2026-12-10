@@ -3,7 +3,7 @@
  * Kept free of `self`/DOM globals so tests can drive it directly or through a MessagePort.
  *
  * Wire schema (engine `api/routes/bars.py`): ts int64 epoch ms, open/high/low/close/volume
- * float64, flags uint8, session dictionary<int8, utf8> of regular|pre|post|na.
+ * float64, flags uint8, session dictionary<int8, utf8> of regular|pre|post|overnight|na.
  */
 
 import { type Int, type Vector, tableFromIPC } from "apache-arrow";
@@ -27,11 +27,13 @@ export const SESSION_REGULAR = 0;
 export const SESSION_PRE = 1;
 export const SESSION_POST = 2;
 export const SESSION_NA = 3;
+export const SESSION_OVERNIGHT = 4;
 
 const SESSION_CODES: Record<string, number> = {
   regular: SESSION_REGULAR,
   pre: SESSION_PRE,
   post: SESSION_POST,
+  overnight: SESSION_OVERNIGHT,
   na: SESSION_NA,
 };
 

@@ -27,7 +27,7 @@ import { formatUtc } from "../../shared/time";
 import { type Instrument, type Sessions, TIMEFRAMES } from "./data";
 import { formatPrice, instrumentName, pricePrecision } from "./format";
 import { IndicatorPicker, type IndicatorPickerProps } from "./IndicatorPicker";
-import type { LiveCandleFrame } from "./liveCandle";
+import { FEED_LABEL, type LiveCandleFrame } from "./liveCandle";
 
 export interface ToolbarProps {
   instruments: readonly Instrument[];
@@ -73,23 +73,33 @@ export function Toolbar(props: ToolbarProps) {
     onReload,
     reloading,
   } = props;
-  const liveName = live?.feed === "alpaca_iex" ? "IEX" : "Binance";
-  const liveLabel =
-    live?.status === "live"
-      ? live.price === null
-        ? `Waiting for ${liveName} trades`
-        : `Live · ${liveName}`
-      : live?.status === "market_closed"
-        ? "Market closed"
-        : live?.status === "unavailable"
-          ? `${liveName} live unavailable`
-          : live?.status === "reconnecting"
-            ? `Reconnecting to ${liveName}`
-            : `Connecting to ${liveName}`;
-  const liveDetail =
-    live?.feed === "alpaca_iex"
-      ? "IEX-only forming candle. Saved SIP candles are delayed by 15 minutes."
-      : "Forming candle from Binance.";
+  const liveName = live ? FEED_LABEL[live.feed] : "";
+  const liveLabel = live
+    ? {
+        live:
+          live.price === null
+            ? `Waiting for ${liveName} trades`
+            : live.feed === "alpaca_delayed_sip"
+              ? "SIP · 15m delayed"
+              : `Live · ${liveName}`,
+        market_closed: "Market closed",
+        session_closed: "Regular session closed",
+        feed_closed: `${liveName} closed`,
+        waiting: `Waiting for ${liveName}`,
+        unavailable: `${liveName} unavailable`,
+        reconnecting: `Reconnecting to ${liveName}`,
+        connecting: `Connecting to ${liveName}`,
+      }[live.status]
+    : "";
+  const liveDetail = live
+    ? {
+        binance: "Forming candle from Binance.",
+        alpaca_iex:
+          "IEX-only forming candle. Saved SIP candles are delayed by 15 minutes.",
+        alpaca_delayed_sip:
+          "Overnight consolidated SIP data is delayed by 15 minutes.",
+      }[live.feed]
+    : "";
   const timeframeFrame = useRef<number | null>(null);
   useEffect(() => {
     return () => {
@@ -184,7 +194,10 @@ export function Toolbar(props: ToolbarProps) {
       </div>
       <div className="q-chart-control-group q-chart-options">
         <Tooltip
-          content={sessionsLockedReason ?? "Show pre- and post-market bars"}
+          content={
+            sessionsLockedReason ??
+            "Show pre-market, post-market, and overnight bars"
+          }
           describedBy={locked ? reasonId : undefined}
         >
           {/* A disabled button gets no pointer events or focus; while locked the wrapper

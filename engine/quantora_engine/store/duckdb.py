@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TypeVar
 
 import duckdb
+import pyarrow as pa
 
 from quantora_engine.core.errors import EngineError, ShuttingDown, StoreUnavailable
 from quantora_engine.store.migrate import copy_backup, run_migrations
@@ -70,6 +71,22 @@ def _open_error(path: Path, exc: duckdb.Error) -> EngineError:
         f"Quantora couldn't open its market data ({path.name}).",
         hint="Check that the disk is available and not full, then open Quantora again.",
     )
+
+
+def _overnight_23_5(conn: duckdb.DuckDBPyConnection) -> pa.Table:
+    # Empty and pre-launch libraries don't need to build the exchange calendar on startup.
+    rows = conn.execute("""
+        SELECT EXISTS (
+            SELECT 1 FROM bars WHERE session = 'na' AND ts >= TIMESTAMPTZ '2026-12-07 02:00:00+00'
+        )
+    """).fetchall()
+    if rows[0][0]:
+        from quantora_engine.data.calendar import SessionCalendar
+
+        starts, ends = SessionCalendar.get().overnight_intervals()
+        return pa.table({"start_ts": starts, "end_ts": ends})
+    empty = pa.array([], type=pa.int64())
+    return pa.table({"start_ts": empty, "end_ts": empty})
 
 
 class MarketDB:
@@ -387,6 +404,9 @@ class _DuckTarget:
 
     def apply(self, version: int, sql: str) -> None:
         conn = self._db.conn
+        overnight = version == 4 and "_overnight_23_5" in sql
+        if overnight:
+            conn.register("_overnight_23_5", _overnight_23_5(conn))
         conn.execute("BEGIN")
         try:
             conn.execute(sql)  # DuckDB runs a multi-statement string in order
@@ -395,4 +415,8 @@ class _DuckTarget:
         except BaseException:
             conn.execute("ROLLBACK")
             raise
-        conn.execute("COMMIT")
+        else:
+            conn.execute("COMMIT")
+        finally:
+            if overnight:
+                conn.unregister("_overnight_23_5")

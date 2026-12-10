@@ -1,4 +1,4 @@
-"""In-memory IEX preview. Only the existing SIP sync writes equity history."""
+"""In-memory IEX and overnight SIP previews. The SIP sync writes equity history."""
 
 import asyncio
 import json
@@ -6,6 +6,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from datetime import time as local_time
 from math import isfinite
 from typing import Any, Literal
 
@@ -13,9 +14,10 @@ from websockets.asyncio.client import ClientConnection
 
 from quantora_engine.core.errors import ProviderError
 from quantora_engine.data.calendar import NY, SessionCalendar
-from quantora_engine.data.providers.alpaca import AlpacaProvider
+from quantora_engine.data.providers.alpaca import DELAY_MS, AlpacaProvider
 from quantora_engine.data.providers.base import TF_MS, LiveCandle, LiveUpdate
 from quantora_engine.data.symbols import SymbolRef
+from quantora_engine.net.gateway import AlpacaStreamFeed
 
 MINUTE = 60_000
 Sessions = Literal["regular", "all"]
@@ -38,20 +40,45 @@ class EquityWindow:
     day_ts: int
     session_start: int
     session_end: int
+    data_start: int
 
 
-def equity_window(now: int, tf: str, sessions: Sessions) -> EquityWindow | None:
-    clock = datetime.fromtimestamp(now / 1000, NY)
-    day = clock.replace(hour=0, minute=0, second=0, microsecond=0)
-    day_ts = int(day.timestamp() * 1000)
-    tomorrow_ts = int((day + timedelta(days=1)).timestamp() * 1000)
+def _feed_time(now: int, feed: AlpacaStreamFeed) -> int:
+    return now - DELAY_MS if feed == "delayed_sip" else now
+
+
+def equity_window(
+    now: int, tf: str, sessions: Sessions, feed: AlpacaStreamFeed = "iex"
+) -> EquityWindow | None:
+    clock_ms = _feed_time(now, feed)
+    clock = datetime.fromtimestamp(clock_ms / 1000, NY)
     calendar = SessionCalendar.get()
     effective = "regular" if tf in _DERIVED else ("all" if tf in _LONG else sessions)
-    tag = calendar.session_of(now)
-    if tag == "closed" or (effective == "regular" and tag != "regular"):
-        return None
-    minutes = calendar.expected_bar_opens("1m", day_ts, tomorrow_ts - 1, effective)
-    session_start, session_end = int(minutes[0]), int(minutes[-1]) + MINUTE
+    trade_date = clock.date()
+    if feed == "delayed_sip":
+        bounds = calendar.overnight_bounds(clock_ms) if effective == "all" else None
+        if bounds is None:
+            return None
+        session_start, session_end = bounds
+        trade_date = datetime.fromtimestamp(session_end / 1000, NY).date()
+    else:
+        tag = calendar.session_of(clock_ms)
+        if tag in ("closed", "overnight") or (effective == "regular" and tag != "regular"):
+            return None
+        regular = calendar.regular_bounds(trade_date)
+        if regular is None:
+            return None
+        regular_open, regular_end = regular
+        if effective == "regular":
+            session_start, session_end = regular_open, regular_end
+        else:
+            # IEX opens at 08:00 and trades until an hour after its core session.
+            session_start = int(datetime.combine(trade_date, local_time(8), NY).timestamp() * 1000)
+            session_end = regular_end + TF_MS["1h"]
+            if not session_start <= clock_ms < session_end:
+                return None
+    day = datetime.combine(trade_date, local_time.min, NY)
+    day_ts = int(day.timestamp() * 1000)
     if tf in _LONG:
         start = day
         end = day + timedelta(days=1)
@@ -63,15 +90,16 @@ def equity_window(now: int, tf: str, sessions: Sessions) -> EquityWindow | None:
             end = (start + timedelta(days=32)).replace(day=1)
         return EquityWindow(
             int(start.timestamp() * 1000), int(end.timestamp() * 1000),
-            day_ts, session_start, session_end,
+            day_ts, session_start, session_end, session_start,
         )  # fmt: skip
-    if tf in _DERIVED:
-        start_ts = session_start + (now - session_start) // TF_MS[tf] * TF_MS[tf]
-    else:
-        opens = calendar.expected_bar_opens(tf, day_ts, now, effective)
-        start_ts = int(opens[-1])
+    start_ts = session_start + (clock_ms - session_start) // TF_MS[tf] * TF_MS[tf]
     return EquityWindow(
-        start_ts, min(start_ts + TF_MS[tf], session_end), day_ts, session_start, session_end
+        start_ts,
+        min(start_ts + TF_MS[tf], session_end),
+        day_ts,
+        session_start,
+        session_end,
+        start_ts,
     )
 
 
@@ -102,8 +130,8 @@ class Trade:
         )  # fmt: skip
 
 
-class IexCandle:
-    """Merge the authoritative IEX minute bars with trades in uncovered minutes."""
+class EquityCandle:
+    """Merge the feed's minute bars with trades in uncovered minutes."""
 
     def __init__(self) -> None:
         self.minutes: dict[int, LiveCandle] = {}
@@ -148,7 +176,7 @@ class IexCandle:
                 )
 
     def snapshot(self, window: EquityWindow, now: int) -> LiveUpdate:
-        start = max(window.ts, window.session_start)
+        start = window.data_start
         end = min(window.end_ts, window.session_end)
         quotes = sorted(
             (trade.ns, key, trade)
@@ -213,16 +241,16 @@ class IexCandle:
 def _frames(payload: str | bytes) -> list[dict[str, Any]]:
     data = json.loads(payload)
     if not isinstance(data, list) or any(not isinstance(row, dict) for row in data):
-        raise ValueError("unexpected IEX frame")
+        raise ValueError("unexpected Alpaca stock frame")
     for row in data:
         if row.get("T") == "error":
             code = row.get("code")
             reason = (
-                "provider.iex_rejected"
+                "provider.stock_feed_rejected"
                 if code in (400, 401, 402, 405, 409, 410)
                 else ("provider.iex_busy" if code == 406 else "provider.unavailable")
             )
-            raise ProviderError(reason, "Alpaca could not start or continue IEX live updates.")
+            raise ProviderError(reason, "Alpaca could not continue stock preview updates.")
     return data
 
 
@@ -254,25 +282,30 @@ def _now() -> int:
     return time.time_ns() // 1_000_000
 
 
-async def stream_iex(
+async def stream_equity(
     provider: AlpacaProvider,
     ref: SymbolRef,
     tf: str,
     sessions: Sessions,
+    feed: AlpacaStreamFeed,
     window: EquityWindow,
     emit: Callable[[LiveUpdate], Awaitable[None]],
 ) -> None:
-    """Publish one selected IEX window until market close or the connection ends."""
-    state = IexCandle()
-    async with provider.iex_stream() as socket:
+    """Publish the current bucket on its feed's clock until that session ends."""
+    state = EquityCandle()
+    async with provider.preview_stream(feed) as socket:
         await _subscribe(socket, ref.provider_symbol)
-        now = _now()
+        now = _feed_time(_now(), feed)
         minute = now // MINUTE * MINUTE
         # Subscribe first. The stream buffers trades while REST fills the start of the bucket.
-        minutes = await provider.iex_bars(ref, "1Min", max(window.ts, window.session_start), minute)
-        days = await provider.iex_bars(ref, "1Day", window.ts, window.day_ts - 1)
-        trades = await provider.iex_trades(ref, minute, now)
-        latest = await provider.iex_latest_trade(ref)
+        minutes = await provider.preview_bars(ref, feed, "1Min", window.data_start, minute)
+        days = []
+        if tf in _LONG:
+            days = await provider.preview_bars(
+                ref, feed, "1Day", window.ts, min(window.day_ts, window.session_start) - 1
+            )
+        trades = await provider.preview_trades(ref, feed, minute, now)
+        latest = await provider.preview_latest_trade(ref, feed)
         if latest is not None:
             trades.append(latest)
         state.seed(minutes, days, trades, minute)
@@ -280,11 +313,12 @@ async def stream_iex(
         next_tick = 0.0
         last: LiveUpdate | None = None
         while True:
-            now = _now()
+            clock = _now()
+            now = _feed_time(clock, feed)
             if now >= window.session_end:
                 return
             if now >= window.end_ts:
-                next_window = await asyncio.to_thread(equity_window, now, tf, sessions)
+                next_window = await asyncio.to_thread(equity_window, clock, tf, sessions, feed)
                 if next_window is None:
                     return
                 window = next_window
@@ -303,4 +337,4 @@ async def stream_iex(
                 if row.get("S") == ref.provider_symbol:
                     state.apply(row)
             if len(state.trades) > 50_000:
-                raise ProviderError("provider.unavailable", "The IEX preview needs to resync.")
+                raise ProviderError("provider.unavailable", "The stock preview needs to resync.")

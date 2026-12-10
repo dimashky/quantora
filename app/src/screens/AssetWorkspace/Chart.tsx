@@ -113,7 +113,11 @@ import {
   volumeRatioFromBelow,
 } from "./indicatorSeries";
 import { type BarWindow, lowerBound, viewShift } from "./window";
-import type { FormingCandle, LiveCandleFrame } from "./liveCandle";
+import {
+  FEED_LABEL,
+  type FormingCandle,
+  type LiveCandleFrame,
+} from "./liveCandle";
 
 /** Bars in view when a dataset opens (the rest are a scroll away). */
 const INITIAL_BARS = 160;
@@ -361,7 +365,7 @@ function paintLegend(
   put("v", forming ? "—" : formatCompact(p.v[i] ?? 0));
   const f = p.flags[i] ?? 0;
   const names = forming
-    ? [forming.feed === "alpaca_iex" ? "Forming · IEX" : "Forming · Binance"]
+    ? [`Forming · ${FEED_LABEL[forming.feed]}`]
     : FLAG_NAMES.filter(([bit]) => (f & bit) !== 0).map(([, k]) =>
         issueLabel(k),
       );
@@ -1023,7 +1027,7 @@ export function Chart({
         color: colors.accent,
         lineStyle: LineStyle.Dashed,
         axisLabelVisible: true,
-        title: active.feed === "alpaca_iex" ? "IEX" : "Live",
+        title: active.feed === "binance" ? "Live" : FEED_LABEL[active.feed],
       };
       if (liveLine.current) liveLine.current.applyOptions(style);
       else {

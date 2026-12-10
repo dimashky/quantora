@@ -532,6 +532,26 @@ async def test_follow_sync_keeps_one_finished_row_per_dataset(eng: EngineContext
     assert ids == {manual.id, other.id, second.id}
 
 
+async def test_equity_follow_acknowledges_empty_minutes_after_the_final_trade(
+    eng: EngineContext,
+) -> None:
+    friday = date(2026, 12, 11)
+    first_trade = ny_ms(friday, 19, 42)
+    fake = FakeProvider("alpaca", ("equity",), {"1m": rows(first_trade, 1, MIN, "post")})
+    eng.providers["alpaca"] = fake  # type: ignore[assignment]
+    iid = add(eng, "alpaca", "THIN", "equity")
+    set_now(ny_ms(friday, 19, 43))
+    assert (await run_sync(eng, iid, "1m", start_ms=first_trade)).state == "completed"
+    calls = len(fake.calls)
+
+    set_now(ny_ms(friday, 20, 0))
+    assert (await run_sync(eng, iid, "1m", follow=True)).state == "completed"
+    assert len(fake.calls) == calls + 1
+    set_now(ny_ms(friday, 21, 0))
+    assert (await run_sync(eng, iid, "1m", follow=True)).state == "completed"
+    assert len(fake.calls) == calls + 1
+
+
 def test_sync_route_passes_follow(
     client: TestClient, ctx: EngineContext, auth: dict[str, str]
 ) -> None:

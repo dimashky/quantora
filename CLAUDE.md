@@ -113,7 +113,7 @@ The logical key is `(instrument_id, timeframe, source, ts)`, and the bars table 
   - **Bad data is flagged, never fixed or dropped.** The only bars excluded are unfinished ones, using `providers/base.final_cutoff` and the provider's delay.
 - **Calendar.**
   - `data/calendar.SessionCalendar` wraps XNYS from `exchange_calendars`.
-  - Extended hours are fixed constants: pre-market 04:00–09:30 ET, post-market 16:00–20:00 ET. On early-close days, post-market runs from the close to 20:00.
+  - Extended hours use pre-market 04:00–09:30 ET and post-market from the regular close to 20:00 ET. Since December 6, 2026, overnight runs from 21:00 on the previous evening to 04:00 ET for each trading date, and post-market ends at 17:00 ET on early-close days.
   - `get()` can block for about 1 s while it builds. **Never call calendar, validation, merge or derive work on the event loop**; use `asyncio.to_thread`.
 
 ### Network
@@ -121,7 +121,7 @@ The logical key is `(instrument_id, timeframe, source, ts)`, and the bars table 
 `net/gateway.EgressGateway` is the **only** path to the internet.
 - `tests/test_no_raw_http.py` fails if anything outside `net/` imports httpx, requests, aiohttp or urllib.request.
 - The network modes are `offline` (the default; it sends nothing), `sync` and `hybrid` (the same as sync in Phase 1).
-- REST egress uses an exact HTTPS host allowlist. Live IEX prices use one fixed Alpaca WSS endpoint through the same gateway. Both paths refuse redirects and disable proxy environment variables.
+- REST egress uses an exact HTTPS host allowlist. The stock preview uses the fixed Alpaca IEX and delayed SIP WSS endpoints through the same gateway. Both paths refuse redirects and disable proxy environment variables.
 - **Audit.** Every attempt is audited with kind `egress`. Refusals are audited with kind `egress_blocked`. Query values and headers are never logged.
 - **Retries and rate limits.** Retries and Retry-After are handled in the gateway. Adapters rate-limit with `net/ratelimit` (`TokenBucket`, `WeightTracker`), and their waits go through `gateway.sleep()` so that switching to offline aborts them.
 

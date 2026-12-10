@@ -31,7 +31,7 @@ from quantora_engine.data.providers.base import (
     CorporateAction,
 )
 from quantora_engine.data.symbols import SymbolRef
-from quantora_engine.net.gateway import EgressGateway
+from quantora_engine.net.gateway import AlpacaStreamFeed, EgressGateway
 from quantora_engine.net.ratelimit import TokenBucket
 
 DATA_HOST = "data.alpaca.markets"
@@ -220,14 +220,17 @@ class AlpacaProvider:
 
     # -- bars --------------------------------------------------------------
 
-    def iex_stream(self) -> AbstractAsyncContextManager[ClientConnection]:
-        return self._gw.alpaca_iex_stream(self._auth())
+    def preview_stream(
+        self, feed: AlpacaStreamFeed
+    ) -> AbstractAsyncContextManager[ClientConnection]:
+        return self._gw.alpaca_stock_stream(feed, self._auth())
 
-    async def iex_bars(
-        self, ref: SymbolRef, timeframe: str, start: int, end: int
+    async def preview_bars(
+        self, ref: SymbolRef, feed: AlpacaStreamFeed, timeframe: str, start: int, end: int
     ) -> list[dict[str, Any]]:
-        return await self._iex_rows(
+        return await self._preview_rows(
             ref,
+            feed,
             "bars",
             start,
             end,
@@ -237,12 +240,16 @@ class AlpacaProvider:
             },
         )
 
-    async def iex_trades(self, ref: SymbolRef, start: int, end: int) -> list[dict[str, Any]]:
-        return await self._iex_rows(ref, "trades", start, end, {})
+    async def preview_trades(
+        self, ref: SymbolRef, feed: AlpacaStreamFeed, start: int, end: int
+    ) -> list[dict[str, Any]]:
+        return await self._preview_rows(ref, feed, "trades", start, end, {})
 
-    async def iex_latest_trade(self, ref: SymbolRef) -> dict[str, Any] | None:
+    async def preview_latest_trade(
+        self, ref: SymbolRef, feed: AlpacaStreamFeed
+    ) -> dict[str, Any] | None:
         url = f"https://{DATA_HOST}/v2/stocks/{quote(ref.provider_symbol, safe='')}/trades/latest"
-        data = await self._get(url, {"feed": "iex"}, missing_ok=True)
+        data = await self._get(url, {"feed": feed}, missing_ok=True)
         if data is None:
             return None
         if not isinstance(data, dict):
@@ -252,14 +259,20 @@ class AlpacaProvider:
             raise _bad_response()
         return trade
 
-    async def _iex_rows(
-        self, ref: SymbolRef, kind: str, start: int, end: int, extra: dict[str, str]
+    async def _preview_rows(
+        self,
+        ref: SymbolRef,
+        feed: AlpacaStreamFeed,
+        kind: str,
+        start: int,
+        end: int,
+        extra: dict[str, str],
     ) -> list[dict[str, Any]]:
         if start >= end:
             return []
         url = f"https://{DATA_HOST}/v2/stocks/{quote(ref.provider_symbol, safe='')}/{kind}"
         params = {
-            "feed": "iex", "start": _rfc3339(start),
+            "feed": "sip" if feed == "delayed_sip" else feed, "start": _rfc3339(start),
             "end": datetime.fromtimestamp(end / 1000, UTC).isoformat(timespec="milliseconds"),
             "sort": "asc", "limit": 10_000, **extra,
         }  # fmt: skip

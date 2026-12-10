@@ -48,8 +48,38 @@ def test_schema_created(tmp_path: Path) -> None:
     with db.cursor() as cur:
         names = {r[0] for r in cur.execute("SELECT table_name FROM duckdb_tables()").fetchall()}
     assert TABLES <= names
-    assert _version(db) == 3
+    assert _version(db) == 4
     assert not list(tmp_path.glob("*.bak"))
+    db.close()
+
+
+def test_previous_overnight_equity_bars_are_reclassified(tmp_path: Path, migrations: Path) -> None:
+    for version in ("002_coverage_error_detail.sql", "003_coverage_history_floor.sql"):
+        (migrations / version).write_text((MARKET_MIGRATIONS / version).read_text())
+    db = _open(tmp_path, migrations)
+    with db.cursor() as cur:
+        cur.execute("""
+            INSERT INTO instruments (symbol, asset_class, provider, provider_symbol)
+            VALUES ('AAPL', 'equity', 'alpaca', 'AAPL'), ('BTC', 'crypto', 'binance', 'BTC')
+        """)
+        cur.execute("""
+            INSERT INTO bars
+            SELECT i, '1m', 'fixture', TIMESTAMPTZ '2026-12-07 02:00:00+00',
+                   1, 2, 0.5, 1.5, 10, NULL, NULL, NULL, 'na', now()
+            FROM (VALUES (1), (2)) AS ids(i)
+        """)
+        cur.execute("""
+            INSERT INTO bars VALUES
+            (1, '1m', 'fixture', TIMESTAMPTZ '2026-12-25 03:00:00+00',
+             1, 2, 0.5, 1.5, 10, NULL, NULL, NULL, 'na', now())
+        """)
+    db.close()
+    sql = "004_overnight_bar_tags.sql"
+    (migrations / sql).write_text((MARKET_MIGRATIONS / sql).read_text())
+    db = _open(tmp_path, migrations)
+    with db.cursor() as cur:
+        rows = cur.execute("SELECT session FROM bars ORDER BY instrument_id, ts").fetchall()
+        assert rows == [("overnight",), ("na",), ("na",)]
     db.close()
 
 

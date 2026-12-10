@@ -119,3 +119,26 @@ it("clears the preview on selection change and ignores the departed socket", asy
   expect(sockets[1]?.close).toHaveBeenCalledOnce();
   expect(result.current).toBeNull();
 });
+
+it("accepts delayed SIP and IEX on the same stock subscription", async () => {
+  const { result } = renderHook(() =>
+    useLiveCandle(
+      { instrumentId: 3, tf: "1m", source: "alpaca" },
+      "all",
+      "sync",
+    ),
+  );
+  await act(() => Promise.resolve());
+  const update = (feed: string) => {
+    act(() => {
+      sockets[0]?.onmessage?.({
+        data: JSON.stringify({ ...(JSON.parse(frame) as object), feed }),
+      });
+    });
+  };
+  update("alpaca_delayed_sip");
+  expect(result.current?.feed).toBe("alpaca_delayed_sip");
+  update("alpaca_iex");
+  expect(result.current?.feed).toBe("alpaca_iex");
+  expect(sockets).toHaveLength(1);
+});

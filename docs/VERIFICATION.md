@@ -253,6 +253,12 @@ that the preview candle and the dashed price line move as IEX trades arrive, and
 the chart identifies the saved SIP history as delayed. Try switching from 1m to 4h,
 then go Offline and verify that the price and preview clear. Resume Sync and check
 that they return without opening another chart.
+
+For the overnight check, turn on **Extended hours** on a 1m stock chart between
+21:15 and 04:15 Eastern time on an eligible night. Check that **SIP · 15m delayed**
+appears, that the forming candle uses the delayed trade time, and that a completed
+candle arrives through auto-sync. During IEX trading hours the preview should show
+**Live · IEX**. Switch Offline to check that the preview clears in both sessions.
 | §20 documents | §1–§15 | `docs/ARCHITECTURE.md`, `SECURITY.md`, `DATA.md`, `RESOURCE_MANAGEMENT.md`, `MODEL_LIFECYCLE.md`, `DEPENDENCIES.md`, ADRs 001–006 in `docs/adr/` |
 
 

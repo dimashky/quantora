@@ -284,7 +284,7 @@ export function Toolbar(props: ToolbarProps) {
         }}
       >
         <EvidenceGlyph />
-        Evidence
+        Insights
         {issueCount !== undefined && issueCount > 0 && (
           <span
             className="q-evidence-count"

@@ -241,14 +241,14 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
       id={id}
       className="q-drawer"
       data-state={open ? "open" : "closed"}
-      aria-label="Evidence"
+      aria-label="Insights"
       tabIndex={-1}
       inert={!open}
       style={{ width: props.width }}
       onKeyDown={onKeyDown}
     >
       <Splitter
-        label="Resize evidence drawer"
+        label="Resize insights panel"
         orientation="vertical"
         className="q-drawer-splitter"
         value={props.width}
@@ -266,18 +266,18 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
         }}
       />
       <header className="q-drawer-head">
-        <h2 className="q-drawer-title">Evidence</h2>
+        <h2 className="q-drawer-title">Insights</h2>
         <button
           type="button"
           className="q-icon-button q-press"
-          aria-label="Close evidence"
+          aria-label="Close insights"
           onClick={props.onClose}
         >
           <Close />
         </button>
       </header>
 
-      <div className="q-drawer-tabs" role="tablist" aria-label="Evidence views">
+      <div className="q-drawer-tabs" role="tablist" aria-label="Insight views">
         {TABS.map((t, i) => (
           <button
             key={t.id}

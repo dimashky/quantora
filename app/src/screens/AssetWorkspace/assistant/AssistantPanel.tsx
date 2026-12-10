@@ -288,8 +288,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
     <div className="q-asst" aria-label={COPY.title}>
       <div className="q-asst-bar">
         <span className="q-asst-title">
-          {COPY.title}
-          {props.symbol ? ` · ${props.symbol} ${tf}` : ""}
+          {props.symbol ? `${props.symbol} · ${tf}` : tf}
         </span>
         <Button
           variant="quiet"

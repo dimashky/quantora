@@ -791,7 +791,7 @@ describe("AssetWorkspace", () => {
     await screen.findByTestId("chart");
 
     // The drawer is open by default.
-    const drawer = screen.getByRole("complementary", { name: "Evidence" });
+    const drawer = screen.getByRole("complementary", { name: "Insights" });
 
     // Sources for this timeframe only, the primary marked.
     await user.click(
@@ -1121,7 +1121,7 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
       ).length;
     const before = coverageReads();
 
-    const drawer = screen.getByRole("complementary", { name: "Evidence" });
+    const drawer = screen.getByRole("complementary", { name: "Insights" });
     await user.click(
       within(drawer).getByRole("button", { name: /Source: binance/ }),
     );
@@ -1187,7 +1187,7 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
     fetchBars.mockResolvedValue(page(100));
     renderWorkspace();
     await screen.findByTestId("chart");
-    const drawer = screen.getByRole("complementary", { name: "Evidence" });
+    const drawer = screen.getByRole("complementary", { name: "Insights" });
     await user.click(
       within(drawer).getByRole("button", { name: /Source: binance/ }),
     );
@@ -1217,7 +1217,7 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
     await screen.findByTestId("chart");
 
     const splitter = screen.getByRole("separator", {
-      name: "Resize evidence drawer",
+      name: "Resize insights panel",
     });
     expect(splitter.getAttribute("aria-orientation")).toBe("vertical");
     expect(splitter.getAttribute("aria-valuenow")).toBe("360");
@@ -1253,7 +1253,7 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
     await waitFor(() => {
       expect(
         screen
-          .getByRole("separator", { name: "Resize evidence drawer" })
+          .getByRole("separator", { name: "Resize insights panel" })
           .getAttribute("aria-valuenow"),
       ).toBe("360");
     });
@@ -1279,7 +1279,7 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
         height: 600,
       }) as DOMRect;
     const splitter = screen.getByRole("separator", {
-      name: "Resize evidence drawer",
+      name: "Resize insights panel",
     });
     fireEvent.pointerDown(splitter, {
       clientX: 640,
@@ -1316,13 +1316,13 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
     fetchBars.mockResolvedValue(page(100));
     renderWorkspace();
     await screen.findByTestId("chart");
-    await user.click(screen.getByRole("button", { name: "Close evidence" }));
+    await user.click(screen.getByRole("button", { name: "Close insights" }));
     cleanup();
     renderWorkspace();
     await screen.findByTestId("chart");
     expect(
       screen
-        .getByRole("button", { name: /^Evidence/ })
+        .getByRole("button", { name: /^Insights/ })
         .getAttribute("aria-expanded"),
     ).toBe("false");
   });
@@ -1666,7 +1666,7 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
     fetchBars.mockResolvedValue(page(100));
     renderWorkspace();
     await screen.findByTestId("chart");
-    const drawer = screen.getByRole("complementary", { name: "Evidence" });
+    const drawer = screen.getByRole("complementary", { name: "Insights" });
     expect(within(drawer).getByText("Not synced yet")).toBeTruthy();
     expect(within(drawer).queryByText(/Imported from a file/)).toBeNull();
   });
@@ -2493,7 +2493,7 @@ describe("AssetWorkspace opened from Data at a dataset and time", () => {
         });
         renderWorkspace();
         await screen.findByTestId("chart");
-        return screen.getByRole("complementary", { name: "Evidence" });
+        return screen.getByRole("complementary", { name: "Insights" });
       }
 
       it("shows_source_range_adjust_sessions_engine_version_and_fingerprint", async () => {

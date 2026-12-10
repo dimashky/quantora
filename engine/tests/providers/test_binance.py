@@ -113,6 +113,41 @@ async def test_drops_open_candle(gw: EgressGateway) -> None:
 
 
 @respx.mock
+@pytest.mark.parametrize(
+    ("tf", "first", "second", "third"),
+    [
+        ("1M", "2026-01-01", "2026-02-01", "2026-03-01"),
+        ("1W", "2025-12-29", "2026-01-05", "2026-01-12"),
+    ],
+)
+async def test_live_klines_roll_over_at_calendar_boundaries(
+    gw: EgressGateway,
+    tf: str,
+    first: str,
+    second: str,
+    third: str,
+) -> None:
+    previous, opened, ends = (
+        int(datetime.fromisoformat(d).replace(tzinfo=UTC).timestamp() * 1000)
+        for d in (first, second, third)
+    )
+    route = respx.get(f"{PRIMARY}/klines").respond(
+        200,
+        json=[
+            [previous, "20", "28", "18", "26", "0", opened - 1],
+            [opened, "26", "30", "25", "29", "0", ends - 1],
+        ],
+    )
+    update = await provider(gw, now_ms=opened).live_candle(BTC, tf)
+    assert update.closed_ts == previous
+    assert update.price == 29
+    assert update.candle is not None
+    assert (update.candle.ts, update.candle.end_ts) == (opened, ends)
+    assert (update.candle.open, update.candle.high, update.candle.low) == (26, 30, 25)
+    assert route.calls[0].request.url.params["limit"] == "2"
+
+
+@respx.mock
 async def test_end_is_exclusive_and_clamped(gw: EgressGateway) -> None:
     route = respx.get(f"{PRIMARY}/klines").respond(200, json=[])
     await collect(provider(gw, now_ms=START + 10 * HOUR), end=FAR_FUTURE)

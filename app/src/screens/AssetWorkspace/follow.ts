@@ -2,10 +2,10 @@
  * Keep the open chart current: while a provider dataset is on screen, the app is not
  * offline and the window is visible, ask the engine for a small catch-up sync each time a
  * candle may have closed. New bars reach the chart through `data.updated`, like any sync.
- * Unfinished candles are still never stored: the engine syncs finished bars only.
+ * The forming candle comes from a separate feed. This hook only syncs finished bars.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { Timeframe } from "../../engine/bars";
 import { api } from "../../engine/client";
@@ -60,6 +60,8 @@ export function followable(source: string): boolean {
 export function useFollowChart(
   dataset: DatasetSel | null,
   mode: string | undefined,
+  liveClosedTs: number | null = null,
+  savedTs?: number,
 ): boolean {
   const id = dataset?.instrumentId;
   const tf = dataset?.tf;
@@ -68,23 +70,46 @@ export function useFollowChart(
     mode !== undefined &&
     mode !== "offline" &&
     followable(dataset.source);
-  const key = active ? `${String(id)}:${String(tf)}:${mode}` : null;
+  const key = active
+    ? `${String(id)}:${String(tf)}:${dataset.source}:${mode}`
+    : null;
   const [refused, setRefused] = useState<string | null>(null);
   const following = key !== null && refused !== key;
+  const syncNow = useRef<(() => void) | null>(null);
+  const observedClose = useRef<{ key: string; ts: number } | null>(null);
 
   useEffect(() => {
     if (!following || id === undefined || tf === undefined) return;
     let timer: number | undefined;
     let stopped = false;
-    const run = () => {
+    let pending = false;
+    let catchUp = false;
+    const run = (observed = false) => {
+      if (stopped || document.visibilityState === "hidden") return;
+      if (pending) {
+        catchUp ||= observed;
+        return;
+      }
+      pending = true;
       api("post", "/sync", {
         body: { instrument_ids: [id], timeframes: [tf], follow: true },
-      }).catch(() => {
-        if (stopped) return;
-        stopped = true;
-        window.clearTimeout(timer);
-        setRefused(key);
-      });
+      })
+        .catch(() => {
+          if (stopped) return;
+          stopped = true;
+          window.clearTimeout(timer);
+          setRefused(key);
+        })
+        .finally(() => {
+          pending = false;
+          if (catchUp) {
+            catchUp = false;
+            run(true);
+          }
+        });
+    };
+    syncNow.current = () => {
+      run(true);
     };
     const schedule = () => {
       window.clearTimeout(timer);
@@ -113,10 +138,24 @@ export function useFollowChart(
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       stopped = true;
+      syncNow.current = null;
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [following, id, tf, key]);
+
+  useEffect(() => {
+    if (!following || liveClosedTs === null) return;
+    const previous = observedClose.current;
+    if (previous?.key === key && liveClosedTs <= previous.ts) return;
+    observedClose.current = { key, ts: liveClosedTs };
+    if (
+      (savedTs !== undefined && savedTs < liveClosedTs) ||
+      (savedTs === undefined && previous?.key === key)
+    ) {
+      syncNow.current?.();
+    }
+  }, [following, key, liveClosedTs, savedTs]);
 
   return following;
 }

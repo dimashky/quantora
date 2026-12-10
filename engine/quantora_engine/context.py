@@ -156,6 +156,7 @@ class EngineContext:
         self.rm = ResourceManager(self.effective_profile())
         self.pressure = PressureMachine()
         self.bus = EventBus()
+        self.iex_live_lock = asyncio.Lock()
         self.gateway = EgressGateway(
             app_db,
             lambda: NetworkMode(self.settings_cache.network_mode),

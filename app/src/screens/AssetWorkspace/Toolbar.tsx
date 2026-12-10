@@ -23,9 +23,11 @@ import type { Timeframe } from "../../engine/bars";
 import { usePalette } from "../../palette/store";
 import { Chevron } from "../../shared/icons";
 import { RadioMenu } from "../../shared/RadioMenu";
+import { formatUtc } from "../../shared/time";
 import { type Instrument, type Sessions, TIMEFRAMES } from "./data";
-import { instrumentName } from "./format";
+import { formatPrice, instrumentName, pricePrecision } from "./format";
 import { IndicatorPicker, type IndicatorPickerProps } from "./IndicatorPicker";
+import type { LiveCandleFrame } from "./liveCandle";
 
 export interface ToolbarProps {
   instruments: readonly Instrument[];
@@ -43,6 +45,7 @@ export interface ToolbarProps {
   drawerId: string;
   /** The chart is kept current by catch-up syncs as candles close. */
   following: boolean;
+  live?: LiveCandleFrame | null;
   /** Read the chart again from local data; undefined while there is no chart. */
   onReload: (() => void) | undefined;
   reloading: boolean;
@@ -66,9 +69,27 @@ export function Toolbar(props: ToolbarProps) {
     sessionsLockedReason,
     drawerOpen,
     following,
+    live,
     onReload,
     reloading,
   } = props;
+  const liveName = live?.feed === "alpaca_iex" ? "IEX" : "Binance";
+  const liveLabel =
+    live?.status === "live"
+      ? live.price === null
+        ? `Waiting for ${liveName} trades`
+        : `Live · ${liveName}`
+      : live?.status === "market_closed"
+        ? "Market closed"
+        : live?.status === "unavailable"
+          ? `${liveName} live unavailable`
+          : live?.status === "reconnecting"
+            ? `Reconnecting to ${liveName}`
+            : `Connecting to ${liveName}`;
+  const liveDetail =
+    live?.feed === "alpaca_iex"
+      ? "IEX-only forming candle. Saved SIP candles are delayed by 15 minutes."
+      : "Forming candle from Binance.";
   const timeframeFrame = useRef<number | null>(null);
   useEffect(() => {
     return () => {
@@ -116,11 +137,6 @@ export function Toolbar(props: ToolbarProps) {
               <span className="q-instrument-symbol">
                 {instrument?.symbol ?? "No instrument"}
               </span>
-              {instrument && (
-                <span className="q-instrument-name">
-                  {instrumentName(instrument)}
-                </span>
-              )}
               <Chevron />
             </button>
           </MenuTrigger>
@@ -269,6 +285,27 @@ export function Toolbar(props: ToolbarProps) {
           </Tooltip>
         )}
 
+        {live && (
+          <Tooltip
+            content={
+              live.price_ts === null
+                ? liveDetail
+                : `${liveDetail} Last trade ${formatUtc(live.price_ts)}.`
+            }
+          >
+            <span className="q-follow q-live-price" tabIndex={0}>
+              {liveLabel}
+              {live.status === "live" && live.price !== null && (
+                <strong>
+                  {formatPrice(
+                    live.price,
+                    pricePrecision(instrument, live.price),
+                  )}
+                </strong>
+              )}
+            </span>
+          </Tooltip>
+        )}
         {following && (
           <Tooltip content="New candles appear shortly after they close.">
             <span className="q-follow" tabIndex={0}>

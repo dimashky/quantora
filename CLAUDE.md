@@ -64,7 +64,7 @@ The Tauri shell (Plan B) spawns `engine/.venv/bin/python -m quantora_engine` and
 
 On startup, the engine binds `127.0.0.1:0` and prints one line to stdout: `READY port=N`. After that, stdout carries only `SECRET {json}` lines: a changed ChatGPT token handed to the shell for the Keychain (`chatgpt.*` names only). Nothing else. Logs go to JSON files under `<data>/logs/`, redacted.
 
-All HTTP routes require `Authorization: Bearer <token>` and a `Host` of `127.0.0.1:<port>`. The WebSocket `/events` carries the token in `Sec-WebSocket-Protocol` (`quantora.v1, token.<t>`).
+All HTTP routes require `Authorization: Bearer <token>` and a `Host` of `127.0.0.1:<port>`. The loopback WebSockets `/events` and `/live-candle` carry the token in `Sec-WebSocket-Protocol` (`quantora.v1, token.<t>`).
 
 Middleware order in `api/app.py` matters (outermost first): Host check → CORS → InternalError (any exception becomes a 500 `engine.internal` in the error shape) → Token.
 
@@ -121,7 +121,7 @@ The logical key is `(instrument_id, timeframe, source, ts)`, and the bars table 
 `net/gateway.EgressGateway` is the **only** path to the internet.
 - `tests/test_no_raw_http.py` fails if anything outside `net/` imports httpx, requests, aiohttp or urllib.request.
 - The network modes are `offline` (the default; it sends nothing), `sync` and `hybrid` (the same as sync in Phase 1).
-- Only an exact-host allowlist is reachable, over HTTPS only, with no redirects and no proxy environment variables.
+- REST egress uses an exact HTTPS host allowlist. Live IEX prices use one fixed Alpaca WSS endpoint through the same gateway. Both paths refuse redirects and disable proxy environment variables.
 - **Audit.** Every attempt is audited with kind `egress`. Refusals are audited with kind `egress_blocked`. Query values and headers are never logged.
 - **Retries and rate limits.** Retries and Retry-After are handled in the gateway. Adapters rate-limit with `net/ratelimit` (`TokenBucket`, `WeightTracker`), and their waits go through `gateway.sleep()` so that switching to offline aborts them.
 

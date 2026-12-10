@@ -16,6 +16,8 @@ from quantora_engine.data.providers.base import (
     BarPage,
     Capabilities,
     CorporateAction,
+    LiveCandle,
+    LiveUpdate,
     bar_end_ms,
     final_cutoff,
 )
@@ -147,6 +149,33 @@ class BinanceProvider:
         return refs
 
     # -- bars --------------------------------------------------------------
+
+    async def live_candle(self, ref: SymbolRef, tf: str) -> LiveUpdate:
+        """The two newest UTC klines, outside the stored-bar ingestion path."""
+        raw = await self._get(
+            "klines",
+            {"symbol": ref.provider_symbol, "interval": PROVIDER_TF[tf], "limit": 2},
+            KLINES_WEIGHT,
+        )
+        now = self._now_ms()
+        try:
+            candles = sorted(
+                (
+                    LiveCandle(
+                        ts=int(row[0]), end_ts=int(row[6]) + 1,
+                        open=float(row[1]), high=float(row[2]),
+                        low=float(row[3]), close=float(row[4]),
+                    )
+                    for row in raw
+                ),
+                key=lambda candle: candle.ts,
+            )  # fmt: skip
+        except (IndexError, KeyError, TypeError, ValueError) as exc:
+            raise _bad_response() from exc
+        closed = next((c.ts for c in reversed(candles) if c.end_ts <= now), None)
+        candle = next((c for c in reversed(candles) if c.ts <= now < c.end_ts), None)
+        latest = next((c for c in reversed(candles) if c.ts <= now), None)
+        return LiveUpdate(candle, latest.close if latest else None, closed_ts=closed)
 
     async def fetch_bars(
         self,

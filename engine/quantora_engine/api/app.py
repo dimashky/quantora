@@ -19,6 +19,7 @@ from quantora_engine.api.routes import (
     forecasts,
     instruments,
     jobs,
+    live_candle,
     llm,
     models,
     providers,
@@ -129,4 +130,5 @@ def create_app(ctx: EngineContext, token: str, port_getter: Callable[[], int]) -
     app.include_router(assistant.router)
     app.include_router(watchlists.router)
     app.include_router(events.router)
+    app.include_router(live_candle.router)
     return app

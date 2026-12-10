@@ -244,6 +244,15 @@ The automated parts: `pnpm -C app test` and `pnpm -C app lint` (`useRelationship
 | Large operations don't load everything into memory | §1, §5; check 4 | checks 4 and 6 (peak 302 MB for 2.6M rows) |
 | UI stays responsive during background work | §4, §7; checks 5 and 9 | check 5 (work slows and holds, then resumes); check 9 **pending (owner)** |
 | No cloud backend | §1; check 10 | check 10; check 2's egress audit (allowlisted hosts only) |
+
+### Live IEX preview
+
+With an Alpaca connection set up in Data → Providers, open a synced AAPL chart in
+Sync mode during regular market hours. Check that **Live · IEX** appears with a price,
+that the preview candle and the dashed price line move as IEX trades arrive, and that
+the chart identifies the saved SIP history as delayed. Try switching from 1m to 4h,
+then go Offline and verify that the price and preview clear. Resume Sync and check
+that they return without opening another chart.
 | §20 documents | §1–§15 | `docs/ARCHITECTURE.md`, `SECURITY.md`, `DATA.md`, `RESOURCE_MANAGEMENT.md`, `MODEL_LIFECYCLE.md`, `DEPENDENCIES.md`, ADRs 001–006 in `docs/adr/` |
 
 

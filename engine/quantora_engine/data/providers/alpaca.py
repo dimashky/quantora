@@ -10,6 +10,7 @@ import asyncio
 import re
 import time
 from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
@@ -17,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 import pyarrow as pa
+from websockets.asyncio.client import ClientConnection
 
 from quantora_engine.core.errors import ProviderError
 from quantora_engine.core.secrets import SecretStore
@@ -151,7 +153,12 @@ class AlpacaProvider:
         return {"APCA-API-KEY-ID": key_id, "APCA-API-SECRET-KEY": secret}
 
     async def _get(
-        self, url: str, params: dict[str, Any], *, unavailable: frozenset[int] = frozenset()
+        self,
+        url: str,
+        params: dict[str, Any],
+        *,
+        unavailable: frozenset[int] = frozenset(),
+        missing_ok: bool = False,
     ) -> Any:
         """GET and decode JSON. Error messages never carry headers or response bodies."""
         self._auth()  # fail before waiting for a token
@@ -160,6 +167,8 @@ class AlpacaProvider:
             "GET", url, provider=self.id, params=params, headers=self._auth()
         )
         status = resp.status_code
+        if status == 404 and missing_ok:
+            return None
         if status in unavailable:
             raise ProviderError(
                 "provider.splits_unavailable",
@@ -210,6 +219,68 @@ class AlpacaProvider:
             raise _bad_response() from exc
 
     # -- bars --------------------------------------------------------------
+
+    def iex_stream(self) -> AbstractAsyncContextManager[ClientConnection]:
+        return self._gw.alpaca_iex_stream(self._auth())
+
+    async def iex_bars(
+        self, ref: SymbolRef, timeframe: str, start: int, end: int
+    ) -> list[dict[str, Any]]:
+        return await self._iex_rows(
+            ref,
+            "bars",
+            start,
+            end,
+            {
+                "timeframe": timeframe,
+                "adjustment": "split",
+            },
+        )
+
+    async def iex_trades(self, ref: SymbolRef, start: int, end: int) -> list[dict[str, Any]]:
+        return await self._iex_rows(ref, "trades", start, end, {})
+
+    async def iex_latest_trade(self, ref: SymbolRef) -> dict[str, Any] | None:
+        url = f"https://{DATA_HOST}/v2/stocks/{quote(ref.provider_symbol, safe='')}/trades/latest"
+        data = await self._get(url, {"feed": "iex"}, missing_ok=True)
+        if data is None:
+            return None
+        if not isinstance(data, dict):
+            raise _bad_response()
+        trade = data.get("trade")
+        if trade is not None and not isinstance(trade, dict):
+            raise _bad_response()
+        return trade
+
+    async def _iex_rows(
+        self, ref: SymbolRef, kind: str, start: int, end: int, extra: dict[str, str]
+    ) -> list[dict[str, Any]]:
+        if start >= end:
+            return []
+        url = f"https://{DATA_HOST}/v2/stocks/{quote(ref.provider_symbol, safe='')}/{kind}"
+        params = {
+            "feed": "iex", "start": _rfc3339(start),
+            "end": datetime.fromtimestamp(end / 1000, UTC).isoformat(timespec="milliseconds"),
+            "sort": "asc", "limit": 10_000, **extra,
+        }  # fmt: skip
+        rows: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for _ in range(4):
+            data = await self._get(url, params)
+            if not isinstance(data, dict):
+                raise _bad_response()
+            batch = data.get(kind) or []
+            token = data.get("next_page_token")
+            if not isinstance(batch, list) or any(not isinstance(row, dict) for row in batch):
+                raise _bad_response()
+            rows.extend(batch)
+            if token is None:
+                return rows
+            if not isinstance(token, str) or token in seen:
+                raise _bad_response()
+            seen.add(token)
+            params["page_token"] = token
+        raise _bad_response()
 
     async def fetch_bars(
         self,

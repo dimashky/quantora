@@ -16,7 +16,7 @@ log = logging.getLogger(__name__)
 
 _POLICY_VIOLATION = 1008
 WS_PROTOCOL = "quantora.v1"
-WS_PATHS = frozenset({"/events"})
+WS_PATHS = frozenset({"/events", "/live-candle"})
 WS_UNAUTHORIZED = 4401
 WS_FORBIDDEN_ORIGIN = 4403
 _WS_TOKEN_PREFIX = b"token."
@@ -70,7 +70,7 @@ async def _refuse_ws(code: int, scope: Scope, receive: Receive, send: Send) -> N
 class TokenAuthMiddleware:
     """Require `Authorization: Bearer <token>` on every HTTP request.
 
-    WebSockets (only `/events`; any other path closes with 1008) carry the token in
+    Allowlisted WebSockets carry the token in
     `Sec-WebSocket-Protocol` as `quantora.v1, token.<token>`. A missing or wrong token
     closes with 4401, and an `Origin` outside `ws_origins` with 4403 (browsers do not apply
     CORS to WebSockets).

@@ -1686,7 +1686,15 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
     fetchBars.mockResolvedValue(page(100));
     renderWorkspace();
     await screen.findByTestId("chart");
-    await user.click(screen.getByRole("button", { name: /Instrument: BTC/ }));
+    const symbolPicker = screen.getByRole("button", {
+      name: "Instrument: BTCUSDT",
+    });
+    expect(symbolPicker.textContent).toBe("BTCUSDT");
+    await user.click(symbolPicker);
+    const bitcoinOption = await screen.findByRole("menuitem", {
+      name: /BTCUSDT/,
+    });
+    expect(within(bitcoinOption).getByText("BTC in USDT")).toBeTruthy();
     await user.click(await screen.findByRole("menuitem", { name: /ETHUSDT/ }));
     await user.click(
       await screen.findByRole("button", { name: "Timeframe: 1h" }),

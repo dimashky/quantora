@@ -54,6 +54,7 @@ import {
   useSyncDataset,
 } from "./data";
 import { useFollowChart } from "./follow";
+import { useLiveCandle } from "./liveCandle";
 import { useInstruments } from "../../shared/instruments";
 import { isOfflineBlocked } from "../../shared/offline";
 import { useSettings } from "../../shared/settings";
@@ -143,8 +144,6 @@ export function AssetWorkspace() {
       ? { instrumentId: instrument.id, tf, source }
       : null;
 
-  const following = useFollowChart(dataset, settings.data?.network_mode);
-
   const equity = isEquity(instrument);
   const fixedReason = !equity
     ? CRYPTO_HOURS
@@ -183,6 +182,17 @@ export function AssetWorkspace() {
   } = useBarWindow(dataset ? bars.data : undefined, key, display);
   const shown = win && win.ts.length > 0 ? win : null;
   const stale = switching || (shown !== null && shown.key !== key);
+  const live = useLiveCandle(
+    dataset,
+    current?.sessions ?? sessions,
+    settings.data?.network_mode,
+  );
+  const following = useFollowChart(
+    dataset,
+    settings.data?.network_mode,
+    live?.feed === "binance" ? live.closed_ts : null,
+    shown?.key === key && !shown.hasMoreAfter ? shown.ts.at(-1) : undefined,
+  );
 
   // The engine stored bars for the dataset that is open but has none on screen (a sync or
   // an import finished): read its first page now, rather than on the next focus.
@@ -408,6 +418,7 @@ export function AssetWorkspace() {
   const chart = (w: NonNullable<typeof shown>) => (
     <Chart
       win={w}
+      live={w.key === key && !stale ? live : null}
       precision={pricePrecision(
         list.find((i) => i.id === w.instrumentId) ?? instrument,
         w.c[w.c.length - 1],
@@ -525,6 +536,7 @@ export function AssetWorkspace() {
         onDrawer={openDrawer}
         drawerId={drawerId}
         following={following}
+        live={stale ? null : live}
         onReload={
           dataset
             ? () => {

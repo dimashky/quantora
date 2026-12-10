@@ -68,7 +68,7 @@ import {
 } from "../../engine/bars";
 import { afterPaint, markLaunch } from "../../shell/launchTiming";
 import { useChartColors, withAlpha } from "../../shared/chartColors";
-import { formatInZone, formatUtc } from "../../shared/time";
+import { formatInZone, formatUtc, shiftToZone } from "../../shared/time";
 import { nameAttribution } from "../../shared/chartAttribution";
 import { EDGE_BARS, type Edge, isIntraday } from "./data";
 import {
@@ -113,6 +113,7 @@ import {
   volumeRatioFromBelow,
 } from "./indicatorSeries";
 import { type BarWindow, lowerBound, viewShift } from "./window";
+import type { FormingCandle, LiveCandleFrame } from "./liveCandle";
 
 /** Bars in view when a dataset opens (the rest are a scroll away). */
 const INITIAL_BARS = 160;
@@ -138,6 +139,7 @@ export interface ChartFocus {
 export interface ChartProps {
   /** The bars to draw, with their dataset, timeframe and display zone. */
   win: BarWindow;
+  live?: LiveCandleFrame | null;
   precision: number;
   focus?: ChartFocus | null;
   /** The visible range came within `EDGE_BARS` of an edge that has more bars past it. */
@@ -299,6 +301,12 @@ interface LegendState {
   precision: number;
 }
 
+interface FormingLegend {
+  point: FormingCandle;
+  time: UTCTimestamp;
+  feed: LiveCandleFrame["feed"];
+}
+
 /** The bar's open time in the display zone, with the real UTC time alongside. */
 function legendTime(
   ts: number,
@@ -312,7 +320,12 @@ function legendTime(
 }
 
 /** Writes bar `idx` (clamped; the last bar when off the data) into the legend's spans. */
-function paintLegend(root: HTMLElement, state: LegendState, idx: number): void {
+function paintLegend(
+  root: HTMLElement,
+  state: LegendState,
+  idx: number,
+  forming?: FormingLegend,
+): void {
   const { win: p, precision } = state;
   const { tf, zone } = p;
   const n = p.ts.length;
@@ -323,24 +336,35 @@ function paintLegend(root: HTMLElement, state: LegendState, idx: number): void {
     const e = el(k);
     if (e) e.textContent = text;
   };
-  const open = p.o[i] ?? 0;
-  const close = p.c[i] ?? 0;
-  const prev = i > 0 ? (p.c[i - 1] ?? open) : open;
+  const point = forming?.point;
+  const open = point?.open ?? p.o[i] ?? 0;
+  const close = point?.close ?? p.c[i] ?? 0;
+  const prev = point ? (p.c[i] ?? open) : i > 0 ? (p.c[i - 1] ?? open) : open;
   const change = prev === 0 ? 0 : ((close - prev) / prev) * 100;
   const fmt = (v: number | undefined) => formatPrice(v ?? 0, precision);
-  put("time", legendTime(p.ts[i] ?? 0, p.tsDisplay[i] ?? 0, tf, zone));
+  put(
+    "time",
+    legendTime(
+      point?.ts ?? p.ts[i] ?? 0,
+      forming ? forming.time * 1000 : (p.tsDisplay[i] ?? 0),
+      tf,
+      zone,
+    ),
+  );
   put("o", fmt(open));
-  put("h", fmt(p.h[i]));
-  put("l", fmt(p.l[i]));
+  put("h", fmt(point?.high ?? p.h[i]));
+  put("l", fmt(point?.low ?? p.l[i]));
   put("c", fmt(close));
   put("chg", `${change >= 0 ? "+" : "−"}${Math.abs(change).toFixed(2)}%`);
   const chg = el("chg");
   if (chg) chg.dataset.dir = change >= 0 ? "rise" : "fall";
-  put("v", formatCompact(p.v[i] ?? 0));
+  put("v", forming ? "—" : formatCompact(p.v[i] ?? 0));
   const f = p.flags[i] ?? 0;
-  const names = FLAG_NAMES.filter(([bit]) => (f & bit) !== 0).map(([, k]) =>
-    issueLabel(k),
-  );
+  const names = forming
+    ? [forming.feed === "alpaca_iex" ? "Forming · IEX" : "Forming · Binance"]
+    : FLAG_NAMES.filter(([bit]) => (f & bit) !== 0).map(([, k]) =>
+        issueLabel(k),
+      );
   put("flags", names.join(", "));
   const flags = el("flags");
   if (flags) flags.hidden = names.length === 0;
@@ -666,6 +690,7 @@ function NowGlyph() {
 
 export function Chart({
   win,
+  live,
   precision,
   focus,
   onEdge,
@@ -683,6 +708,14 @@ export function Chart({
   const colors = useChartColors();
   const hostRef = useRef<HTMLDivElement>(null);
   const handles = useRef<Handles | null>(null);
+  const forming = useRef<{
+    series: ISeriesApi<"Candlestick">;
+    legend: FormingLegend;
+    colors: ColorTokens;
+    precision: number;
+  } | null>(null);
+  const liveLine = useRef<IPriceLine | null>(null);
+  const crosshairTime = useRef<Time | undefined>(undefined);
   const legendRef = useRef<HTMLDivElement>(null);
   const tf: Timeframe = win.tf;
   const datasetKey = `${String(win.instrumentId)}:${win.tf}:${win.source}`;
@@ -694,8 +727,9 @@ export function Chart({
   const indLegendRef = useRef<HTMLDivElement>(null);
   // The indicator instances on the chart, by key.
   const ind = useRef(new Map<string, IndEntry>());
-  const paint = (idx: number) => {
-    if (legendRef.current) paintLegend(legendRef.current, latest.current, idx);
+  const paint = (idx: number, preview?: FormingLegend) => {
+    if (legendRef.current)
+      paintLegend(legendRef.current, latest.current, idx, preview);
     if (indLegendRef.current)
       paintIndicators(
         indLegendRef.current,
@@ -830,10 +864,13 @@ export function Chart({
     const onMove = (param: MouseEventParams) => {
       const n = latest.current.win.ts.length;
       const logical = param.logical;
+      const preview = forming.current?.legend;
+      crosshairTime.current = param.time;
       paint(
         logical === undefined || logical < 0 || logical >= n
           ? n - 1
           : Math.round(logical),
+        preview?.time === param.time ? preview : undefined,
       );
     };
     chart.subscribeCrosshairMove(onMove);
@@ -899,6 +936,9 @@ export function Chart({
       unnamed();
       chart.remove();
       handles.current = null;
+      forming.current = null;
+      liveLine.current = null;
+      crosshairTime.current = undefined;
     };
     // Colours are applied by the effect below; the chart is created once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -970,6 +1010,107 @@ export function Chart({
     // Colours alone re-colour the volume below, without moving the view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [win, precision, tf]);
+
+  useEffect(() => {
+    const h = handles.current;
+    if (!h) return;
+    const active = live?.status === "live" && !win.hasMoreAfter ? live : null;
+    const point = active?.candle;
+    const last = win.ts.at(-1);
+    if (active?.price != null) {
+      const style = {
+        price: active.price,
+        color: colors.accent,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: active.feed === "alpaca_iex" ? "IEX" : "Live",
+      };
+      if (liveLine.current) liveLine.current.applyOptions(style);
+      else {
+        liveLine.current = h.candles.createPriceLine(style);
+        h.candles.applyOptions({
+          lastValueVisible: false,
+          priceLineVisible: false,
+        });
+      }
+    } else if (liveLine.current) {
+      h.candles.removePriceLine(liveLine.current);
+      liveLine.current = null;
+      h.candles.applyOptions({
+        lastValueVisible: true,
+        priceLineVisible: true,
+      });
+    }
+    // A preview belongs to the chart's right edge and never enters its saved bar window.
+    const scale = h.chart.timeScale();
+    const range = scale.getVisibleLogicalRange();
+    const preserve = range !== null && range.to < win.ts.length - 1;
+    const wasApplying = applying.current;
+    applying.current = true;
+    try {
+      const legend = legendRef.current;
+      if (!active || !point || last === undefined || point.ts <= last) {
+        if (forming.current) {
+          if (legend && crosshairTime.current === forming.current.legend.time)
+            paintLegend(legend, { win, precision }, win.ts.length - 1);
+          h.chart.removeSeries(forming.current.series);
+          forming.current = null;
+          if (preserve) scale.setVisibleLogicalRange(range);
+        }
+        return;
+      }
+      const options = {
+        ...candleOptions(colors),
+        upColor: withAlpha(colors.rise, 0.23),
+        downColor: withAlpha(colors.fall, 0.23),
+        borderUpColor: colors.rise,
+        borderDownColor: colors.fall,
+        borderVisible: true,
+        lastValueVisible: false,
+        priceLineVisible: false,
+        priceFormat: {
+          type: "custom" as const,
+          minMove: 10 ** -precision,
+          formatter: (price: number) => formatPrice(price, precision),
+        },
+      };
+      const previous = win.tsDisplay.at(-1);
+      const shifted = shiftToZone(
+        Float64Array.of(point.ts),
+        win.zone,
+        previous === undefined ? undefined : { prevShifted: previous },
+      );
+      const time = ((shifted[0] ?? point.ts) / 1000) as UTCTimestamp;
+      const data = {
+        time,
+        open: point.open,
+        high: point.high,
+        low: point.low,
+        close: point.close,
+      };
+      const before = forming.current;
+      const series =
+        before?.series ?? h.chart.addSeries(CandlestickSeries, options, 0);
+      if (
+        before &&
+        (before.colors !== colors || before.precision !== precision)
+      )
+        series.applyOptions(options);
+      const preview = { point, time, feed: active.feed };
+      forming.current = { series, legend: preview, colors, precision };
+      if (time === before?.legend.time) series.update(data);
+      else {
+        series.setData([data]);
+        if (preserve) scale.setVisibleLogicalRange(range);
+      }
+      if (legend && crosshairTime.current === time)
+        paintLegend(legend, { win, precision }, win.ts.length - 1, preview);
+      else if (legend && before && crosshairTime.current === before.legend.time)
+        paintLegend(legend, { win, precision }, win.ts.length - 1);
+    } finally {
+      applying.current = wasApplying;
+    }
+  }, [win, live, colors, precision]);
 
   useEffect(() => {
     if (drawn.current === win)

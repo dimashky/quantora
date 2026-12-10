@@ -9,12 +9,15 @@ import asyncio
 import logging
 import random
 import time
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from contextlib import asynccontextmanager
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, NoReturn
 
 import httpx
+from websockets.asyncio.client import ClientConnection, connect
+from websockets.exceptions import InvalidStatus, WebSocketException
 
 from quantora_engine.core.errors import EngineError, ProviderError
 from quantora_engine.store.sqlite import AppDB
@@ -37,6 +40,8 @@ MODEL_HOSTS: frozenset[str] = frozenset({"huggingface.co", "us.aws.cdn.hf.co"})
 # server and the Codex inference endpoint). The LLM client uses them only for that backend.
 LLM_HOSTS: frozenset[str] = frozenset({"api.openai.com", "auth.openai.com", "chatgpt.com"})
 EGRESS_ALLOWLIST: frozenset[str] = PROVIDER_HOSTS | MODEL_HOSTS | LLM_HOSTS
+ALPACA_IEX_STREAM = "wss://stream.data.alpaca.markets/v2/iex"
+_WS_LOG = logging.Logger("quantora.egress.websocket", level=logging.CRITICAL + 1)
 
 MAX_ATTEMPTS = 5
 MAX_BACKOFF_S = 30.0
@@ -107,6 +112,12 @@ class _Flight:
         self.aborted = False
 
 
+class _DirectSocket(connect):
+    def process_redirect(self, exc: Exception) -> Exception | str:
+        # Credentials are only for the exact configured endpoint.
+        return exc
+
+
 class EgressGateway:
     def __init__(
         self,
@@ -129,6 +140,82 @@ class EgressGateway:
         self._closing: set[asyncio.Task[None]] = set()
 
     # -- public ------------------------------------------------------------
+
+    @asynccontextmanager
+    async def alpaca_iex_stream(
+        self, headers: Mapping[str, str]
+    ) -> AsyncIterator[ClientConnection]:
+        """Open the only allowed provider socket and track it for its full lifetime."""
+        host, path = "stream.data.alpaca.markets", "/v2/iex"
+        method = "WS"
+        if self._mode() is NetworkMode.OFFLINE:
+            self._refuse(method, host, path, "alpaca", BlockedByNetworkMode())
+        flight = _Flight()
+        flight.task = asyncio.current_task()
+        self._flights.add(flight)
+        started = time.monotonic()
+        opened = False
+        try:
+            async with _DirectSocket(
+                ALPACA_IEX_STREAM,
+                additional_headers=headers,
+                proxy=None,
+                logger=_WS_LOG,
+                open_timeout=5,
+                close_timeout=CLOSE_TIMEOUT_S,
+                ping_interval=10,
+                ping_timeout=5,
+                max_size=256 * 1024,
+                max_queue=64,
+            ) as socket:
+                opened = True
+                self._audit(
+                    method,
+                    host,
+                    path,
+                    "alpaca",
+                    round((time.monotonic() - started) * 1000),
+                    status=101,
+                )
+                yield socket
+        except asyncio.CancelledError:
+            if not opened:
+                self._audit(
+                    method,
+                    host,
+                    path,
+                    "alpaca",
+                    round((time.monotonic() - started) * 1000),
+                    status=None,
+                    error="cancelled",
+                )
+            if flight.aborted:
+                raise BlockedByNetworkMode() from None
+            raise
+        except (OSError, TimeoutError, WebSocketException) as exc:
+            status = exc.response.status_code if isinstance(exc, InvalidStatus) else None
+            if not opened:
+                self._audit(
+                    method,
+                    host,
+                    path,
+                    "alpaca",
+                    round((time.monotonic() - started) * 1000),
+                    status=status,
+                    error=type(exc).__name__,
+                )
+            rejected = status in (401, 403)
+            raise ProviderError(
+                "provider.invalid_credentials" if rejected else "provider.network_error",
+                "Alpaca refused the IEX connection." if rejected else "The IEX connection dropped.",
+                (
+                    "Check your Alpaca connection in Data → Providers."
+                    if rejected
+                    else "Try again later."
+                ),
+            ) from None
+        finally:
+            self._flights.discard(flight)
 
     async def request(
         self,

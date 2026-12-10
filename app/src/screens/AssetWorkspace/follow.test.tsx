@@ -76,6 +76,22 @@ describe("useFollowChart", () => {
 
   const BTC_1M: DatasetSel = { instrumentId: 2, tf: "1m", source: "binance" };
 
+  it("catches a close that arrived before the first live frame and syncs it only once", async () => {
+    const { rerender } = renderHook<boolean, { closed: number | null }>(
+      ({ closed }) => useFollowChart(BTC_1M, "sync", closed, T - MIN),
+      { wrapper, initialProps: { closed: null } },
+    );
+    expect(followCalls()).toHaveLength(1);
+    await act(async () => {
+      rerender({ closed: T });
+      await Promise.resolve();
+    });
+    expect(followCalls()).toHaveLength(2);
+    rerender({ closed: null });
+    rerender({ closed: T });
+    expect(followCalls()).toHaveLength(2);
+  });
+
   it("syncs the open chart at once, then after each candle closes", async () => {
     const { result } = renderHook(() => useFollowChart(BTC_1M, "sync"), {
       wrapper,

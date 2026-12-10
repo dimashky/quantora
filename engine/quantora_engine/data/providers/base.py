@@ -8,6 +8,7 @@ fixes or drops odd values (the quality checks flag them); it only leaves out unf
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from math import isfinite
 from typing import Literal, Protocol
 
 import pyarrow as pa
@@ -56,6 +57,32 @@ class Capabilities:
 class BarPage:
     table: pa.Table  # BAR_SCHEMA
     next_start_ms: int | None  # where the next page starts; None when the range is done
+
+
+@dataclass(frozen=True)
+class LiveCandle:
+    ts: int
+    end_ts: int
+    open: float
+    high: float
+    low: float
+    close: float
+
+    def __post_init__(self) -> None:
+        if self.ts >= self.end_ts or not all(
+            isfinite(value) and value > 0 for value in (self.open, self.high, self.low, self.close)
+        ):
+            raise ValueError("invalid forming candle")
+        if not self.low <= min(self.open, self.close) <= max(self.open, self.close) <= self.high:
+            raise ValueError("inconsistent forming candle prices")
+
+
+@dataclass(frozen=True)
+class LiveUpdate:
+    candle: LiveCandle | None = None
+    price: float | None = None
+    price_ts: int | None = None
+    closed_ts: int | None = None
 
 
 @dataclass(frozen=True)

@@ -22,6 +22,7 @@ import { Chart } from "./Chart";
 import { CloudPrimitive } from "./cloudPrimitive";
 import type { Detection } from "./patternLines";
 import type { ChartIndicator } from "./indicatorSeries";
+import type { LiveCandleFrame } from "./liveCandle";
 import { type BarWindow, mergeNewer, windowFromPage } from "./window";
 
 type Range = { from: number; to: number } | null;
@@ -60,7 +61,7 @@ const lwc = vi.hoisted(() => {
     range: null as { from: number; to: number } | null,
     listeners: new Set<(r: { from: number; to: number } | null) => void>(),
     stretch: {} as { price?: number; volume?: number },
-    moves: new Set<(p: { logical?: number }) => void>(),
+    moves: new Set<(p: { logical?: number; time?: number }) => void>(),
     clicks: new Set<(p: unknown) => void>(),
     colors: null as Record<string, string> | null,
     options: null as unknown,
@@ -127,6 +128,9 @@ const lwc = vi.hoisted(() => {
       removePriceLine: (l: unknown) => {
         s.priceLines = s.priceLines.filter((x) => x !== l);
       },
+      update: (point: unknown) => {
+        s.data = [...s.data.slice(0, -1), point];
+      },
       setData: (data: unknown[]) => {
         s.data = data;
         if (!main) return;
@@ -179,10 +183,14 @@ const lwc = vi.hoisted(() => {
           if (i === 1) state.stretch.volume = f;
         },
       })),
-    subscribeCrosshairMove: (l: (p: { logical?: number }) => void) => {
+    subscribeCrosshairMove: (
+      l: (p: { logical?: number; time?: number }) => void,
+    ) => {
       state.moves.add(l);
     },
-    unsubscribeCrosshairMove: (l: (p: { logical?: number }) => void) => {
+    unsubscribeCrosshairMove: (
+      l: (p: { logical?: number; time?: number }) => void,
+    ) => {
       state.moves.delete(l);
     },
     subscribeClick: (l: (p: unknown) => void) => {
@@ -324,6 +332,65 @@ describe("Chart fonts", () => {
     const options = lwc.state.options as { layout: { fontFamily: string } };
     expect(options.layout.fontFamily).toBe(CANVAS_FONT);
   });
+});
+
+it("updates the forming candle separately and yields its timestamp to saved history", () => {
+  const win = { ...trimmedWindow(100), hasMoreAfter: false };
+  const ts = T0 + 100 * HOUR;
+  const candle = {
+    ts,
+    end_ts: ts + HOUR,
+    open: 100,
+    high: 103,
+    low: 99,
+    close: 101,
+  };
+  const live: LiveCandleFrame = {
+    status: "live",
+    feed: "binance",
+    observed_at: ts + 1000,
+    price: 101,
+    price_ts: null,
+    closed_ts: ts - HOUR,
+    candle,
+  };
+  const onEdge = vi.fn();
+  const view = render(
+    <Chart win={win} live={live} precision={2} onEdge={onEdge} />,
+  );
+  const [history, preview] = lwc.seriesOf("candles");
+  expect(preview?.data).toEqual([
+    { time: ts / 1000, open: 100, high: 103, low: 99, close: 101 },
+  ]);
+  act(() => {
+    for (const move of lwc.state.moves) move({ logical: 100, time: ts / 1000 });
+  });
+  expect(view.getByText("Forming · Binance")).toBeTruthy();
+  const original = history?.data;
+  act(() => {
+    lwc.state.range = { from: 10, to: 60 };
+    view.rerender(
+      <Chart
+        win={win}
+        live={{ ...live, price: 102, candle: { ...candle, close: 102 } }}
+        precision={2}
+        onEdge={onEdge}
+      />,
+    );
+  });
+  expect(history?.data).toBe(original);
+  expect(preview?.data[0]).toMatchObject({ close: 102 });
+  expect(view.container.querySelector('[data-k="c"]')?.textContent).toBe(
+    "102.00",
+  );
+  expect(lwc.state.range).toEqual({ from: 10, to: 60 });
+
+  const { win: saved } = mergeNewer(win, page(ts, 1, false));
+  view.rerender(
+    <Chart win={saved} live={live} precision={2} onEdge={onEdge} />,
+  );
+  expect(lwc.seriesOf("candles")).toEqual([history]);
+  expect(history?.data).toHaveLength(101);
 });
 
 describe("Chart edge requests", () => {

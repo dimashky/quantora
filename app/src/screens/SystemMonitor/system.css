@@ -18,13 +18,13 @@
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
 }
 
 .q-sys-side {
   min-height: 0;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
   border-left: 1px solid var(--q-hairline);
   background: var(--q-deep-slate);
   box-shadow: var(--q-elev-card);
@@ -253,7 +253,7 @@
 .q-sys-row--fill > .q-sys-section {
   min-height: 0;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
   border-bottom: 0;
 }
 

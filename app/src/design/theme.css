@@ -227,6 +227,8 @@
 ::before,
 ::after {
   box-sizing: border-box;
+  /* No rubber-band bounce at the end of any scroll area, and no scroll chaining. */
+  overscroll-behavior: none;
 }
 
 html,

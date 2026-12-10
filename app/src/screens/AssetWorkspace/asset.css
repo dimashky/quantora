@@ -522,7 +522,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
 }
 
 .q-ev-section {
@@ -797,7 +797,7 @@
   max-height: 312px;
   margin: 0 calc(-1 * var(--q-space-2));
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
 }
 
 .q-issues {

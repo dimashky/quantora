@@ -28,7 +28,7 @@
 
 .q-sym-results {
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
   border-top: 1px solid var(--q-hairline);
   border-bottom: 1px solid var(--q-hairline);
 }

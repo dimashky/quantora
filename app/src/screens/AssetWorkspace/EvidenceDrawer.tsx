@@ -22,6 +22,7 @@ import {
 
 import { Button } from "../../design/primitives";
 import { type DrawerTab as TabId, useDrawerTab } from "./drawerTab";
+import { useStackedTables } from "./stackLabels";
 import { DRAWER_MAX, DRAWER_MIN, DRAWER_STEP } from "./layout";
 import { Splitter } from "./Splitter";
 import { Chevron, Close } from "../../shared/icons";
@@ -197,6 +198,8 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
   const { id, open, instrument, tf, sources, source, win, issues } = props;
   const current = sources.find((s) => s.source === source);
   const { tab, setTab } = useDrawerTab();
+  const rootRef = useRef<HTMLElement>(null);
+  useStackedTables(rootRef);
   // The drawer starts on Evidence each time it is mounted.
   useEffect(
     () => () => {
@@ -238,6 +241,7 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
 
   return (
     <aside
+      ref={rootRef}
       id={id}
       className="q-drawer"
       data-state={open ? "open" : "closed"}

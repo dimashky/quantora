@@ -118,7 +118,7 @@ export function TimeframesPanel({ mtf }: TimeframesPanelProps) {
           aria-label="Timeframe summaries, scrollable"
         >
           <table
-            className="q-stats-table q-struct-table"
+            className="q-stats-table q-struct-table q-stacked"
             aria-label="Timeframes"
           >
             <thead>

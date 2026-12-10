@@ -144,7 +144,7 @@ function LevelsBlock({
             aria-label="Support and resistance levels, scrollable"
           >
             <table
-              className="q-stats-table q-struct-table"
+              className="q-stats-table q-struct-table q-stacked"
               aria-label="Support and resistance levels"
             >
               <thead>
@@ -364,7 +364,7 @@ function PatternsBlock({
               aria-label="Chart patterns found, scrollable"
             >
               <table
-                className="q-stats-table q-struct-table"
+                className="q-stats-table q-struct-table q-stacked"
                 aria-label="Chart patterns found"
               >
                 <thead>
@@ -420,7 +420,7 @@ function PatternsBlock({
               aria-label="Pattern history on this instrument, scrollable"
             >
               <table
-                className="q-stats-table q-struct-table"
+                className="q-stats-table q-struct-table q-stacked"
                 aria-label="Pattern history on this instrument"
               >
                 <thead>

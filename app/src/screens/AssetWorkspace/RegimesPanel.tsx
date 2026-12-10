@@ -220,7 +220,7 @@ function DimensionBlock({
           aria-label={`${dim.name} summary, scrollable`}
         >
           <table
-            className="q-stats-table q-struct-table"
+            className="q-stats-table q-struct-table q-stacked"
             aria-label={`${dim.name} summary`}
           >
             <thead>

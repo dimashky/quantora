@@ -481,6 +481,7 @@
   /* One reading size for every tab: 14px, not the page's 16px. */
   font-size: var(--q-text-14);
   line-height: var(--q-leading-14);
+  container: drawer / inline-size;
   transform: translateX(0);
   transition:
     transform var(--q-dur-slow) var(--q-ease-sheet),
@@ -1202,14 +1203,30 @@
 }
 
 .q-stats-table th {
-  text-align: left;
+  padding: var(--q-space-2) var(--q-space-3) var(--q-space-2) 0;
+  border-bottom: 1px solid var(--q-hairline);
+  color: var(--q-mist);
   font-weight: 500;
-  padding: 2px var(--q-space-2) 2px 0;
+  text-align: left;
 }
 
 .q-stats-table td {
-  padding: 2px var(--q-space-2) 2px 0;
+  padding: var(--q-space-2) var(--q-space-3) var(--q-space-2) 0;
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--q-hairline) 55%, transparent);
+  color: var(--q-snow);
   font-family: var(--q-font-data);
+}
+
+.q-stats-table tbody tr:last-child td,
+.q-stats-table tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+.q-stats-table tbody th[scope="row"] {
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--q-hairline) 55%, transparent);
+  color: var(--q-snow);
 }
 
 .q-struct-scroll {
@@ -1405,4 +1422,70 @@
   align-items: center;
   gap: var(--q-space-2);
   min-height: 24px;
+}
+
+/* A narrow drawer shows a wide table as cards: one per row, each value under its column's
+   name (set by stackLabels.ts). The header row is kept for screen readers, not for the eye. */
+@container drawer (max-width: 640px) {
+  .q-stacked {
+    display: block;
+  }
+
+  .q-stacked thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .q-stacked tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--q-space-3);
+  }
+
+  .q-stacked tr {
+    display: block;
+    padding: var(--q-space-2) var(--q-space-3);
+    border: 1px solid var(--q-hairline);
+    border-radius: var(--q-radius-card);
+    background: var(--q-raised);
+  }
+
+  .q-stacked tbody th[scope="row"] {
+    display: block;
+    padding: 0 0 var(--q-space-1);
+    border-bottom: 1px solid var(--q-hairline);
+    font-weight: 600;
+  }
+
+  .q-stacked td {
+    display: grid;
+    grid-template-columns: minmax(6.5em, 38%) minmax(0, 1fr);
+    gap: var(--q-space-3);
+    padding: var(--q-space-1) 0;
+    border-bottom: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .q-stacked td::before {
+    content: attr(data-label);
+    color: var(--q-mist);
+    font-family: var(--q-font-ui);
+  }
+
+  .q-stacked td .q-ev-detail,
+  .q-stacked td .q-struct-warn {
+    min-width: 0;
+  }
+
+  .q-stacked tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .q-struct-scroll:has(.q-stacked) {
+    overflow-x: visible;
+  }
 }

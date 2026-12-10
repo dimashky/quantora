@@ -305,7 +305,7 @@ function PairBlock({ pair, label }: { pair: Pair; label: string }) {
         aria-label="Correlation, recent and before, scrollable"
       >
         <table
-          className="q-stats-table q-struct-table"
+          className="q-stats-table q-struct-table q-stacked"
           aria-label="Correlation, recent and before"
         >
           <thead>

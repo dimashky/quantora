@@ -32,6 +32,12 @@ const apiCall = vi.hoisted(() =>
 );
 vi.mock("../../engine/client", () => ({ api: apiCall }));
 
+const fetchTrendBars = vi.hoisted(() => vi.fn());
+vi.mock("../../engine/bars", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../engine/bars")>()),
+  fetchBars: fetchTrendBars,
+}));
+
 const NOW = Date.UTC(2026, 11, 4, 12, 0, 0);
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -182,6 +188,10 @@ beforeEach(() => {
     useEngineStatus.getState().applyShellState({ kind: "ready", port: 7 });
   });
   apiCall.mockReset();
+  fetchTrendBars.mockReset().mockResolvedValue({
+    ts: new Float64Array(0),
+    close: new Float64Array(0),
+  });
   vi.spyOn(Date, "now").mockReturnValue(NOW);
 });
 
@@ -278,7 +288,7 @@ describe("Dashboard", () => {
     renderScreen();
     const fresh = await screen.findByRole("region", { name: "Data freshness" });
     expect(
-      await within(fresh).findByText("All datasets are up to date."),
+      await within(fresh).findByText("No datasets need a sync."),
     ).toBeTruthy();
     expect(
       within(fresh).queryByRole("button", { name: /Sync now/ }),
@@ -295,7 +305,7 @@ describe("Dashboard", () => {
     renderScreen();
     const fresh = await screen.findByRole("region", { name: "Data freshness" });
     expect(
-      await within(fresh).findByText("All datasets are up to date."),
+      await within(fresh).findByText("No datasets need a sync."),
     ).toBeTruthy();
     expect(
       within(fresh).queryByRole("button", { name: /Sync now/ }),
@@ -435,6 +445,129 @@ describe("Dashboard", () => {
     expect(await within(tasks).findByText("Sync")).toBeTruthy();
     expect(await screen.findByText(/Memory pressure is normal/)).toBeTruthy();
   });
+  it("plots one bounded daily series, uses actual range coverage, and opens its daily chart", async () => {
+    const spy = item(11, "SPY", "etf");
+    const aapl = item(10, "AAPL");
+    const btc = item(12, "BTCUSDT", "crypto", { timeframe: "4h" });
+    install({
+      lists: [{ id: 1, name: "Core", sort: 0, items: [aapl, spy, btc] }],
+      instruments: [spy, aapl, btc],
+      coverage: [],
+    });
+    fetchTrendBars.mockResolvedValue({
+      ts: Float64Array.from({ length: 8 }, (_, i) => NOW - (7 - i) * DAY),
+      close: Float64Array.of(80, 99, 100, 102, 103, 109, 105, 110),
+    });
+
+    const user = userEvent.setup();
+    renderScreen();
+    const trend = within(
+      await screen.findByRole("region", { name: "Trend explorer" }),
+    );
+    expect(await trend.findByText("over 7 sessions")).toBeTruthy();
+    expect(trend.getByText("+37.50%")).toBeTruthy();
+    expect(fetchTrendBars).toHaveBeenCalledWith(
+      expect.objectContaining({
+        instrumentId: 11,
+        tf: "1D",
+        limit: 61,
+        adjust: "split",
+      }),
+      expect.objectContaining({ assetClass: "etf" }),
+    );
+    await user.click(trend.getByRole("button", { name: "5 sessions" }));
+    expect(trend.getByText("+10.00%")).toBeTruthy();
+    expect(fetchTrendBars).toHaveBeenCalledTimes(1);
+
+    const picker = trend.getByRole("combobox", { name: "Chart symbol" });
+    await user.selectOptions(picker, "12");
+    expect(
+      trend.getByText(/Sync or import daily bars for BTCUSDT/),
+    ).toBeTruthy();
+    expect(fetchTrendBars).toHaveBeenCalledTimes(1);
+
+    await user.selectOptions(picker, "10");
+    await waitFor(() => {
+      expect(fetchTrendBars).toHaveBeenCalledTimes(2);
+    });
+    await user.click(trend.getByRole("button", { name: "Open chart" }));
+    expect(useUi.getState()).toMatchObject({
+      screen: "asset",
+      assetInstrumentId: 10,
+      assetTf: "1D",
+    });
+  });
+
+  it("compares unique daily moves on the same session date and switches markets", async () => {
+    const aapl = item(10, "AAPL", "equity", { change_pct: 2 });
+    const spy = item(11, "SPY", "etf", { change_pct: -4 });
+    const flat = item(12, "FLAT", "equity", { change_pct: 0.001 });
+    const earlier = item(13, "EARLY", "equity", {
+      change_pct: 20,
+      last_bar_ts: NOW - DAY,
+    });
+    const weekly = item(14, "WEEK", "equity", {
+      change_pct: 30,
+      timeframe: "1W",
+    });
+    const missing = item(15, "MISS", "equity", { change_pct: null });
+    const crypto = item(16, "BTCUSDT", "crypto", { change_pct: 7 });
+    const all = [aapl, spy, flat, earlier, weekly, missing, crypto];
+    install({
+      lists: [
+        { id: 1, name: "Core", sort: 0, items: all },
+        { id: 2, name: "Other", sort: 1, items: [aapl] },
+      ],
+      instruments: all,
+      coverage: [],
+    });
+    const user = userEvent.setup();
+    renderScreen();
+    const pulse = await screen.findByRole("region", {
+      name: "Watchlist pulse",
+    });
+    expect(within(pulse).getByText(/4 Dec 2026/)).toBeTruthy();
+    expect(within(pulse).getByText(/of 6 symbols/).textContent).toContain(
+      "3 of 6 symbols",
+    );
+    expect(
+      within(pulse)
+        .getAllByRole("listitem")
+        .map((row) => row.textContent),
+    ).toEqual(["SPY−4.00%", "AAPL+2.00%"]);
+    await user.click(within(pulse).getByRole("button", { name: "Crypto" }));
+    expect(within(pulse).getByText(/of 1 symbol/).textContent).toContain(
+      "1 of 1 symbol",
+    );
+    await user.click(within(pulse).getByRole("button", { name: /BTCUSDT/ }));
+    expect(useUi.getState().assetInstrumentId).toBe(16);
+    expect(useUi.getState().screen).toBe("asset");
+  });
+
+  it("opens the selected watchlist in Watchlists", async () => {
+    const aapl = item(10, "AAPL");
+    const msft = item(11, "MSFT");
+    install({
+      lists: [
+        { id: 1, name: "Core", sort: 0, items: [aapl] },
+        { id: 2, name: "Other", sort: 1, items: [msft] },
+      ],
+      instruments: [aapl, msft],
+      coverage: [],
+    });
+    const user = userEvent.setup();
+    renderScreen();
+    await user.selectOptions(
+      await screen.findByRole("combobox", { name: "Watchlist" }),
+      "2",
+    );
+    const list = screen.getByRole("region", { name: "Other" });
+    expect(within(list).getByRole("button", { name: /MSFT/ })).toBeTruthy();
+    await user.click(within(list).getByRole("button", { name: "Open list" }));
+    expect(useUi.getState().watchlistId).toBe(2);
+    expect(useUi.getState().screen).toBe("watchlists");
+  });
+
   it("a list's symbol column is as wide as its longest symbol", async () => {
     const items = [item(10, "AAPL"), item(11, "BTCUSDC", "crypto")];
     install({

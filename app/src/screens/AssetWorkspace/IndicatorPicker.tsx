@@ -128,7 +128,7 @@ export function IndicatorPicker({
         <MenuContent
           className="q-indicator-menu"
           role="dialog"
-          aria-label="Indicators"
+          aria-modal="true"
           aria-orientation={undefined}
           onFocus={(event) => {
             if (event.target === event.currentTarget) {
@@ -143,7 +143,7 @@ export function IndicatorPicker({
             }
           }}
         >
-          <div className="q-ind-search">
+          <div className="q-picker-search">
             <Search size={14} aria-hidden="true" />
             <input
               ref={searchRef}

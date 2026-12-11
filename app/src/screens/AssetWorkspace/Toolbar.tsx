@@ -9,24 +9,16 @@
 import { PanelRight, RefreshCw, Search } from "lucide-react";
 import { type ComponentPropsWithRef, useEffect, useId, useRef } from "react";
 
-import {
-  Button,
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuLabel,
-  MenuTrigger,
-  Toggle,
-  Tooltip,
-} from "../../design/primitives";
+import { Button, Toggle, Tooltip } from "../../design/primitives";
 import type { Timeframe } from "../../engine/bars";
 import { usePalette } from "../../palette/store";
 import { Check, Chevron } from "../../shared/icons";
 import { RadioMenu } from "../../shared/RadioMenu";
 import { formatUtc } from "../../shared/time";
 import { type Instrument, type Sessions, TIMEFRAMES } from "./data";
-import { formatPrice, instrumentName, pricePrecision } from "./format";
+import { formatPrice, pricePrecision } from "./format";
 import { IndicatorPicker, type IndicatorPickerProps } from "./IndicatorPicker";
+import { InstrumentPicker } from "./InstrumentPicker";
 import { FEED_LABEL, type LiveCandleFrame } from "./liveCandle";
 
 export interface ToolbarProps {
@@ -151,37 +143,11 @@ export function Toolbar(props: ToolbarProps) {
   return (
     <div className="q-asset-toolbar" role="toolbar" aria-label="Chart">
       <div className="q-chart-control-group">
-        <Menu>
-          <MenuTrigger asChild>
-            <button
-              type="button"
-              className="q-instrument-trigger"
-              aria-label={`Instrument: ${instrument?.symbol ?? "none"}`}
-            >
-              <span className="q-instrument-symbol">
-                {instrument?.symbol ?? "No instrument"}
-              </span>
-              <Chevron />
-            </button>
-          </MenuTrigger>
-          <MenuContent className="q-instrument-menu">
-            <MenuLabel>Instruments</MenuLabel>
-            {instruments.map((i) => (
-              <MenuItem
-                key={i.id}
-                onSelect={() => {
-                  props.onInstrument(i.id);
-                }}
-                data-current={i.id === instrument?.id ? "" : undefined}
-              >
-                <span className="q-instrument-item-symbol">{i.symbol}</span>
-                <span className="q-instrument-item-name">
-                  {instrumentName(i)}
-                </span>
-              </MenuItem>
-            ))}
-          </MenuContent>
-        </Menu>
+        <InstrumentPicker
+          instruments={instruments}
+          instrument={instrument}
+          onInstrument={props.onInstrument}
+        />
 
         <RadioMenu
           label="Timeframe"

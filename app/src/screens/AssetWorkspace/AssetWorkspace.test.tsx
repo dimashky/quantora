@@ -1729,6 +1729,56 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
     expect(within(drawer).queryByText(/Imported from a file/)).toBeNull();
   });
 
+  it("searches and sorts instruments while marking the current symbol", async () => {
+    const user = userEvent.setup();
+    engineAnswers({
+      instruments: [ETH, ACME, BTC],
+      coverage: {
+        [BTC.id]: [cov(BTC.id, "1h", "binance")],
+        [ETH.id]: [cov(ETH.id, "1h", "binance")],
+        [ACME.id]: [cov(ACME.id, "1h", "alpaca")],
+      },
+    });
+    useUi.getState().setAssetInstrument(BTC.id);
+    fetchBars.mockResolvedValue(page(100));
+    renderWorkspace();
+    await screen.findByTestId("chart");
+
+    const trigger = screen.getByRole("button", { name: "Instrument: BTCUSDT" });
+    await user.click(trigger);
+    const search = screen.getByRole("searchbox", {
+      name: "Search instruments",
+    });
+    const symbols = () =>
+      screen
+        .getAllByRole("menuitem")
+        .map((item) => item.firstElementChild?.textContent);
+    expect(document.activeElement).toBe(search);
+    expect(symbols()).toEqual(["ACME", "BTCUSDT", "ETHUSDT"]);
+    expect(
+      screen
+        .getByRole("menuitem", { name: /^BTCUSDT/ })
+        .getAttribute("aria-current"),
+    ).toBe("true");
+
+    await user.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Sort symbols Z to A" }),
+    );
+    await user.keyboard("{Enter}");
+    expect(symbols()).toEqual(["ETHUSDT", "BTCUSDT", "ACME"]);
+    await user.tab({ shift: true });
+    await user.type(search, "Acme Corp");
+    expect(symbols()).toEqual(["ACME"]);
+    await user.clear(search);
+    await user.type(search, "eth/usdt");
+    expect(symbols()).toEqual(["ETHUSDT"]);
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(
+      await screen.findByRole("button", { name: "Instrument: ETHUSDT" }),
+    ).toBeTruthy();
+  });
+
   it("selection survives leaving and returning to Asset", async () => {
     const user = userEvent.setup();
     engineAnswers({

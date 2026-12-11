@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-mcp-token"
+description = "Enables the set_mcp_token command without any pre-configured scope."
+commands.allow = ["set_mcp_token"]
+
+[[permission]]
+identifier = "deny-set-mcp-token"
+description = "Denies the set_mcp_token command without any pre-configured scope."
+commands.deny = ["set_mcp_token"]

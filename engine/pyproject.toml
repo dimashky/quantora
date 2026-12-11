@@ -11,12 +11,16 @@ dependencies = [
     "duckdb",
     "pyarrow",
     "httpx",
+    "httpx2",
+    "jsonschema",
     "psutil",
     "exchange_calendars",
     "numpy>=2.5.5",
     "quantora-protocol",
     "langchain-openai>=1.8.8",
     "langchain-core>=1.9.2",
+    "mcp==2.3.0",
+    "mcp-types==2.3.0",
 ]
 
 [tool.uv.sources]

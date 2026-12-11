@@ -7,7 +7,7 @@
  */
 
 import { PanelRight, RefreshCw, Search } from "lucide-react";
-import { useEffect, useId, useRef } from "react";
+import { type ComponentPropsWithRef, useEffect, useId, useRef } from "react";
 
 import {
   Button,
@@ -21,7 +21,7 @@ import {
 } from "../../design/primitives";
 import type { Timeframe } from "../../engine/bars";
 import { usePalette } from "../../palette/store";
-import { Chevron } from "../../shared/icons";
+import { Check, Chevron } from "../../shared/icons";
 import { RadioMenu } from "../../shared/RadioMenu";
 import { formatUtc } from "../../shared/time";
 import { type Instrument, type Sessions, TIMEFRAMES } from "./data";
@@ -57,6 +57,20 @@ export interface ToolbarProps {
   patterns?: { on: boolean; onChange: (on: boolean) => void } | undefined;
   /** The forecast overlay; absent while there is no dataset. Off until the user turns it on. */
   forecast?: { on: boolean; onChange: (on: boolean) => void } | undefined;
+}
+
+function ChartToggle({
+  children,
+  ...props
+}: ComponentPropsWithRef<typeof Toggle>) {
+  return (
+    <Toggle {...props} className="q-chart-toggle">
+      <span className="q-chart-toggle-box" aria-hidden="true">
+        {props.pressed && <Check />}
+      </span>
+      {children}
+    </Toggle>
+  );
 }
 
 export function Toolbar(props: ToolbarProps) {
@@ -193,6 +207,10 @@ export function Toolbar(props: ToolbarProps) {
         />
       </div>
       <div className="q-chart-control-group q-chart-options">
+        {props.indicatorPicker && (
+          <IndicatorPicker {...props.indicatorPicker} />
+        )}
+
         <Tooltip
           content={
             sessionsLockedReason ??
@@ -224,17 +242,16 @@ export function Toolbar(props: ToolbarProps) {
               "aria-pressed": false,
             })}
           >
-            <Toggle
+            <ChartToggle
               pressed={!locked && sessions === "all"}
               disabled={locked}
               onPressedChange={(on) => {
                 props.onSessions(on ? "all" : "regular");
               }}
               aria-hidden={locked || undefined}
-              className="q-hours-toggle"
             >
               Extended hours
-            </Toggle>
+            </ChartToggle>
           </span>
         </Tooltip>
         {locked && (
@@ -243,43 +260,36 @@ export function Toolbar(props: ToolbarProps) {
           </span>
         )}
 
-        {props.indicatorPicker && (
-          <IndicatorPicker {...props.indicatorPicker} />
-        )}
-
         {props.structure && (
           <Tooltip content="Show support and resistance levels found in the bars on screen">
-            <Toggle
+            <ChartToggle
               pressed={props.structure.on}
               onPressedChange={props.structure.onChange}
-              className="q-hours-toggle q-structure-toggle"
             >
               Structure
-            </Toggle>
+            </ChartToggle>
           </Tooltip>
         )}
 
         {props.patterns && (
           <Tooltip content="Show chart patterns found in the bars on screen: double tops and bottoms, head and shoulders, ranges and channels">
-            <Toggle
+            <ChartToggle
               pressed={props.patterns.on}
               onPressedChange={props.patterns.onChange}
-              className="q-hours-toggle q-patterns-toggle"
             >
               Patterns
-            </Toggle>
+            </ChartToggle>
           </Tooltip>
         )}
 
         {props.forecast && (
           <Tooltip content="Draw one stored forecast past the last bar on screen">
-            <Toggle
+            <ChartToggle
               pressed={props.forecast.on}
               onPressedChange={props.forecast.onChange}
-              className="q-hours-toggle q-forecast-toggle"
             >
               Forecast
-            </Toggle>
+            </ChartToggle>
           </Tooltip>
         )}
       </div>

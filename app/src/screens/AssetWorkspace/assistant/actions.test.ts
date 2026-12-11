@@ -46,22 +46,30 @@ describe("applyActions", () => {
   });
 
   it("turns layers on for this dataset only, and off again", async () => {
+    let forecastOn = false;
+    const e = env({
+      setForecast: (on) => {
+        const previous = forecastOn;
+        forecastOn = on;
+        return previous;
+      },
+    });
     const batch = applyActions(
       [
         a({ type: "layer_set", layer: "structure", on: true }),
         a({ type: "layer_set", layer: "forecast", on: true }),
       ],
-      env(),
+      e,
     );
     expect(layout().structure).toEqual(["1D:binance"]);
-    expect(layout().forecastOn).toEqual(["1D:binance"]);
+    expect(forecastOn).toBe(true);
     applyActions(
       [a({ type: "layer_set", layer: "structure", on: false })],
       env(),
     );
     expect(layout().structure).toEqual([]);
     await batch.revertAll();
-    expect(layout().forecastOn).toEqual([]);
+    expect(forecastOn).toBe(false);
   });
 
   it("opens a panel and the drawer, and puts both back", async () => {

@@ -1,14 +1,22 @@
 """The Asset-view assistant: sessions, chat turns and the drawings it made."""
 
-from typing import Any
+import asyncio
+from contextlib import suppress
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from quantora_engine.api.deps import Ctx
-from quantora_engine.assistant.schemas import ViewState
+from quantora_engine.assistant.analysis_store import AnalysisStore
+from quantora_engine.assistant.schemas import (
+    AnalysisDraft,
+    AnalysisKey,
+    AnalysisSnapshot,
+    ViewState,
+)
 from quantora_engine.assistant.task import _base_context, chat_turn, payload_preview
-from quantora_engine.core.errors import NotFound
+from quantora_engine.core.errors import EngineError, NotFound
 
 router = APIRouter(tags=["assistant"])
 
@@ -24,11 +32,13 @@ class AssistantSessionOut(BaseModel):
 
 
 class ChatIn(BaseModel):
+    analyze: bool = False
     question: str = Field(min_length=1, max_length=2000)
     view: ViewState
 
 
 class ChatOut(BaseModel):
+    analysis: AnalysisDraft | None = None
     reply: str
     evidence_ids: list[str]
     evidence: list[dict[str, Any]]
@@ -82,8 +92,44 @@ async def confirm_session(session_id: str, ctx: Ctx) -> Response:
 
 
 @router.post("/assistant/sessions/{session_id}/chat", response_model=ChatOut)
-async def chat(session_id: str, body: ChatIn, ctx: Ctx) -> ChatOut:
-    return ChatOut(**await chat_turn(ctx, session_id, body.question, body.view))
+async def chat(session_id: str, body: ChatIn, request: Request, ctx: Ctx) -> ChatOut:
+    turn = asyncio.create_task(
+        chat_turn(ctx, session_id, body.question, body.view, analyze=body.analyze)
+    )
+    try:
+        while not turn.done():
+            done, _ = await asyncio.wait({turn}, timeout=0.2)
+            if not done and await request.is_disconnected():
+                raise EngineError("assistant.cancelled", "Chart analysis was cancelled.")
+        return ChatOut(**turn.result())
+    finally:
+        if not turn.done():
+            turn.cancel()
+            with suppress(asyncio.CancelledError):
+                await turn
+
+
+class ApplyAnalysisIn(BaseModel):
+    draft_id: str
+
+
+class UndoAnalysisIn(AnalysisKey):
+    revision: int
+
+
+@router.get("/assistant/analysis", response_model=AnalysisSnapshot | None)
+def saved_analysis(key: Annotated[AnalysisKey, Query()], ctx: Ctx) -> AnalysisSnapshot | None:
+    return AnalysisStore(ctx.app_db).state(key)[1]
+
+
+@router.post("/assistant/analysis/apply", response_model=AnalysisSnapshot)
+def apply_analysis(body: ApplyAnalysisIn, ctx: Ctx) -> AnalysisSnapshot:
+    return AnalysisStore(ctx.app_db).apply(body.draft_id)
+
+
+@router.post("/assistant/analysis/undo", response_model=AnalysisSnapshot | None)
+def undo_analysis(body: UndoAnalysisIn, ctx: Ctx) -> AnalysisSnapshot | None:
+    return AnalysisStore(ctx.app_db).undo(body, body.revision)
 
 
 @router.get("/assistant/sessions/{session_id}/messages", response_model=list[AssistantMessageOut])

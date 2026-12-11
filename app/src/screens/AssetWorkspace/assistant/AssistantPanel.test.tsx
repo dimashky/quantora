@@ -30,6 +30,8 @@ interface Script {
   confirm?: boolean;
   blockedBy?: string | null;
   chat: Record<string, unknown>;
+  snapshot?: Record<string, unknown>;
+  chatPromise?: Promise<Record<string, unknown>>;
 }
 
 function engine(s: Script) {
@@ -51,7 +53,11 @@ function engine(s: Script) {
         payload_preview: [{ role: "system", content: "SYSTEM PROMPT" }],
       });
     if (path === "/assistant/sessions/{session_id}/chat")
-      return Promise.resolve(s.chat);
+      return s.chatPromise ?? Promise.resolve(s.chat);
+    if (path === "/assistant/analysis/apply")
+      return Promise.resolve(s.snapshot);
+    if (path === "/assistant/analysis" || path === "/assistant/analysis/undo")
+      return Promise.resolve(null);
     return Promise.resolve(undefined);
   });
 }
@@ -83,11 +89,17 @@ function mount(p: Partial<AssistantPanelProps> = {}) {
     range: { from: 1, to: 2 },
     ...p,
   };
-  return render(
+  const element = (overrides: Partial<AssistantPanelProps>) => (
     <QueryClientProvider client={client}>
-      <AssistantPanel {...props} />
-    </QueryClientProvider>,
+      <AssistantPanel {...props} {...overrides} />
+    </QueryClientProvider>
   );
+  const result = render(element({}));
+  return {
+    setProps: (overrides: Partial<AssistantPanelProps>) => {
+      result.rerender(element(overrides));
+    },
+  };
 }
 
 const ask = (text: string) => {
@@ -109,6 +121,70 @@ afterEach(() => {
 });
 
 describe("AssistantPanel", () => {
+  it("analyzes the visible chart, applies the draft and offers Undo", async () => {
+    const snapshot = {
+      revision: 1,
+      can_undo: true,
+      visible_through_ms: 2,
+      visible_from_ms: 1,
+      as_of_ms: 2,
+      bias: "upward",
+      reason: "Price is above a rising average.",
+      setup: {
+        entry: 100,
+        take_profit: 110,
+        invalidation: 95,
+        potential_move_pct: 10,
+        reward_risk_ratio: 2,
+        evidence_ids: [],
+      },
+      no_setup_reason: null,
+      indicators: [],
+      drawings: [],
+      evidence: [],
+      notes: [],
+      truncated: false,
+      summary: "Test setup",
+    };
+    engine({
+      chat: chat({ analysis: { draft_id: "draft", snapshot } }),
+      snapshot,
+    });
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Analyze chart" }));
+    expect(await screen.findByText("Entry reference")).toBeTruthy();
+    expect(
+      posted("/assistant/sessions/{session_id}/chat")[0]?.[2],
+    ).toMatchObject({
+      body: { analyze: true, view: { visible_from_ms: 1, visible_to_ms: 2 } },
+    });
+    expect(posted("/assistant/analysis/apply")[0]?.[2]).toMatchObject({
+      body: { draft_id: "draft" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Undo analysis" }));
+    await vi.waitFor(() => {
+      expect(screen.queryByText("Entry reference")).toBeNull();
+    });
+  });
+  it("discards a draft when the viewport changes during research", async () => {
+    let respond: (value: Record<string, unknown>) => void = () => undefined;
+    const chatPromise = new Promise<Record<string, unknown>>((resolve) => {
+      respond = resolve;
+    });
+    engine({ chat: chat(), chatPromise });
+    const { setProps } = mount();
+    fireEvent.click(screen.getByRole("button", { name: "Analyze chart" }));
+    await vi.waitFor(() => {
+      expect(posted("/assistant/sessions/{session_id}/chat")).toHaveLength(1);
+    });
+    setProps({ range: { from: 12, to: 20 } });
+    respond(chat({ analysis: { draft_id: "stale" } }));
+    expect(
+      await screen.findByText(/chart view changed during analysis/i),
+    ).toBeTruthy();
+    expect(posted("/assistant/analysis/apply")).toHaveLength(0);
+  });
+
   it("applies the actions of a turn to the chart and lists them with Undo", async () => {
     engine({
       chat: chat({

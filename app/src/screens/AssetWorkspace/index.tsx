@@ -64,7 +64,7 @@ import { useDataTab } from "../../state/dataTab";
 import { useUi } from "../../state/ui";
 import { EvidenceDrawer } from "./EvidenceDrawer";
 import { pricePrecision } from "./format";
-import { useAssetLayout } from "./layout";
+import { MAX_INDICATORS, specKey, useAssetLayout } from "./layout";
 import { PATTERN_KINDS, type PatternKind } from "./patternLines";
 import { IndicatorStatusLine } from "./IndicatorStates";
 import { useIndicators } from "./useIndicators";
@@ -72,6 +72,12 @@ import { useLevels } from "./useLevels";
 import { usePatterns } from "./usePatterns";
 import { ForecastBar } from "./ForecastOverlay";
 import { useForecastOverlay } from "./useForecastOverlay";
+import { defaultSpec } from "./indicatorParams";
+import {
+  analysisDrawings,
+  analysisScope,
+  useChartAnalysis,
+} from "./assistant/analysis";
 import { AssistantPanel } from "./assistant/AssistantPanel";
 import { useDrawings } from "./assistant/useAssistant";
 import { Toolbar } from "./Toolbar";
@@ -257,13 +263,51 @@ export function AssetWorkspace() {
   // daily one), calculated for the window on screen once it belongs to this request.
   const registry = useIndicatorRegistry();
   const defs = registry.data;
-  const selected = layout.indicators.filter((spec) => {
-    const def = defs?.find((d) => d.id === spec.id);
-    return (
-      !(def?.intraday_only === true && !isIntraday(tf)) &&
-      dataBlocker(spec.id, tf, instrument?.asset_class) === null
-    );
-  });
+  const chartSessions = current?.sessions ?? sessions;
+  const scope = analysisScope(instrument?.id, tf, source, chartSessions);
+  const analysis = useChartAnalysis(scope).data;
+  const analysisKey = scope ? JSON.stringify(scope) : "";
+  const [hiddenOverlays, setHiddenOverlays] = useState<Record<string, boolean>>(
+    {},
+  );
+  const overlayHidden = hiddenOverlays[analysisKey] === true;
+  const [viewport, setViewport] = useState<{
+    key: string;
+    from: number;
+    to: number;
+  } | null>(null);
+  const range = !stale && viewport?.key === key ? viewport : null;
+  const selections = [...layout.indicators];
+  if (analysis && !overlayHidden && defs) {
+    const canonical = (spec: (typeof selections)[number]) => {
+      const def = defs.find((item) => item.id === spec.id);
+      return specKey(
+        def
+          ? {
+              id: spec.id,
+              params: { ...defaultSpec(def).params, ...spec.params },
+            }
+          : spec,
+      );
+    };
+    const keys = new Set(selections.map(canonical));
+    for (const indicator of analysis.indicators) {
+      const spec = { id: indicator.id, params: indicator.params ?? {} };
+      const id = canonical(spec);
+      if (keys.has(id)) continue;
+      keys.add(id);
+      selections.push(spec);
+    }
+  }
+  const selected = selections
+    .filter((spec) => {
+      const def = defs?.find((d) => d.id === spec.id);
+      return (
+        !(def?.intraday_only === true && !isIntraday(tf)) &&
+        dataBlocker(spec.id, tf, instrument?.asset_class) === null
+      );
+    })
+    .slice(0, MAX_INDICATORS);
   const indicators = useIndicators({
     dataset,
     sessions: current?.sessions ?? sessions,
@@ -321,14 +365,14 @@ export function AssetWorkspace() {
     const rest = layout.patterns.filter((k) => k !== structureKey);
     layout.set({ patterns: on ? [...rest, structureKey] : rest });
   };
-  const forecastOn =
-    structureKey !== null && layout.forecastOn.includes(structureKey);
+  const forecastOn = useUi((s) => key !== null && s.assetForecastKey === key);
   const forecastPick =
     layout.forecastPick.find((row) => row.key === structureKey)?.id ?? null;
   const setForecast = (on: boolean) => {
-    if (structureKey === null) return;
-    const rest = layout.forecastOn.filter((k) => k !== structureKey);
-    layout.set({ forecastOn: on ? [...rest, structureKey] : rest });
+    const ui = useUi.getState();
+    const previous = key !== null && ui.assetForecastKey === key;
+    if (key !== null) ui.setAssetForecastKey(on ? key : null);
+    return previous;
   };
   const lastBar = shown && shown.ts.length > 0 ? shown.ts.length - 1 : -1;
   const overlay = useForecastOverlay({
@@ -373,9 +417,11 @@ export function AssetWorkspace() {
   }, [setAssetShown, shownId, shownSymbol, tf, shownTfs]);
   useEffect(
     () => () => {
-      setAssetShown(null);
+      const ui = useUi.getState();
+      ui.setAssetShown(null);
+      ui.setAssetForecastKey(null);
     },
-    [setAssetShown],
+    [],
   );
 
   const openDrawer = (open: boolean) => {
@@ -414,6 +460,15 @@ export function AssetWorkspace() {
     listsLoaded && (instrument === undefined || coverage.data !== undefined);
 
   const aiDrawings = useDrawings(instrument?.id, tf);
+  const combinedDrawings = [
+    ...(aiDrawings.data ?? []),
+    ...analysisDrawings(
+      overlayHidden ? null : analysis,
+      instrument?.id,
+      tf,
+      range?.to,
+    ),
+  ];
 
   const chart = (w: NonNullable<typeof shown>) => (
     <Chart
@@ -425,6 +480,18 @@ export function AssetWorkspace() {
       )}
       focus={w.key === key ? focus : null}
       onEdge={loadEdge}
+      onViewport={(chartKey, next) => {
+        setViewport((previous) => {
+          if (!next) return previous?.key === chartKey ? null : previous;
+          if (
+            previous?.key === chartKey &&
+            previous.from === next.from &&
+            previous.to === next.to
+          )
+            return previous;
+          return { key: chartKey, ...next };
+        });
+      }}
       onPin={(pin) => {
         useUi.getState().setAssetPin(pin);
       }}
@@ -459,13 +526,13 @@ export function AssetWorkspace() {
           : null
       }
       forecast={
-        forecastOn && overlay.lines.length > 0
+        w.key === key && forecastOn && overlay.lines.length > 0
           ? { key: w.key, lines: overlay.lines }
           : null
       }
       drawings={
-        aiDrawings.data !== undefined && aiDrawings.data.length > 0
-          ? { key: w.key, items: aiDrawings.data }
+        w.key === key && combinedDrawings.length > 0
+          ? { key: w.key, items: combinedDrawings }
           : null
       }
     />
@@ -603,21 +670,25 @@ export function AssetWorkspace() {
           <EvidenceDrawer
             assistant={
               <AssistantPanel
-                key={`${String(instrument?.id)}:${tf}`}
+                key={analysisKey}
                 instrumentId={instrument?.id}
                 symbol={instrument?.symbol}
                 tf={tf}
                 source={source}
                 datasetKey={structureKey}
                 layout={layout}
-                range={
-                  shown && shown.ts.length > 0
-                    ? {
-                        from: shown.ts[0] ?? 0,
-                        to: shown.ts[shown.ts.length - 1] ?? 0,
-                      }
-                    : null
-                }
+                forecastOn={forecastOn}
+                setForecast={setForecast}
+                sessions={chartSessions}
+                range={range}
+                precision={pricePrecision(instrument, shown?.c.at(-1))}
+                overlayHidden={overlayHidden}
+                onToggleOverlay={() => {
+                  setHiddenOverlays((previous) => ({
+                    ...previous,
+                    [analysisKey]: !overlayHidden,
+                  }));
+                }}
                 onForecastStarted={() => {
                   setForecast(true);
                 }}

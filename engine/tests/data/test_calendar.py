@@ -208,21 +208,25 @@ def test_all_hours_bucket_boundaries_and_period_labels(cal: SessionCalendar) -> 
     sunday = ny(2026, 12, 6, 21)
     assert cal.all_hours_bucket(sunday, "4h") == (sunday, sunday, ny(2026, 12, 7, 1))
     assert cal.all_hours_bucket(ny(2026, 12, 7, 0, 30), "4h") == (
-        sunday, sunday, ny(2026, 12, 7, 1)
+        sunday,
+        sunday,
+        ny(2026, 12, 7, 1),
     )
-    assert cal.all_hours_bucket(sunday, "1D") == (
-        ny(2026, 12, 7), sunday, ny(2026, 12, 7, 20)
-    )
-    assert cal.all_hours_bucket(sunday, "1W") == (
-        ny(2026, 12, 7), sunday, ny(2026, 12, 11, 20)
-    )
+    assert cal.all_hours_bucket(sunday, "1D") == (ny(2026, 12, 7), sunday, ny(2026, 12, 7, 20))
+    assert cal.all_hours_bucket(sunday, "1W") == (ny(2026, 12, 7), sunday, ny(2026, 12, 11, 20))
     assert cal.all_hours_bucket(sunday, "1M") == (
-        ny(2026, 12, 1), ny(2026, 12, 1, 4), ny(2026, 12, 31, 20)
+        ny(2026, 12, 1),
+        ny(2026, 12, 1, 4),
+        ny(2026, 12, 31, 20),
     )
     assert cal.all_hours_bucket(ny(2026, 12, 24, 16, 30), "4h") == (
-        ny(2026, 12, 24, 13), ny(2026, 12, 24, 13), ny(2026, 12, 24, 17)
+        ny(2026, 12, 24, 13),
+        ny(2026, 12, 24, 13),
+        ny(2026, 12, 24, 17),
     )
     assert cal.all_hours_bucket(ny(2026, 12, 24, 17), "1h") is None
     assert cal.all_hours_labels("4h", sunday - 1, ny(2026, 12, 7, 5)).tolist() == [
-        sunday, ny(2026, 12, 7, 1), ny(2026, 12, 7, 5)
+        sunday,
+        ny(2026, 12, 7, 1),
+        ny(2026, 12, 7, 5),
     ]

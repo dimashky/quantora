@@ -8,6 +8,7 @@ from typing import Any
 
 from quantora_engine.analysis.registry import REGISTRY
 from quantora_engine.assistant import actions as act
+from quantora_engine.assistant.chart_analysis import run_chart_analysis
 from quantora_engine.assistant.schemas import (
     MAX_ACTIONS,
     MAX_FETCH,
@@ -97,6 +98,10 @@ def system_prompt() -> str:
         "(tool: price_summary|indicators|volume_stats|levels|patterns|regimes|"
         "forecast_track_record|data_coverage; indicator_ids, k, n or null) and leave actions "
         "empty; you will be asked again with the results.\n"
+        "- If the owner requests a broad analysis of the chart, for example 'Analyze this "
+        "chart' or 'What is your overall read?', return chart_analysis as the sole fetch "
+        "tool with unused fields null, and no actions. Use this only for a broad analysis, "
+        "not for a narrow question or an explicit chart edit.\n"
         f"INDICATORS: {_catalogue()}"
     )
 
@@ -198,13 +203,43 @@ def _clean_reply(text: str) -> str:
 
 
 async def chat_turn(
-    ctx: EngineContext, session_id: str, question: str, view: ViewState
+    ctx: EngineContext, session_id: str, question: str, view: ViewState, *, analyze: bool = False
 ) -> dict[str, Any]:
     session = ctx.assistant.session(session_id)
     if session is None:
         raise NotFound("That assistant session doesn't exist.", code="assistant.not_found")
     if not session["confirmed"]:
         raise NeedsConfirmation()
+
+    async def analysis_result(
+        *, prior_calls: int = 0, prior_micros: int = 0, prior_fallback: str | None = None
+    ) -> dict[str, Any]:
+        draft, calls, micros, fallback = await run_chart_analysis(
+            ctx,
+            session_id,
+            question,
+            view,
+            prior_calls=prior_calls,
+            prior_micros=prior_micros,
+            prior_fallback=prior_fallback,
+        )
+        snapshot = draft.snapshot
+        ctx.assistant.add_message(session_id, "user", question)
+        ctx.assistant.add_message(session_id, "assistant", snapshot.summary)
+        return {
+            "reply": snapshot.summary,
+            "evidence_ids": [item.id for item in snapshot.evidence],
+            "evidence": [],
+            "actions": [],
+            "rejected": [],
+            "analysis": draft,
+            "llm_calls": calls,
+            "cost_usd_micros": micros,
+            "fell_back_from": fallback,
+        }
+
+    if analyze:
+        return await analysis_result()
 
     evidence: dict[str, Any] = {}
     base = await _base_context(ctx, view, evidence)
@@ -241,6 +276,10 @@ async def chat_turn(
     assert isinstance(turn, AssistantTurn)
     calls = 1
     fell = res.fell_back_from
+    if len(turn.fetch) == 1 and turn.fetch[0].tool == "chart_analysis" and not turn.actions:
+        return await analysis_result(
+            prior_calls=1, prior_micros=res.cost_micros, prior_fallback=fell
+        )
     if turn.fetch:
         notes = await _run_fetches(ctx, view, turn.fetch, evidence)
         res = await ask("; ".join(notes) or None)

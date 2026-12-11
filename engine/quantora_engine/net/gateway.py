@@ -5,6 +5,8 @@ sent, and every attempt is audited (never with query values or headers). Failure
 worth retrying are retried with backoff.
 """
 
+from __future__ import annotations
+
 import asyncio
 import logging
 import random
@@ -13,7 +15,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Literal, NoReturn
+from typing import TYPE_CHECKING, Any, Literal, NoReturn
 
 import httpx
 from websockets.asyncio.client import ClientConnection, connect
@@ -21,6 +23,9 @@ from websockets.exceptions import InvalidStatus, WebSocketException
 
 from quantora_engine.core.errors import EngineError, ProviderError
 from quantora_engine.store.sqlite import AppDB
+
+if TYPE_CHECKING:
+    import httpx2
 
 log = logging.getLogger(__name__)
 
@@ -139,6 +144,7 @@ class EgressGateway:
         self._sleep = sleep
         self._client: httpx.AsyncClient | None = None
         self._flights: set[_Flight] = set()
+        self._mcp_tasks: set[asyncio.Task[Any]] = set()
         self._closing: set[asyncio.Task[None]] = set()
 
     # -- public ------------------------------------------------------------
@@ -345,8 +351,63 @@ class EgressGateway:
         finally:
             self._flights.discard(flight)
 
+    @asynccontextmanager
+    async def mcp_client(
+        self, endpoint: str, token: str | None, permitted: Callable[[], bool]
+    ) -> AsyncIterator[httpx2.AsyncClient]:
+        """Build the SDK HTTP client with the checked transport as its only egress."""
+        import httpx2
+
+        from quantora_engine.net.mcp import (
+            McpDestinationError,
+            McpTransport,
+            normalize_endpoint,
+            public_ip,
+        )
+
+        endpoint = normalize_endpoint(endpoint)
+        host = httpx2.URL(endpoint).host
+        path = "/(configured MCP endpoint)"
+
+        def guard() -> None:
+            refusal = self._llm_mode_refusal()
+            if refusal is not None:
+                self._refuse("MCP", host, path, "mcp", refusal)
+            if not permitted():
+                self._db.audit("egress_blocked", "refused", host, {"provider": "mcp"})
+                raise McpDestinationError()
+
+        def audit(method: str, elapsed: int, status: int | None, error: str | None) -> None:
+            self._audit(method, host, path, "mcp", elapsed, status=status, error=error)
+
+        guard()
+        task = asyncio.current_task()
+        assert task is not None
+        self._mcp_tasks.add(task)
+        try:
+            try:
+                peer = await public_ip(host)
+            except McpDestinationError as exc:
+                audit("DNS", 0, None, exc.code)
+                raise
+            guard()
+            async with httpx2.AsyncClient(
+                transport=McpTransport(endpoint, peer, guard, audit, token),
+                follow_redirects=False,
+                trust_env=False,
+                timeout=5.0,
+            ) as client:
+                yield client
+        finally:
+            self._mcp_tasks.discard(task)
+
+    def cancel_mcp(self) -> None:
+        for task in tuple(self._mcp_tasks):
+            task.cancel()
+
     def cancel_all(self) -> None:
         """Abort every request in progress, including ones waiting to retry."""
+        self.cancel_mcp()
         for flight in list(self._flights):
             flight.aborted = True
             if flight.task is not None:

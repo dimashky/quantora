@@ -142,6 +142,27 @@ async fn remove_openai_key(
     secrets::remove_openai_key(Arc::clone(&keys.0), &supervisor).await
 }
 
+/// Save an MCP bearer token for its exact endpoint. The command returns no credential.
+#[tauri::command]
+async fn set_mcp_token(
+    id: String,
+    url: String,
+    token: String,
+    keys: State<'_, Keys>,
+    supervisor: State<'_, Arc<Supervisor>>,
+) -> Result<(), String> {
+    secrets::set_mcp_token(Arc::clone(&keys.0), &supervisor, id, url, token).await
+}
+
+#[tauri::command]
+async fn remove_mcp_token(
+    id: String,
+    keys: State<'_, Keys>,
+    supervisor: State<'_, Arc<Supervisor>>,
+) -> Result<(), String> {
+    secrets::remove_mcp_token(Arc::clone(&keys.0), &supervisor, id).await
+}
+
 /// Open ChatGPT's sign-in page in the system browser. Only `https://auth.openai.com/` pages
 /// are opened, so the webview cannot use this to open anything else.
 #[tauri::command]
@@ -295,6 +316,8 @@ pub fn run() {
             alpaca_key_status,
             set_openai_key,
             remove_openai_key,
+            set_mcp_token,
+            remove_mcp_token,
             openai_key_status,
             open_sign_in,
             launch_timing

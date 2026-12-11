@@ -287,3 +287,40 @@
   font: inherit;
   cursor: pointer;
 }
+
+.q-analysis-card {
+  margin-block: 0.5rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.q-analysis-card p {
+  margin: 0;
+}
+
+.q-analysis-bias {
+  text-transform: capitalize;
+}
+
+.q-analysis-levels {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) minmax(0, 1.25fr);
+  gap: 0.3rem 0.7rem;
+  margin: 0;
+}
+
+.q-analysis-levels dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.q-analysis-card pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.q-analysis-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}

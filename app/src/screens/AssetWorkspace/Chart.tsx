@@ -148,6 +148,10 @@ export interface ChartProps {
   focus?: ChartFocus | null;
   /** The visible range came within `EDGE_BARS` of an edge that has more bars past it. */
   onEdge: (edge: Edge) => void;
+  onViewport?: (
+    key: string,
+    range: { from: number; to: number } | null,
+  ) => void;
   /** A click on the chart: the bar (UTC ms) and price under it, for "ask about this". */
   onPin?: (pin: { ts: number; price: number }) => void;
   /** The volume pane's share of the pane area. */
@@ -698,6 +702,7 @@ export function Chart({
   precision,
   focus,
   onEdge,
+  onViewport,
   onPin,
   volumeRatio = LAYOUT_DEFAULTS.volumeRatio,
   onVolumeRatio,
@@ -724,9 +729,9 @@ export function Chart({
   const tf: Timeframe = win.tf;
   const datasetKey = `${String(win.instrumentId)}:${win.tf}:${win.source}`;
   // The latest props, for the handlers (subscribed once).
-  const latest = useRef({ win, precision, onEdge, onPin });
+  const latest = useRef({ win, precision, onEdge, onViewport, onPin });
   useLayoutEffect(() => {
-    latest.current = { win, precision, onEdge, onPin };
+    latest.current = { win, precision, onEdge, onViewport, onPin };
   });
   const indLegendRef = useRef<HTMLDivElement>(null);
   // The indicator instances on the chart, by key.
@@ -892,12 +897,20 @@ export function Chart({
     // Near an edge with more bars past it: ask for the next page there.
     const onRange = (range: LogicalRange | null) => {
       if (!range) return;
-      const { win: w, onEdge: ask } = latest.current;
+      const { win: w, onEdge: ask, onViewport } = latest.current;
       const n = w.ts.length;
       if (n === 0) return;
       // The first bar in view (UTC ms), for the e2e check that scrolling back moves it.
       const first = Math.min(n - 1, Math.max(0, Math.ceil(range.from)));
       host.dataset.firstVisibleTs = String(w.ts[first] ?? "");
+      const left = w.ts[Math.max(0, Math.ceil(range.from))];
+      const right = w.ts[Math.min(n - 1, Math.floor(range.to))];
+      onViewport?.(
+        w.key,
+        left !== undefined && right !== undefined && left <= right
+          ? { from: left, to: right }
+          : null,
+      );
       setAway(w.hasMoreAfter || range.to < n - 1);
       if (applying.current) return;
       if (w.hasMoreBefore && range.from < EDGE_BARS) ask("older");

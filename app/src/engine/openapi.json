@@ -52,6 +52,339 @@
         "title": "AddInstrument",
         "type": "object"
       },
+      "AnalysisDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/AnalysisSnapshot"
+          }
+        },
+        "required": [
+          "draft_id",
+          "snapshot"
+        ],
+        "title": "AnalysisDraft",
+        "type": "object"
+      },
+      "AnalysisDrawing": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "default": "amber",
+            "enum": [
+              "amber",
+              "green",
+              "red",
+              "blue",
+              "cyan",
+              "purple",
+              "pink",
+              "gray"
+            ],
+            "title": "Color",
+            "type": "string"
+          },
+          "created_by": {
+            "const": "ai",
+            "default": "ai",
+            "title": "Created By",
+            "type": "string"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/quantora_engine__assistant__schemas__Point"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "shape": {
+            "enum": [
+              "hline",
+              "trend",
+              "zone",
+              "marker"
+            ],
+            "title": "Shape",
+            "type": "string"
+          },
+          "tf": {
+            "enum": [
+              "1m",
+              "5m",
+              "15m",
+              "30m",
+              "1h",
+              "4h",
+              "1D",
+              "1W",
+              "1M"
+            ],
+            "title": "Tf",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "instrument_id",
+          "tf",
+          "shape",
+          "points",
+          "label",
+          "evidence_ids"
+        ],
+        "title": "AnalysisDrawing",
+        "type": "object"
+      },
+      "AnalysisEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of Ms"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "title": "Summary",
+            "type": "object"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "tool",
+          "kind",
+          "as_of_ms",
+          "summary"
+        ],
+        "title": "AnalysisEvidence",
+        "type": "object"
+      },
+      "AnalysisSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of_ms": {
+            "title": "As Of Ms",
+            "type": "integer"
+          },
+          "bias": {
+            "enum": [
+              "upward",
+              "downward",
+              "sideways",
+              "unclear"
+            ],
+            "title": "Bias",
+            "type": "string"
+          },
+          "can_undo": {
+            "default": false,
+            "title": "Can Undo",
+            "type": "boolean"
+          },
+          "drawings": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisDrawing"
+            },
+            "title": "Drawings",
+            "type": "array"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisEvidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "indicators": {
+            "items": {
+              "$ref": "#/components/schemas/IndicatorState"
+            },
+            "title": "Indicators",
+            "type": "array"
+          },
+          "no_setup_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Setup Reason"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "setup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetestSetup"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "visible_from_ms": {
+            "title": "Visible From Ms",
+            "type": "integer"
+          },
+          "visible_through_ms": {
+            "title": "Visible Through Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "visible_from_ms",
+          "visible_through_ms",
+          "as_of_ms",
+          "bias",
+          "reason",
+          "setup",
+          "no_setup_reason",
+          "indicators",
+          "drawings",
+          "evidence",
+          "summary",
+          "truncated",
+          "notes"
+        ],
+        "title": "AnalysisSnapshot",
+        "type": "object"
+      },
+      "ApplyAnalysisIn": {
+        "properties": {
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "draft_id"
+        ],
+        "title": "ApplyAnalysisIn",
+        "type": "object"
+      },
+      "ApprovedTool": {
+        "additionalProperties": false,
+        "properties": {
+          "arguments": {
+            "additionalProperties": {
+              "enum": [
+                "symbol",
+                "timeframe",
+                "from_date",
+                "to_date",
+                "from_ms",
+                "to_ms"
+              ],
+              "type": "string"
+            },
+            "maxProperties": 12,
+            "title": "Arguments",
+            "type": "object"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9_.-]+$",
+            "title": "Name",
+            "type": "string"
+          },
+          "schema_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Schema Fingerprint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "arguments",
+          "schema_fingerprint"
+        ],
+        "title": "ApprovedTool",
+        "type": "object"
+      },
       "AssistantMessageOut": {
         "properties": {
           "actions": {
@@ -457,6 +790,11 @@
       },
       "ChatIn": {
         "properties": {
+          "analyze": {
+            "default": false,
+            "title": "Analyze",
+            "type": "boolean"
+          },
           "question": {
             "maxLength": 2000,
             "minLength": 1,
@@ -483,6 +821,16 @@
             },
             "title": "Actions",
             "type": "array"
+          },
+          "analysis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalysisDraft"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "cost_usd_micros": {
             "title": "Cost Usd Micros",
@@ -1255,7 +1603,7 @@
           },
           "points": {
             "items": {
-              "$ref": "#/components/schemas/Point"
+              "$ref": "#/components/schemas/quantora_engine__analysis__patterns__Point"
             },
             "title": "Points",
             "type": "array"
@@ -1290,6 +1638,73 @@
           "detail"
         ],
         "title": "Detection",
+        "type": "object"
+      },
+      "DiscoverIn": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "DiscoverIn",
+        "type": "object"
+      },
+      "DiscoverOut": {
+        "additionalProperties": false,
+        "properties": {
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/DiscoveredTool"
+            },
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tools"
+        ],
+        "title": "DiscoverOut",
+        "type": "object"
+      },
+      "DiscoveredTool": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "read_only": {
+            "title": "Read Only",
+            "type": "boolean"
+          },
+          "schema_fingerprint": {
+            "title": "Schema Fingerprint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "input_schema",
+          "read_only",
+          "schema_fingerprint"
+        ],
+        "title": "DiscoveredTool",
         "type": "object"
       },
       "DrawdownNow": {
@@ -3223,6 +3638,130 @@
         "title": "LoadBody",
         "type": "object"
       },
+      "McpSource": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovedTool"
+            },
+            "maxItems": 50,
+            "title": "Tools",
+            "type": "array"
+          },
+          "url": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url"
+        ],
+        "title": "McpSource",
+        "type": "object"
+      },
+      "McpSourceOut": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "has_token": {
+            "title": "Has Token",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovedTool"
+            },
+            "maxItems": 50,
+            "title": "Tools",
+            "type": "array"
+          },
+          "url": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "has_token"
+        ],
+        "title": "McpSourceOut",
+        "type": "object"
+      },
+      "McpSources": {
+        "additionalProperties": false,
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/McpSource"
+            },
+            "maxItems": 10,
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "title": "McpSources",
+        "type": "object"
+      },
+      "McpSourcesOut": {
+        "additionalProperties": false,
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/McpSourceOut"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "title": "McpSourcesOut",
+        "type": "object"
+      },
       "MessageOut": {
         "properties": {
           "content": {
@@ -4255,29 +4794,6 @@
         "title": "PivotCounts",
         "type": "object"
       },
-      "Point": {
-        "properties": {
-          "price": {
-            "title": "Price",
-            "type": "number"
-          },
-          "role": {
-            "title": "Role",
-            "type": "string"
-          },
-          "ts": {
-            "title": "Ts",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "ts",
-          "price",
-          "role"
-        ],
-        "title": "Point",
-        "type": "object"
-      },
       "Pressure": {
         "properties": {
           "compressed_delta_60s": {
@@ -4856,6 +5372,48 @@
           "waiting"
         ],
         "title": "Resources",
+        "type": "object"
+      },
+      "RetestSetup": {
+        "additionalProperties": false,
+        "properties": {
+          "entry": {
+            "title": "Entry",
+            "type": "number"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "invalidation": {
+            "title": "Invalidation",
+            "type": "number"
+          },
+          "potential_move_pct": {
+            "title": "Potential Move Pct",
+            "type": "number"
+          },
+          "reward_risk_ratio": {
+            "title": "Reward Risk Ratio",
+            "type": "number"
+          },
+          "take_profit": {
+            "title": "Take Profit",
+            "type": "number"
+          }
+        },
+        "required": [
+          "entry",
+          "take_profit",
+          "invalidation",
+          "potential_move_pct",
+          "reward_risk_ratio",
+          "evidence_ids"
+        ],
+        "title": "RetestSetup",
         "type": "object"
       },
       "ReturnStats": {
@@ -7099,6 +7657,55 @@
         "title": "TrendNow",
         "type": "object"
       },
+      "UndoAnalysisIn": {
+        "additionalProperties": false,
+        "properties": {
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "integer"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "sessions": {
+            "enum": [
+              "regular",
+              "all"
+            ],
+            "title": "Sessions",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "tf": {
+            "enum": [
+              "1m",
+              "5m",
+              "15m",
+              "30m",
+              "1h",
+              "4h",
+              "1D",
+              "1W",
+              "1M"
+            ],
+            "title": "Tf",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instrument_id",
+          "tf",
+          "source",
+          "sessions",
+          "revision"
+        ],
+        "title": "UndoAnalysisIn",
+        "type": "object"
+      },
       "Universe": {
         "additionalProperties": false,
         "properties": {
@@ -7184,6 +7791,15 @@
         "additionalProperties": false,
         "description": "The chart as the owner sees it. Small by design: this goes to the model.",
         "properties": {
+          "adjust": {
+            "default": "split",
+            "enum": [
+              "raw",
+              "split"
+            ],
+            "title": "Adjust",
+            "type": "string"
+          },
           "forecast": {
             "default": false,
             "title": "Forecast",
@@ -7234,6 +7850,21 @@
                 "type": "null"
               }
             ]
+          },
+          "sessions": {
+            "anyOf": [
+              {
+                "enum": [
+                  "regular",
+                  "all"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sessions"
           },
           "source": {
             "anyOf": [
@@ -7618,6 +8249,48 @@
           "message"
         ],
         "title": "_ModelProblem",
+        "type": "object"
+      },
+      "quantora_engine__analysis__patterns__Point": {
+        "properties": {
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "ts": {
+            "title": "Ts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ts",
+          "price",
+          "role"
+        ],
+        "title": "Point",
+        "type": "object"
+      },
+      "quantora_engine__assistant__schemas__Point": {
+        "additionalProperties": false,
+        "properties": {
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "ts": {
+            "title": "Ts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ts",
+          "price"
+        ],
+        "title": "Point",
         "type": "object"
       }
     }
@@ -8107,6 +8780,188 @@
         "summary": "Post Stats",
         "tags": [
           "analysis"
+        ]
+      }
+    },
+    "/assistant/analysis": {
+      "get": {
+        "operationId": "saved_analysis_assistant_analysis_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "instrument_id",
+            "required": true,
+            "schema": {
+              "title": "Instrument Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tf",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1m",
+                "5m",
+                "15m",
+                "30m",
+                "1h",
+                "4h",
+                "1D",
+                "1W",
+                "1M"
+              ],
+              "title": "Tf",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "title": "Source",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sessions",
+            "required": true,
+            "schema": {
+              "enum": [
+                "regular",
+                "all"
+              ],
+              "title": "Sessions",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AnalysisSnapshot"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Saved Analysis Assistant Analysis Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Saved Analysis",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/assistant/analysis/apply": {
+      "post": {
+        "operationId": "apply_analysis_assistant_analysis_apply_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyAnalysisIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisSnapshot"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Apply Analysis",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/assistant/analysis/undo": {
+      "post": {
+        "operationId": "undo_analysis_assistant_analysis_undo_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoAnalysisIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AnalysisSnapshot"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Undo Analysis Assistant Analysis Undo Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo Analysis",
+        "tags": [
+          "assistant"
         ]
       }
     },
@@ -9786,6 +10641,107 @@
         "summary": "Llm Usage",
         "tags": [
           "llm"
+        ]
+      }
+    },
+    "/mcp/discover": {
+      "post": {
+        "operationId": "discover_mcp_discover_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscoverIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoverOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discover",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/mcp/sources": {
+      "get": {
+        "operationId": "sources_mcp_sources_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpSourcesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Sources",
+        "tags": [
+          "mcp"
+        ]
+      },
+      "put": {
+        "operationId": "update_sources_mcp_sources_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpSources"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpSourcesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Sources",
+        "tags": [
+          "mcp"
         ]
       }
     },

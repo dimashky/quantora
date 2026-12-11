@@ -27,6 +27,7 @@ Shape = Literal["hline", "trend", "zone", "marker"]
 Color = Literal["amber", "green", "red", "blue", "cyan", "purple", "pink", "gray"]
 DEFAULT_COLOR: Color = "amber"
 FetchTool = Literal[
+    "chart_analysis",
     "price_summary",
     "indicators",
     "volume_stats",
@@ -111,6 +112,8 @@ class ViewState(BaseModel):
     instrument_id: int
     tf: Timeframe
     source: str | None = None
+    sessions: Literal["regular", "all"] | None = None
+    adjust: Literal["raw", "split"] = "split"
     visible_from_ms: int | None = None
     visible_to_ms: int | None = None
     indicators: list[IndicatorState] = Field(default_factory=list, max_length=8)
@@ -119,3 +122,66 @@ class ViewState(BaseModel):
     forecast: bool = False
     panel: Panel | None = None
     pin: Pin | None = None
+
+
+class AnalysisKey(_Strict):
+    instrument_id: int
+    tf: Timeframe
+    source: str
+    sessions: Literal["regular", "all"]
+
+
+class AnalysisEvidence(_Strict):
+    id: str
+    tool: str
+    kind: str
+    as_of_ms: int | None
+    summary: dict[str, object]
+    source: str | None = None
+
+
+Bias = Literal["upward", "downward", "sideways", "unclear"]
+
+
+class RetestSetup(_Strict):
+    entry: float
+    take_profit: float
+    invalidation: float
+    potential_move_pct: float
+    reward_risk_ratio: float
+    evidence_ids: list[str]
+
+
+class AnalysisDrawing(_Strict):
+    id: str
+    instrument_id: int
+    tf: Timeframe
+    shape: Shape
+    points: list[Point]
+    label: str
+    created_by: Literal["ai"] = "ai"
+    evidence_ids: list[str]
+    color: Color = DEFAULT_COLOR
+
+
+class AnalysisSnapshot(_Strict):
+    revision: int
+    can_undo: bool = False
+    visible_from_ms: int
+    visible_through_ms: int
+    as_of_ms: int
+    bias: Bias
+    reason: str
+    setup: RetestSetup | None
+    no_setup_reason: str | None
+    indicators: list[IndicatorState]
+    drawings: list[AnalysisDrawing]
+    evidence: list[AnalysisEvidence]
+    summary: str
+    truncated: bool
+    notes: list[str]
+
+
+class AnalysisDraft(_Strict):
+    draft_id: str
+    snapshot: AnalysisSnapshot

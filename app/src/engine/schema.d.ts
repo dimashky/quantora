@@ -263,6 +263,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assistant/analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Saved Analysis */
+        get: operations["saved_analysis_assistant_analysis_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/analysis/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Analysis */
+        post: operations["apply_analysis_assistant_analysis_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/analysis/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo Analysis */
+        post: operations["undo_analysis_assistant_analysis_undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assistant/clear": {
         parameters: {
             query?: never;
@@ -866,6 +917,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mcp/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discover */
+        post: operations["discover_mcp_discover_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sources */
+        get: operations["sources_mcp_sources_get"];
+        /** Update Sources */
+        put: operations["update_sources_mcp_sources_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/models": {
         parameters: {
             query?: never;
@@ -1418,6 +1504,123 @@ export interface components {
             /** Provider Symbol */
             provider_symbol: string;
         };
+        /** AnalysisDraft */
+        AnalysisDraft: {
+            /** Draft Id */
+            draft_id: string;
+            snapshot: components["schemas"]["AnalysisSnapshot"];
+        };
+        /** AnalysisDrawing */
+        AnalysisDrawing: {
+            /**
+             * Color
+             * @default amber
+             * @enum {string}
+             */
+            color: "amber" | "green" | "red" | "blue" | "cyan" | "purple" | "pink" | "gray";
+            /**
+             * Created By
+             * @default ai
+             * @constant
+             */
+            created_by: "ai";
+            /** Evidence Ids */
+            evidence_ids: string[];
+            /** Id */
+            id: string;
+            /** Instrument Id */
+            instrument_id: number;
+            /** Label */
+            label: string;
+            /** Points */
+            points: components["schemas"]["quantora_engine__assistant__schemas__Point"][];
+            /**
+             * Shape
+             * @enum {string}
+             */
+            shape: "hline" | "trend" | "zone" | "marker";
+            /**
+             * Tf
+             * @enum {string}
+             */
+            tf: "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1D" | "1W" | "1M";
+        };
+        /** AnalysisEvidence */
+        AnalysisEvidence: {
+            /** As Of Ms */
+            as_of_ms: number | null;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Source */
+            source?: string | null;
+            /** Summary */
+            summary: {
+                [key: string]: unknown;
+            };
+            /** Tool */
+            tool: string;
+        };
+        /** AnalysisSnapshot */
+        AnalysisSnapshot: {
+            /** As Of Ms */
+            as_of_ms: number;
+            /**
+             * Bias
+             * @enum {string}
+             */
+            bias: "upward" | "downward" | "sideways" | "unclear";
+            /**
+             * Can Undo
+             * @default false
+             */
+            can_undo: boolean;
+            /** Drawings */
+            drawings: components["schemas"]["AnalysisDrawing"][];
+            /** Evidence */
+            evidence: components["schemas"]["AnalysisEvidence"][];
+            /** Indicators */
+            indicators: components["schemas"]["IndicatorState"][];
+            /** No Setup Reason */
+            no_setup_reason: string | null;
+            /** Notes */
+            notes: string[];
+            /** Reason */
+            reason: string;
+            /** Revision */
+            revision: number;
+            setup: components["schemas"]["RetestSetup"] | null;
+            /** Summary */
+            summary: string;
+            /** Truncated */
+            truncated: boolean;
+            /** Visible From Ms */
+            visible_from_ms: number;
+            /** Visible Through Ms */
+            visible_through_ms: number;
+        };
+        /** ApplyAnalysisIn */
+        ApplyAnalysisIn: {
+            /** Draft Id */
+            draft_id: string;
+        };
+        /** ApprovedTool */
+        ApprovedTool: {
+            /** Arguments */
+            arguments: {
+                [key: string]: "symbol" | "timeframe" | "from_date" | "to_date" | "from_ms" | "to_ms";
+            };
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Name */
+            name: string;
+            /** Schema Fingerprint */
+            schema_fingerprint: string;
+        };
         /** AssistantMessageOut */
         AssistantMessageOut: {
             /** Actions */
@@ -1576,6 +1779,11 @@ export interface components {
         };
         /** ChatIn */
         ChatIn: {
+            /**
+             * Analyze
+             * @default false
+             */
+            analyze: boolean;
             /** Question */
             question: string;
             view: components["schemas"]["ViewState"];
@@ -1586,6 +1794,7 @@ export interface components {
             actions: {
                 [key: string]: unknown;
             }[];
+            analysis?: components["schemas"]["AnalysisDraft"] | null;
             /** Cost Usd Micros */
             cost_usd_micros: number;
             /** Evidence */
@@ -1812,7 +2021,7 @@ export interface components {
             /** Outcome */
             outcome: ("followed" | "opposed" | "neither" | "pending") | null;
             /** Points */
-            points: components["schemas"]["Point"][];
+            points: components["schemas"]["quantora_engine__analysis__patterns__Point"][];
             /** Start Ts */
             start_ts: number;
             /**
@@ -1820,6 +2029,34 @@ export interface components {
              * @enum {string}
              */
             status: "confirmed" | "unconfirmed" | "pending";
+        };
+        /** DiscoverIn */
+        DiscoverIn: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /** DiscoverOut */
+        DiscoverOut: {
+            /** Tools */
+            tools: components["schemas"]["DiscoveredTool"][];
+        };
+        /** DiscoveredTool */
+        DiscoveredTool: {
+            /** Description */
+            description: string;
+            /** Input Schema */
+            input_schema: {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name: string;
+            /** Read Only */
+            read_only: boolean;
+            /** Schema Fingerprint */
+            schema_fingerprint: string;
         };
         /** DrawdownNow */
         DrawdownNow: {
@@ -2527,6 +2764,56 @@ export interface components {
              */
             backend: "auto" | "cpu";
         };
+        /** McpSource */
+        McpSource: {
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Tools */
+            tools?: components["schemas"]["ApprovedTool"][];
+            /** Url */
+            url: string;
+        };
+        /** McpSourceOut */
+        McpSourceOut: {
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /** Has Token */
+            has_token: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Tools */
+            tools?: components["schemas"]["ApprovedTool"][];
+            /** Url */
+            url: string;
+        };
+        /** McpSources */
+        McpSources: {
+            /** Sources */
+            sources: components["schemas"]["McpSource"][];
+        };
+        /** McpSourcesOut */
+        McpSourcesOut: {
+            /** Sources */
+            sources: components["schemas"]["McpSourceOut"][];
+        };
         /** MessageOut */
         MessageOut: {
             /** Content */
@@ -2854,15 +3141,6 @@ export interface components {
             /** Lows */
             lows: number;
         };
-        /** Point */
-        Point: {
-            /** Price */
-            price: number;
-            /** Role */
-            role: string;
-            /** Ts */
-            ts: number;
-        };
         /** Pressure */
         Pressure: {
             /** Compressed Delta 60S */
@@ -3061,6 +3339,21 @@ export interface components {
             used_mb: number;
             /** Waiting */
             waiting: number;
+        };
+        /** RetestSetup */
+        RetestSetup: {
+            /** Entry */
+            entry: number;
+            /** Evidence Ids */
+            evidence_ids: string[];
+            /** Invalidation */
+            invalidation: number;
+            /** Potential Move Pct */
+            potential_move_pct: number;
+            /** Reward Risk Ratio */
+            reward_risk_ratio: number;
+            /** Take Profit */
+            take_profit: number;
         };
         /** ReturnStats */
         ReturnStats: {
@@ -3765,6 +4058,25 @@ export interface components {
             /** Sma50 Slope Pct 10 */
             sma50_slope_pct_10: number | null;
         };
+        /** UndoAnalysisIn */
+        UndoAnalysisIn: {
+            /** Instrument Id */
+            instrument_id: number;
+            /** Revision */
+            revision: number;
+            /**
+             * Sessions
+             * @enum {string}
+             */
+            sessions: "regular" | "all";
+            /** Source */
+            source: string;
+            /**
+             * Tf
+             * @enum {string}
+             */
+            tf: "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1D" | "1W" | "1M";
+        };
         /** Universe */
         Universe: {
             /** Id */
@@ -3802,6 +4114,12 @@ export interface components {
          */
         ViewState: {
             /**
+             * Adjust
+             * @default split
+             * @enum {string}
+             */
+            adjust: "raw" | "split";
+            /**
              * Forecast
              * @default false
              */
@@ -3818,6 +4136,8 @@ export interface components {
              */
             patterns: boolean;
             pin?: components["schemas"]["Pin"] | null;
+            /** Sessions */
+            sessions?: ("regular" | "all") | null;
             /** Source */
             source?: string | null;
             /**
@@ -3916,6 +4236,22 @@ export interface components {
             hint?: string | null;
             /** Message */
             message: string;
+        };
+        /** Point */
+        quantora_engine__analysis__patterns__Point: {
+            /** Price */
+            price: number;
+            /** Role */
+            role: string;
+            /** Ts */
+            ts: number;
+        };
+        /** Point */
+        quantora_engine__assistant__schemas__Point: {
+            /** Price */
+            price: number;
+            /** Ts */
+            ts: number;
         };
     };
     responses: never;
@@ -4297,6 +4633,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    saved_analysis_assistant_analysis_get: {
+        parameters: {
+            query: {
+                instrument_id: number;
+                tf: "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1D" | "1W" | "1M";
+                source: string;
+                sessions: "regular" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisSnapshot"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_analysis_assistant_analysis_apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyAnalysisIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_analysis_assistant_analysis_undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoAnalysisIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisSnapshot"] | null;
                 };
             };
             /** @description Validation Error */
@@ -5389,6 +5825,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LlmUsage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discover_mcp_discover_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscoverIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoverOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sources_mcp_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpSourcesOut"];
+                };
+            };
+        };
+    };
+    update_sources_mcp_sources_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpSources"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpSourcesOut"];
                 };
             };
             /** @description Validation Error */

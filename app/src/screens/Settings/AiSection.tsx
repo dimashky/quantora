@@ -20,6 +20,7 @@ import {
 import { type Settings, useUpdateSettings } from "../../shared/settings";
 import { useLlmStatus } from "../Research/research";
 import { ChatGptPanel } from "./ChatGptPanel";
+import { McpSources } from "./McpSources";
 
 type Prices = NonNullable<Settings["llm_prices"]>;
 
@@ -413,6 +414,7 @@ export function AiSection({ data }: { data: Settings }) {
           {testNote !== null && <p role="status">{testNote}</p>}
         </div>
       </fieldset>
+      <McpSources networkMode={data.network_mode} />
       {update.isError && <p role="alert">{update.error.message}</p>}
       <ConfirmDialog
         open={confirmRemove}

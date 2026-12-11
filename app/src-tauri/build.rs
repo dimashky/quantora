@@ -11,6 +11,8 @@ const COMMANDS: &[&str] = &[
     "alpaca_key_status",
     "set_openai_key",
     "remove_openai_key",
+    "set_mcp_token",
+    "remove_mcp_token",
     "openai_key_status",
     "open_sign_in",
     "launch_timing",

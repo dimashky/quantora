@@ -17,6 +17,8 @@ export interface ActionEnv {
   /** `<tf>:<source>` of the open dataset: the key the layer toggles are stored under. */
   datasetKey: string;
   tf: Timeframe;
+  /** Set visibility for the open chart and return its previous value. */
+  setForecast?: ((on: boolean) => boolean) | undefined;
   /** Drawings are stored by the engine; these keep them in step with an Undo. */
   deleteDrawing: (id: string) => Promise<void>;
   restoreDrawing: (id: string) => Promise<void>;
@@ -38,7 +40,6 @@ export interface Pending {
 const LAYER_FIELD = {
   structure: "structure",
   patterns: "patterns",
-  forecast: "forecastOn",
 } as const;
 
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
@@ -106,12 +107,22 @@ export function applyAction(
     }
     case "layer_set": {
       const layer = str(a.layer);
-      if (
-        layer === null ||
-        !(layer in LAYER_FIELD) ||
-        typeof a.on !== "boolean"
-      )
-        return null;
+      if (layer === null || typeof a.on !== "boolean") return null;
+      const label = `${layer[0]?.toUpperCase() ?? ""}${layer.slice(1)} ${a.on ? "on" : "off"}`;
+      if (layer === "forecast") {
+        const { setForecast } = env;
+        if (!setForecast) return null;
+        const previous = setForecast(a.on);
+        return {
+          action: a,
+          label,
+          undo: () => {
+            setForecast(previous);
+            return Promise.resolve();
+          },
+        };
+      }
+      if (!Object.hasOwn(LAYER_FIELD, layer)) return null;
       const field = LAYER_FIELD[layer as keyof typeof LAYER_FIELD];
       const had = cur[field];
       const next = a.on
@@ -120,7 +131,7 @@ export function applyAction(
       update(id, { [field]: next });
       return {
         action: a,
-        label: `${layer[0]?.toUpperCase() ?? ""}${layer.slice(1)} ${a.on ? "on" : "off"}`,
+        label,
         undo: restoreLayout(id, { [field]: had }),
       };
     }

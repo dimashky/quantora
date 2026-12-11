@@ -1,14 +1,13 @@
 /**
  * The toolbar's Indicators menu: add an indicator (with its registry defaults), edit the
- * parameters of one on the chart (a dialog: a menu cannot hold text fields and stay
- * keyboard operable), or remove it.
+ * parameters of one on the chart in a dialog, or remove it.
  *
  * Every spec written out is fully resolved: each parameter present, in registry order. So
  * two instances of the same indicator compare equal by `specKey`, and the engine never
  * sees an empty `params` beside a filled one.
  */
 
-import { Check } from "lucide-react";
+import { Check, Pencil, Search, Trash2 } from "lucide-react";
 import { type SyntheticEvent, useId, useRef, useState } from "react";
 
 import {
@@ -79,19 +78,38 @@ export function IndicatorPicker({
   onChange,
 }: IndicatorPickerProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const onChartLabelId = useId();
+  const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<number | null>(null);
   const defOf = (id: string) => defs.find((d) => d.id === id);
   const editingSpec = editing === null ? undefined : selection[editing];
   const editingDef = editingSpec ? defOf(editingSpec.id) : undefined;
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const families = FAMILIES.map((family) => ({
+    ...family,
+    members: defs.filter((def) => {
+      if (def.family !== family.id) return false;
+      const text =
+        `${def.label} ${def.id} ${family.label} ${CLUSTERS[def.cluster]}`.toLowerCase();
+      return terms.every((term) => text.includes(term));
+    }),
+  })).filter((family) => family.members.length > 0);
 
   return (
     <>
-      <Menu>
+      <Menu
+        onOpenChange={(open) => {
+          if (!open) setQuery("");
+        }}
+      >
         <MenuTrigger asChild>
           <Button
             ref={triggerRef}
             size="compact"
             className="q-toolbar-menu"
+            aria-haspopup="dialog"
             aria-label={
               selection.length === 0
                 ? "Indicators"
@@ -107,15 +125,109 @@ export function IndicatorPicker({
             <Chevron />
           </Button>
         </MenuTrigger>
-        <MenuContent className="q-indicator-menu">
-          {defs.length === 0 && <MenuLabel>No indicators available</MenuLabel>}
-          {FAMILIES.map((family) => {
-            const members = defs.filter((d) => d.family === family.id);
-            if (members.length === 0) return null;
-            return (
-              <MenuGroup key={family.id}>
+        <MenuContent
+          className="q-indicator-menu"
+          role="dialog"
+          aria-label="Indicators"
+          aria-orientation={undefined}
+          onFocus={(event) => {
+            if (event.target === event.currentTarget) {
+              event.preventDefault();
+              searchRef.current?.focus();
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Tab") {
+              event.preventDefault();
+              searchRef.current?.focus();
+            }
+          }}
+        >
+          <div className="q-ind-search">
+            <Search size={14} aria-hidden="true" />
+            <input
+              ref={searchRef}
+              type="search"
+              aria-label="Search indicators"
+              placeholder="Search indicators"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+              }}
+              onKeyDown={(event) => {
+                // Let the input handle text editing without triggering menu typeahead.
+                if (event.key !== "Escape") event.stopPropagation();
+                if (event.key !== "ArrowDown" && event.key !== "Tab") return;
+                event.preventDefault();
+                const selector =
+                  event.key === "ArrowDown" && terms.length > 0
+                    ? ".q-ind-catalog [role=menuitem]"
+                    : "[role=menuitem]";
+                resultsRef.current
+                  ?.querySelector<HTMLElement>(selector)
+                  ?.focus();
+              }}
+            />
+          </div>
+          <div
+            ref={resultsRef}
+            className="q-ind-results"
+            role="menu"
+            aria-label="Indicator actions"
+          >
+            {selection.length > 0 && (
+              <>
+                <MenuGroup aria-labelledby={onChartLabelId}>
+                  <MenuLabel id={onChartLabelId}>On the chart</MenuLabel>
+                  {selection.map((spec, index) => {
+                    const def = defOf(spec.id);
+                    const label = instanceLabel(spec, def);
+                    const hidden =
+                      (def?.intraday_only === true && !isIntraday(tf)) ||
+                      dataBlocker(spec.id, tf, assetClass) !== null;
+                    return (
+                      <div
+                        key={specKey(spec)}
+                        className="q-ind-instance"
+                        role="presentation"
+                      >
+                        <span className="q-ind-instance-label">
+                          {label}
+                          {hidden && <span>Not drawn on this timeframe</span>}
+                        </span>
+                        {def && def.params.length > 0 && (
+                          <MenuItem
+                            aria-label={`Edit ${label}`}
+                            title="Edit"
+                            className="q-ind-icon-action q-ind-edit"
+                            onSelect={() => {
+                              setEditing(index);
+                            }}
+                          >
+                            <Pencil size={14} aria-hidden="true" />
+                          </MenuItem>
+                        )}
+                        <MenuItem
+                          aria-label={`Remove ${label}`}
+                          title="Remove"
+                          className="q-ind-icon-action q-ind-remove"
+                          onSelect={() => {
+                            onChange(selection.filter((_, i) => i !== index));
+                          }}
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                        </MenuItem>
+                      </div>
+                    );
+                  })}
+                </MenuGroup>
+                <MenuSeparator />
+              </>
+            )}
+            {families.map((family) => (
+              <MenuGroup key={family.id} className="q-ind-catalog">
                 <MenuLabel>{family.label}</MenuLabel>
-                {members.map((def) => {
+                {family.members.map((def) => {
                   const reason = addBlocker(def, selection, tf, assetClass);
                   return (
                     <MenuItem
@@ -140,49 +252,14 @@ export function IndicatorPicker({
                   );
                 })}
               </MenuGroup>
-            );
-          })}
-          {selection.length > 0 && (
-            <>
-              <MenuSeparator />
-              <MenuLabel>On the chart</MenuLabel>
-              {selection.map((spec, index) => {
-                const def = defOf(spec.id);
-                const label = instanceLabel(spec, def);
-                const hidden =
-                  (def?.intraday_only === true && !isIntraday(tf)) ||
-                  dataBlocker(spec.id, tf, assetClass) !== null
-                    ? "Not drawn on this timeframe"
-                    : null;
-                return (
-                  <MenuGroup key={specKey(spec)} className="q-ind-instance">
-                    {def !== undefined && def.params.length > 0 && (
-                      <MenuItem
-                        aria-label={`Edit ${label}`}
-                        onSelect={() => {
-                          setEditing(index);
-                        }}
-                      >
-                        <span className="q-radio-label">{label}</span>
-                        <span className="q-radio-hint">{hidden ?? "Edit"}</span>
-                      </MenuItem>
-                    )}
-                    <MenuItem
-                      aria-label={`Remove ${label}`}
-                      onSelect={() => {
-                        onChange(selection.filter((_, i) => i !== index));
-                      }}
-                    >
-                      <span className="q-radio-label">
-                        {def !== undefined && def.params.length > 0
-                          ? "Remove"
-                          : `Remove ${label}`}
-                      </span>
-                    </MenuItem>
-                  </MenuGroup>
-                );
-              })}
-            </>
+            ))}
+          </div>
+          {families.length === 0 && (
+            <div className="q-menu-label" role="status">
+              {defs.length === 0
+                ? "No indicators available"
+                : "No indicators match your search"}
+            </div>
           )}
         </MenuContent>
       </Menu>

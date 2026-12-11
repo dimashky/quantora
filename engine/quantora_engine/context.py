@@ -570,7 +570,9 @@ class EngineContext:
         settings, changes = self._apply_patch(SettingsPatch(network_mode=mode))
         if mode == "offline":
             self.gateway.go_offline()
-        elif "network_mode" in changes:
+        elif mode == "sync":
+            self.gateway.cancel_mcp()
+        if mode != "offline" and "network_mode" in changes:
             self.fill_symbol_lists_soon()
         if "network_mode" in changes:  # exactly one notice per real change
             log.info("Network mode is now %s.", mode)

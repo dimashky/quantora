@@ -191,7 +191,9 @@ class SessionCalendar:
             step = 3_600_000 if tf == "1h" else 14_400_000
             starts = _window_opens(self._session_starts, self._post_ends, step)
             days = np.searchsorted(self._session_starts, starts, side="right") - 1
-            windows = BucketWindows(starts, starts, np.minimum(starts + step, self._post_ends[days]))
+            windows = BucketWindows(
+                starts, starts, np.minimum(starts + step, self._post_ends[days])
+            )
         else:
             labels = self._days
             if tf == "1W":
@@ -201,7 +203,9 @@ class SessionCalendar:
                 labels = self._days.astype("datetime64[M]").astype("datetime64[D]")
             keys, first, counts = np.unique(labels, return_index=True, return_counts=True)
             midnight = np.array([_ny_ms(key.item(), time.min) for key in keys], dtype=np.int64)
-            windows = BucketWindows(midnight, self._session_starts[first], self._post_ends[first + counts - 1])
+            windows = BucketWindows(
+                midnight, self._session_starts[first], self._post_ends[first + counts - 1]
+            )
         self._all_hours[tf] = windows
         return windows
 
@@ -217,13 +221,15 @@ class SessionCalendar:
     def all_hours_labels(self, tf: str, start_ms: int, end_ms: int) -> npt.NDArray[np.int64]:
         """All-hours chart labels within the inclusive range."""
         labels = self._bucket_windows(tf).labels
-        return labels[labels.searchsorted(start_ms):labels.searchsorted(end_ms, side="right")]
+        return labels[labels.searchsorted(start_ms) : labels.searchsorted(end_ms, side="right")]
 
     def closed_all_hours_windows(self, tf: str, since: int, through: int) -> BucketWindows:
         """Windows intersecting [since, through] that have closed by through."""
         windows = self._bucket_windows(tf)
-        span = slice(windows.ends.searchsorted(since, side="right"),
-                     windows.ends.searchsorted(through, side="right"))
+        span = slice(
+            windows.ends.searchsorted(since, side="right"),
+            windows.ends.searchsorted(through, side="right"),
+        )
         return BucketWindows(windows.labels[span], windows.starts[span], windows.ends[span])
 
     def overnight_bounds(self, ts_ms: int) -> tuple[int, int] | None:

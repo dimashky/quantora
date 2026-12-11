@@ -338,6 +338,8 @@ function engineAnswers(a: Answers) {
         return Promise.resolve(a.correlation ?? EMPTY_CORRELATION);
       case "/analysis/regimes":
         return Promise.resolve(a.regimes ?? EMPTY_REGIMES);
+      case "/forecasts":
+        return Promise.resolve([]);
       case "/settings/network-mode":
         return Promise.resolve({ network_mode: "sync" });
       case "/sync":
@@ -1094,6 +1096,59 @@ describe("AssetWorkspace", () => {
 });
 
 describe("AssetWorkspace source, layout and empty-state actions", () => {
+  it("opens forecasts off even for a chart with a saved enabled toggle", async () => {
+    const target = { instrumentId: BTC.id, tf: "1h" } as const;
+    localStorage.setItem(
+      LAYOUT_KEY,
+      JSON.stringify({
+        version: 1,
+        state: {
+          byInstrument: {
+            [BTC.id]: {
+              forecastOn: ["1h:binance"],
+              forecastPick: [{ key: "1h:binance", id: "saved" }],
+            },
+          },
+        },
+      }),
+    );
+    await useLayoutStore.persist.rehydrate();
+    engineAnswers({
+      instruments: [BTC],
+      coverage: { [BTC.id]: [cov(BTC.id, "1h", "binance")] },
+    });
+    fetchBars.mockResolvedValue(page(100));
+    useUi.getState().openAsset(target);
+    const workspace = renderWorkspace();
+    await screen.findByTestId("chart");
+    const forecast = () => screen.getByRole("button", { name: "Forecast" });
+
+    expect(forecast().getAttribute("aria-pressed")).toBe("false");
+    expect(apiCall.mock.calls.some(([, path]) => path === "/forecasts")).toBe(
+      false,
+    );
+    await userEvent.click(forecast());
+    expect(forecast().getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => {
+      expect(apiCall.mock.calls.some(([, path]) => path === "/forecasts")).toBe(
+        true,
+      );
+    });
+
+    act(() => {
+      useUi.getState().openAsset(target);
+    });
+    expect(forecast().getAttribute("aria-pressed")).toBe("false");
+    await userEvent.click(forecast());
+    workspace.unmount();
+    renderWorkspace();
+    await screen.findByTestId("chart");
+    expect(forecast().getAttribute("aria-pressed")).toBe("false");
+    expect(
+      useLayoutStore.getState().byInstrument[BTC.id]?.forecastPick,
+    ).toEqual([{ key: "1h:binance", id: "saved" }]);
+  });
+
   const twoSources = () => [
     cov(2, "1h", "binance"),
     cov(2, "1h", "import:btc.csv", {

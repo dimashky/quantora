@@ -79,6 +79,8 @@ class AssistantStore:
         with self._db.tx() as conn:
             conn.execute("DELETE FROM assistant_sessions")
             conn.execute("DELETE FROM chart_drawings")
+            conn.execute("DELETE FROM chart_analysis_draft")
+            conn.execute("DELETE FROM chart_analysis")
 
     # -- drawings ----------------------------------------------------------
 

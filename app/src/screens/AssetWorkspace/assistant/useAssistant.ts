@@ -54,12 +54,19 @@ export function useAssistantApi() {
   const chat = useMutation<
     ChatOut,
     EngineApiError,
-    { sessionId: string; question: string; view: ViewState }
+    {
+      sessionId: string;
+      question: string;
+      view: ViewState;
+      analyze: boolean;
+      signal: AbortSignal;
+    }
   >({
-    mutationFn: ({ sessionId, question, view }) =>
+    mutationFn: ({ sessionId, question, view, analyze, signal }) =>
       api("post", "/assistant/sessions/{session_id}/chat", {
         path: { session_id: sessionId },
-        body: { question, view },
+        body: { question, view, analyze },
+        signal,
       }),
     onSuccess: refresh,
   });

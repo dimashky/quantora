@@ -77,6 +77,9 @@ interface UiState {
    */
   assetSource: string | null;
   setAssetSource: (source: string | null) => void;
+  /** The chart request with its forecast overlay enabled. */
+  assetForecastKey: string | null;
+  setAssetForecastKey: (key: string | null) => void;
   /** A bar the chart should bring into view, until the workspace has done so. */
   assetFocus: AssetFocus | null;
   /** Ask the chart to centre on a bar of the dataset on screen. */
@@ -102,7 +105,9 @@ let focusNonce = 0;
 export const useUi = create<UiState>()((set) => ({
   screen: "dashboard",
   setScreen: (screen) => {
-    set({ screen });
+    set((state) =>
+      screen === state.screen ? state : { screen, assetForecastKey: null },
+    );
   },
   assetInstrumentId: null,
   assetTf: null,
@@ -111,15 +116,25 @@ export const useUi = create<UiState>()((set) => ({
       assetInstrumentId: id,
       assetTf: null,
       assetSource: null,
+      assetForecastKey: null,
       assetFocus: null,
     });
   },
   setAssetTf: (tf) => {
-    set({ assetTf: tf, assetSource: null, assetFocus: null });
+    set({
+      assetTf: tf,
+      assetSource: null,
+      assetForecastKey: null,
+      assetFocus: null,
+    });
   },
   assetSource: null,
   setAssetSource: (source) => {
-    set({ assetSource: source });
+    set({ assetSource: source, assetForecastKey: null });
+  },
+  assetForecastKey: null,
+  setAssetForecastKey: (key) => {
+    set({ assetForecastKey: key });
   },
   assetFocus: null,
   focusAsset: (ts) => {
@@ -136,6 +151,7 @@ export const useUi = create<UiState>()((set) => ({
       assetInstrumentId: instrumentId,
       assetTf: tf,
       assetSource: source ?? null,
+      assetForecastKey: null,
       assetFocus: ts === undefined ? null : { ts, nonce: focusNonce },
     });
   },
@@ -157,6 +173,7 @@ export const useUi = create<UiState>()((set) => ({
       assetInstrumentId: null,
       assetTf: null,
       assetSource: null,
+      assetForecastKey: null,
       assetFocus: null,
       assetShown: null,
       assetPin: null,

@@ -315,3 +315,19 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.q-mcp-source,
+.q-mcp-tool {
+  display: grid;
+  gap: var(--q-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: var(--q-space-3);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius);
+}
+
+.q-mcp-source h3 {
+  margin: 0;
+  font-size: inherit;
+}

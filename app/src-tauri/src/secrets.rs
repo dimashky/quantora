@@ -11,7 +11,7 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::engine::SecretMap;
 use crate::supervisor::Supervisor;
@@ -24,6 +24,8 @@ pub const KEY_TYPE: &str = "alpaca.key_type";
 /// The OpenAI API key: one independent name, so it never takes part in the Alpaca key's
 /// all-or-nothing rules.
 pub const OPENAI_KEY: &str = "openai.api_key";
+const MCP_TOKENS: &str = "mcp.tokens";
+static MCP_KEYCHAIN: Mutex<()> = Mutex::new(());
 /// Every name this module stores, as the engine knows them (`core/secrets.py`).
 pub const NAMES: [&str; 3] = [KEY_ID, SECRET_KEY, KEY_TYPE];
 
@@ -248,6 +250,11 @@ pub fn load(store: &dyn KeyStore) -> SecretMap {
     let mut map = load_alpaca(store);
     if let Some(key) = load_openai(store) {
         map.insert(OPENAI_KEY, key);
+    }
+    if let Ok(Some(value)) = store.get(MCP_TOKENS)
+        && read_mcp_credentials(&value).is_ok()
+    {
+        map.insert(MCP_TOKENS, value);
     }
     for (name, value) in load_chatgpt(store) {
         map.insert(name, value);
@@ -501,6 +508,107 @@ pub fn delete_openai_key(store: &dyn KeyStore) -> Result<OpenAiStatus, String> {
     Ok(openai_status(store))
 }
 
+#[derive(Deserialize, Serialize)]
+struct McpCredential {
+    url: String,
+    token: String,
+}
+
+fn valid_mcp_id(id: &str) -> bool {
+    id.len() == 36
+        && id.bytes().enumerate().all(|(index, ch)| {
+            if matches!(index, 8 | 13 | 18 | 23) {
+                ch == b'-'
+            } else {
+                ch.is_ascii_digit() || matches!(ch, b'a'..=b'f')
+            }
+        })
+}
+
+fn valid_mcp_credential(value: &McpCredential) -> bool {
+    value.url.starts_with("https://")
+        && value.url.len() <= 2048
+        && value.url.bytes().all(|ch| ch.is_ascii_graphic())
+        && (1..=4096).contains(&value.token.len())
+        && value
+            .token
+            .bytes()
+            .all(|ch| ch.is_ascii_alphanumeric() || b"._~+/=-".contains(&ch))
+}
+
+fn read_mcp_credentials(raw: &str) -> Result<BTreeMap<String, McpCredential>, String> {
+    let entries: BTreeMap<String, McpCredential> =
+        serde_json::from_str(raw).map_err(|_| "The MCP credentials could not be read.")?;
+    if entries.len() > 10
+        || !entries
+            .iter()
+            .all(|(id, value)| valid_mcp_id(id) && valid_mcp_credential(value))
+    {
+        return Err("The MCP credentials could not be read.".to_owned());
+    }
+    Ok(entries)
+}
+
+fn change_mcp_token(
+    store: &dyn KeyStore,
+    id: String,
+    credential: Option<McpCredential>,
+) -> Result<(), String> {
+    if !valid_mcp_id(&id)
+        || credential
+            .as_ref()
+            .is_some_and(|value| !valid_mcp_credential(value))
+    {
+        return Err("Enter a valid endpoint and bearer token.".to_owned());
+    }
+    let _guard = MCP_KEYCHAIN.lock().unwrap_or_else(PoisonError::into_inner);
+    let error = |_| "The MCP token could not be updated in the Keychain.".to_owned();
+    let mut entries = match store.get(MCP_TOKENS).map_err(error)? {
+        Some(raw) => read_mcp_credentials(&raw)?,
+        None => BTreeMap::new(),
+    };
+    if let Some(value) = credential {
+        entries.insert(id, value);
+    } else {
+        entries.remove(&id);
+    }
+    if entries.len() > 10 {
+        return Err("Remove an unused MCP token before adding another.".to_owned());
+    }
+    if entries.is_empty() {
+        store.delete(MCP_TOKENS).map_err(error)
+    } else {
+        let value = serde_json::to_string(&entries)
+            .map_err(|_| "The MCP token could not be saved.".to_owned())?;
+        store.set(MCP_TOKENS, &value).map_err(error)
+    }
+}
+
+pub async fn set_mcp_token(
+    store: Arc<dyn KeyStore>,
+    supervisor: &Supervisor,
+    id: String,
+    url: String,
+    token: String,
+) -> Result<(), String> {
+    blocking(store, move |store| {
+        change_mcp_token(store, id, Some(McpCredential { url, token }))
+    })
+    .await?;
+    supervisor.key_changed().await;
+    Ok(())
+}
+
+pub async fn remove_mcp_token(
+    store: Arc<dyn KeyStore>,
+    supervisor: &Supervisor,
+    id: String,
+) -> Result<(), String> {
+    blocking(store, move |store| change_mcp_token(store, id, None)).await?;
+    supervisor.key_changed().await;
+    Ok(())
+}
+
 /// Run a (possibly blocking) Keychain call off the async runtime.
 async fn blocking<T: Send + 'static>(
     store: Arc<dyn KeyStore>,
@@ -582,6 +690,30 @@ mod tests {
 
     fn stored(store: &MemoryStore) -> Vec<String> {
         store.values().keys().cloned().collect()
+    }
+
+    #[test]
+    fn mcp_bearer_is_loaded_only_for_stdin_and_can_be_removed() {
+        let store = MemoryStore::new();
+        let id = "50816f99-7216-44bc-b396-248568289aae".to_owned();
+        let token = "test.mcp-token".to_owned();
+        let url = "https://example.com/mcp".to_owned();
+        change_mcp_token(
+            &store,
+            id.clone(),
+            Some(McpCredential {
+                url: url.clone(),
+                token: token.clone(),
+            }),
+        )
+        .expect("set");
+        let loaded = load(&store);
+        let parsed = read_mcp_credentials(loaded.get(MCP_TOKENS).expect("engine secret"))
+            .expect("valid JSON");
+        assert_eq!(parsed[&id].url, url);
+        assert_eq!(parsed[&id].token, token);
+        change_mcp_token(&store, id, None).expect("remove");
+        assert!(load(&store).get(MCP_TOKENS).is_none());
     }
 
     #[test]

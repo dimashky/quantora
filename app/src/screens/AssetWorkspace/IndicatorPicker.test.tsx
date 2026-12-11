@@ -145,12 +145,50 @@ describe("IndicatorPicker", () => {
     ]);
 
     await user.click(trigger());
+    const items = screen.getAllByRole("menuitem");
+    expect(items[0]?.getAttribute("aria-label")).toBe("Edit BBANDS (20, 2)");
+    expect(items[1]?.getAttribute("aria-label")).toBe("Remove BBANDS (20, 2)");
+    expect(items[0]?.parentElement).toBe(items[1]?.parentElement);
     await user.click(
       screen.getByRole("menuitem", { name: "Remove BBANDS (20, 2)" }),
     );
     expect(onChange).toHaveBeenLastCalledWith([
       { id: "sma", params: { n: 20 } },
     ]);
+  });
+
+  it("filters the catalog by name or category and keeps chart actions available", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <Harness
+        initial={[{ id: "sma", params: { n: 20 } }]}
+        onChange={onChange}
+      />,
+    );
+    await user.click(trigger());
+    const search = screen.getByRole("searchbox", { name: "Search indicators" });
+    expect(document.activeElement).toBe(search);
+    await user.type(search, "momentum ma");
+    expect(screen.getByRole("menuitem", { name: /^MACD/ })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: /^STOCH/ })).toBeNull();
+    expect(
+      screen.getByRole("menuitem", { name: "Edit SMA (20)" }),
+    ).toBeTruthy();
+
+    await user.type(search, "xyz");
+    expect(screen.getByRole("status").textContent).toMatch(
+      /no indicators match/i,
+    );
+    await user.clear(search);
+    await user.type(search, "macd");
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(onChange).toHaveBeenLastCalledWith([
+      { id: "sma", params: { n: 20 } },
+      { id: "macd", params: { fast: 12, slow: 26, signal: 9 } },
+    ]);
+    await user.click(trigger());
+    expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe("");
   });
 
   it("picker_lists_new_indicators_by_family", async () => {
@@ -366,9 +404,9 @@ describe("IndicatorPicker", () => {
     trigger().focus();
     await user.keyboard("{Enter}");
     await screen.findByRole("menu");
-    // Opening by key lands on the first item (SMA); the next in the Trend group is
-    // Swing pivots, and one more arrow reaches MACD.
-    await user.keyboard("{ArrowDown}{ArrowDown}");
+    // Opening by key focuses search. ArrowDown enters the catalog at SMA.
+    expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
     expect(document.activeElement?.textContent).toMatch(/^MACD/);
     await user.keyboard("{Enter}");
     expect(onChange).toHaveBeenCalledWith([

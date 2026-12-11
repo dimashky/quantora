@@ -45,3 +45,7 @@ Downloads go only to `huggingface.co` and `us.aws.cdn.hf.co`, with no Authorizat
 - The assistant (Asset view, Assistant tab) uses the same gateway path, Hybrid-only, caps and ledger as Research. Each turn sends your question, the open chart's state (instrument, timeframe, switched-on indicators and layers, drawing labels, the visible time range, a pinned point if any) and compact summaries of stored data. It never sends bars or files.
 - With "confirm each run" on, the first send of a chat session shows exactly what will be sent and waits for your click. The same session is then not asked again.
 - The model only proposes actions from a fixed list. The engine and the app both validate them; a forecast is never started without your click. Every applied action is listed with Undo. Drawings are stored on your machine in the engine database and labelled "AI-drawn".
+
+### MCP chart research
+
+Remote chart research is disabled until a source is enabled in AI Settings. Quantora checks approval for the exact HTTPS endpoint, tool schema and market fields before calling a tool. The engine gateway refuses redirects and non-public destinations and pins the checked address for the connection. Optional bearer tokens use the macOS Keychain. Responses are treated as external evidence, and chart coordinates come from local data.

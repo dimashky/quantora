@@ -238,8 +238,8 @@ async fn keychain_read_once_per_start_when_keys_unchanged() {
     secrets::store_key(&*memory, KEY, SECRET, "paper").expect("stored");
     let store: Arc<dyn KeyStore> = Arc::clone(&memory) as Arc<dyn KeyStore>;
     let (sup, log) = supervisor(capture_config(&capture), &store);
-    // the Alpaca names, the OpenAI key, and the ChatGPT session names
-    let one_load = NAMES.len() + 1 + quantora_lib::secrets::CHATGPT_NAMES.len();
+    // Alpaca names, the OpenAI key, the MCP credential bundle, and the ChatGPT session names.
+    let one_load = NAMES.len() + 2 + quantora_lib::secrets::CHATGPT_NAMES.len();
     let before = memory.reads();
 
     sup.start().await;

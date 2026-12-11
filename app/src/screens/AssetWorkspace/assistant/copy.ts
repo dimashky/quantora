@@ -25,7 +25,7 @@ export const COPY = {
   you: "You",
   confirmTitle: "Review before anything is sent",
   confirmBody:
-    "The assistant sends your question, which chart is open, what is switched on, the names of its drawings, and compact summaries of stored data. It never sends your bars or files.",
+    "The assistant sends your question, which chart is open, what is switched on, the names of its drawings, and compact summaries of stored data. Enabled MCP tools receive only their approved public market fields. Their evidence may be sent to the AI model. Raw bars and files stay on this Mac.",
   payload: "What would be sent",
   confirm: "Send and start",
   cancel: "Cancel",

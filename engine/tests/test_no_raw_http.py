@@ -6,7 +6,7 @@ from pathlib import Path
 import quantora_engine
 
 ROOT = Path(quantora_engine.__file__).parent
-BANNED_MODULES = {"httpx", "requests", "aiohttp", "urllib.request"}
+BANNED_MODULES = {"httpx", "httpx2", "httpcore2", "requests", "aiohttp", "urllib.request"}
 
 
 def _violations(path: Path) -> list[str]:

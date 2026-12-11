@@ -2,14 +2,13 @@
  * The Asset workspace's layout, remembered per instrument: whether the Evidence drawer is
  * open, how wide it is, how much of the chart the volume pane takes, and which indicators
  * are on the chart (each an id plus numeric params), the datasets whose Structure
- * and Patterns toggles are on, which kinds of chart pattern are switched on, whether the
- * forecast overlay is on for a dataset, which stored forecast is drawn, and the
- * instruments chosen to compare it with.
+ * and Patterns toggles are on, which kinds of chart pattern are switched on, which
+ * stored forecast is selected, and the instruments chosen to compare it with.
  *
  * Persisted to `localStorage` under `quantora.layout.v1`, keyed by instrument id. Only layout
  * numbers, booleans, indicator specs, the Structure and Patterns toggle keys (dataset keys such as
  * `1h:binance`: a timeframe and a source name, no prices or credentials), the pattern kind ids,
- * the forecast overlay keys (`<tf>:<source>` plus a stored forecast id), and the ids of the
+ * the forecast selections (`<tf>:<source>` plus a stored forecast id), and the ids of the
  * comparison instruments are stored: nothing else goes into localStorage. Whatever is
  * read back is validated and clamped, so a hand-edited value cannot break the layout.
  */
@@ -121,8 +120,6 @@ export interface Layout {
   patternKinds: string[] | null;
   /** The ids of the instruments chosen to compare this one with (Relationships tab). */
   compare: number[];
-  /** Datasets (`<tf>:<source>`) whose forecast overlay is on. Off unless listed. */
-  forecastOn: string[];
   /** The stored forecast drawn for a dataset, as `{ key, id }`. */
   forecastPick: { key: string; id: string }[];
 }
@@ -136,7 +133,6 @@ export const LAYOUT_DEFAULTS: Readonly<Layout> = {
   patterns: [],
   patternKinds: null,
   compare: [],
-  forecastOn: [],
   forecastPick: [],
 };
 
@@ -221,7 +217,6 @@ function sanitize(raw: unknown): Layout {
     patterns: sanitizeStructure(v.patterns),
     patternKinds: sanitizePatternKinds(v.patternKinds),
     compare: sanitizeCompare(v.compare),
-    forecastOn: sanitizeStructure(v.forecastOn),
     forecastPick: sanitizeForecastPick(v.forecastPick),
   };
 }

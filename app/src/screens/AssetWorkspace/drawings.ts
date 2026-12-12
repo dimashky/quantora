@@ -23,6 +23,8 @@ export const DRAWING_COLORS = {
 
 export type DrawingColor = keyof typeof DRAWING_COLORS;
 
+export const DEFAULT_MANUAL_DRAWING_COLOR = "cyan" satisfies DrawingColor;
+
 /** A stored colour name as a theme colour; an unknown name is amber. */
 export function drawingColor(name: string | undefined, c: ColorTokens): string {
   const token =

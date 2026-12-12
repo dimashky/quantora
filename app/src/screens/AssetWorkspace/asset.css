@@ -1866,3 +1866,119 @@
     overflow-x: visible;
   }
 }
+
+.q-drawing-menu,
+.q-drawing-context-menu {
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.q-drawing-context-anchor {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.q-drawing-tool-item {
+  justify-content: space-between;
+  gap: var(--q-space-3);
+}
+
+.q-drawing-tool-item kbd {
+  color: var(--q-mist);
+  font-family: var(--q-font-data);
+  font-size: var(--q-text-12);
+  white-space: nowrap;
+}
+
+.q-drawing-color-option,
+.q-drawing-color-indicator {
+  display: flex;
+  align-items: center;
+  gap: var(--q-space-2);
+}
+
+.q-drawing-color-swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--q-control-border);
+}
+
+.q-draw-trigger[data-active] {
+  color: var(--q-accent);
+  background: var(--q-accent-soft);
+}
+
+.q-chart-canvas[data-drawing],
+.q-chart-canvas[data-drawing] canvas {
+  cursor: crosshair;
+}
+
+.q-drawing-status {
+  position: absolute;
+  z-index: 4;
+  inset-block-end: var(--q-space-2);
+  inset-inline-start: var(--q-space-3);
+  max-width: calc(100% - 100px);
+  padding: var(--q-space-1) var(--q-space-2);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius);
+  background: var(--q-deep-slate);
+  color: var(--q-snow);
+  font-size: var(--q-text-12);
+  pointer-events: none;
+}
+
+.q-drawing-error {
+  display: flex;
+  align-items: center;
+  gap: var(--q-space-2);
+  padding-inline: var(--q-space-3);
+  color: var(--q-fall-text);
+  font-size: var(--q-text-12);
+}
+
+@container asset-workspace (width < 560px) {
+  .q-draw-trigger > span {
+    display: none;
+  }
+}
+
+.q-drawing-color-option .q-radio-check {
+  margin-inline-start: auto;
+}
+
+.q-drawing-label-dialog form {
+  display: grid;
+  gap: var(--q-space-2);
+}
+
+.q-drawing-label-dialog .q-input {
+  width: 100%;
+}
+
+.q-drawing-label-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--q-space-2);
+  margin-block-start: var(--q-space-2);
+}
+
+.q-drawing-list-item {
+  gap: var(--q-space-2);
+}
+
+.q-drawing-list-label {
+  max-inline-size: 12rem;
+  overflow: hidden;
+  color: var(--q-mist);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -81,6 +81,8 @@ import {
 import { AssistantPanel } from "./assistant/AssistantPanel";
 import { useDrawings } from "./assistant/useAssistant";
 import { Toolbar } from "./Toolbar";
+import { DrawingLabelDialog } from "./DrawingLabelDialog";
+import { useManualDrawings } from "./useManualDrawings";
 import { holdsTs, requestKey } from "./window";
 
 /** The pivot distance in bars when no swing instance sets one (the engine's default). */
@@ -459,6 +461,16 @@ export function AssetWorkspace() {
   const ready =
     listsLoaded && (instrument === undefined || coverage.data !== undefined);
 
+  const manualDrawings = useManualDrawings(
+    instrument?.id,
+    tf,
+    key,
+    !stale &&
+      dataset !== null &&
+      shown !== null &&
+      shown.key === key &&
+      (!bars.error || current !== undefined),
+  );
   const aiDrawings = useDrawings(instrument?.id, tf);
   const combinedDrawings = [
     ...(aiDrawings.data ?? []),
@@ -529,6 +541,9 @@ export function AssetWorkspace() {
         w.key === key && forecastOn && overlay.lines.length > 0
           ? { key: w.key, lines: overlay.lines }
           : null
+      }
+      manualDrawings={
+        manualDrawings.ready && w.key === key ? manualDrawings : undefined
       }
       drawings={
         w.key === key && combinedDrawings.length > 0
@@ -617,6 +632,7 @@ export function AssetWorkspace() {
             : undefined
         }
         reloading={bars.isFetching}
+        manualDrawings={manualDrawings}
         structure={
           dataset ? { on: structureOn, onChange: setStructure } : undefined
         }
@@ -640,6 +656,34 @@ export function AssetWorkspace() {
             : undefined
         }
       />
+      {manualDrawings.labelDrawing && (
+        <DrawingLabelDialog
+          key={manualDrawings.labelDrawing.id}
+          drawing={manualDrawings}
+          item={manualDrawings.labelDrawing}
+        />
+      )}
+      {manualDrawings.error && (
+        <div className="q-drawing-error" role="alert">
+          {manualDrawings.error}
+          <Button
+            size="compact"
+            disabled={manualDrawings.saving}
+            onClick={manualDrawings.retry}
+          >
+            Retry
+          </Button>
+          {manualDrawings.dismissFailure && (
+            <Button
+              size="compact"
+              disabled={manualDrawings.saving}
+              onClick={manualDrawings.dismissFailure}
+            >
+              Reload drawings
+            </Button>
+          )}
+        </div>
+      )}
       {forecastOn && dataset ? (
         <ForecastBar
           matches={overlay.matches}

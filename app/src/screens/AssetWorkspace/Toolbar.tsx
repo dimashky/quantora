@@ -25,6 +25,8 @@ import { Chevron } from "../../shared/icons";
 import { RadioMenu } from "../../shared/RadioMenu";
 import { formatUtc } from "../../shared/time";
 import { type Instrument, type Sessions, TIMEFRAMES } from "./data";
+import { DrawingMenu } from "./DrawingMenu";
+import type { ManualDrawings } from "./useManualDrawings";
 import { formatPrice, pricePrecision } from "./format";
 import { IndicatorPicker, type IndicatorPickerProps } from "./IndicatorPicker";
 import { InstrumentPicker } from "./InstrumentPicker";
@@ -50,6 +52,7 @@ export interface ToolbarProps {
   /** Read the chart again from local data; undefined while there is no chart. */
   onReload: (() => void) | undefined;
   reloading: boolean;
+  manualDrawings?: ManualDrawings | undefined;
   /** The Indicators menu; absent until the registry has loaded. */
   indicatorPicker?: IndicatorPickerProps | undefined;
   /** The Structure toggle (support and resistance lines); absent while there is no dataset. */
@@ -184,6 +187,7 @@ export function Toolbar(props: ToolbarProps) {
         />
       </div>
       <div className="q-chart-control-group q-chart-options">
+        {props.manualDrawings && <DrawingMenu drawing={props.manualDrawings} />}
         {props.indicatorPicker && (
           <IndicatorPicker {...props.indicatorPicker} />
         )}

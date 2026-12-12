@@ -35,6 +35,7 @@ import {
 } from "lightweight-charts";
 import {
   type CSSProperties,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -88,7 +89,16 @@ import {
   patternLines,
 } from "./patternLines";
 import { ProvenanceMarks } from "./gapPrimitive";
+import {
+  DrawingContextMenu,
+  type DrawingContextTarget,
+} from "./DrawingContextMenu";
 import { type Drawing, drawingColor, drawingSpecs } from "./drawings";
+import {
+  type DrawingInteraction,
+  ManualDrawingLayer,
+} from "./ManualDrawingLayer";
+import type { ManualDrawings } from "./useManualDrawings";
 import { ZonesPrimitive } from "./zonePrimitive";
 import { NO_VOLUME_TEXT, deriveStates } from "./deriveStates";
 import type { IndicatorStatus } from "./useIndicators";
@@ -191,16 +201,14 @@ export interface ChartProps {
    * draws none.
    */
   patterns?: { key: string; items: readonly Detection[] } | null;
-  /**
-   * One stored forecast drawn forward of the candles. `key` is the window key it belongs
-   * to. Null (the overlay is off, or the forecast is for another dataset) draws nothing.
-   */
+  manualDrawings?: ManualDrawings | undefined;
   /**
    * The assistant's drawings for this chart: levels, trend lines, zones and marks. `key` is
    * the window key they belong to; they only draw while it is the key of `win`. Each is named
    * "AI" on the chart.
    */
   drawings?: { key: string; items: readonly Drawing[] } | null;
+  /** A stored forecast projected beyond the candles for the active window. */
   forecast?: {
     key: string;
     lines: readonly {
@@ -712,11 +720,35 @@ export function Chart({
   levels,
   patterns,
   drawings,
+  manualDrawings,
   forecast,
 }: ChartProps) {
   const colors = useChartColors();
   const hostRef = useRef<HTMLDivElement>(null);
   const handles = useRef<Handles | null>(null);
+  const drawingInteraction = useRef<DrawingInteraction | null>(null);
+  const [drawingContext, setDrawingContext] =
+    useState<DrawingContextTarget | null>(null);
+  const contextDrawing =
+    drawingContext?.key === win.key && !manualDrawings?.hidden
+      ? manualDrawings?.items.find((item) => item.id === drawingContext.id)
+      : undefined;
+  if (drawingContext && !contextDrawing) setDrawingContext(null);
+  const drawingClick = useRef<{ x: number; y: number; expires: number } | null>(
+    null,
+  );
+  const suppressDrawingClick = useCallback(
+    (point: { x: number; y: number }) => {
+      drawingClick.current = { ...point, expires: performance.now() + 300 };
+    },
+    [],
+  );
+  const registerDrawingInteraction = useCallback(
+    (interaction: DrawingInteraction | null) => {
+      drawingInteraction.current = interaction;
+    },
+    [],
+  );
   const forming = useRef<{
     series: ISeriesApi<"Candlestick">;
     legend: FormingLegend;
@@ -871,6 +903,7 @@ export function Chart({
     handles.current = { chart, candles, volume, marks };
 
     const onMove = (param: MouseEventParams) => {
+      drawingInteraction.current?.move(param);
       const n = latest.current.win.ts.length;
       const logical = param.logical;
       const preview = forming.current?.legend;
@@ -885,6 +918,17 @@ export function Chart({
     chart.subscribeCrosshairMove(onMove);
 
     const onClick = (param: MouseEventParams) => {
+      const placed = drawingClick.current;
+      drawingClick.current = null;
+      if (
+        placed &&
+        param.paneIndex === 0 &&
+        param.point &&
+        placed.expires > performance.now() &&
+        Math.hypot(param.point.x - placed.x, param.point.y - placed.y) < 3
+      )
+        return;
+      if (drawingInteraction.current?.click(param)) return;
       const { win: w, onPin: pin } = latest.current;
       const y = param.point?.y;
       if (!pin || param.logical === undefined || y === undefined) return;
@@ -926,6 +970,7 @@ export function Chart({
 
     return () => {
       alive = false;
+      drawingInteraction.current?.detach();
       // Lines go before the chart does (an unmount is one of the ways they are removed).
       for (const line of levelLines.current) candles.removePriceLine(line);
       levelLines.current = [];
@@ -1645,9 +1690,37 @@ export function Chart({
         ref={hostRef}
         className="q-chart-canvas"
         data-testid="price-chart"
-        role="img"
+        role={manualDrawings?.tool ? "application" : "img"}
+        tabIndex={manualDrawings?.tool ? 0 : undefined}
+        data-drawing={manualDrawings?.tool ? "" : undefined}
         aria-label={`Price chart, ${String(win.ts.length)} bars`}
       />
+      {manualDrawings &&
+        (manualDrawings.tool !== null ||
+          (!manualDrawings.hidden && manualDrawings.items.length > 0)) && (
+          <ManualDrawingLayer
+            key={`${win.key}:${manualDrawings.tool ? String(manualDrawings.activation) : "cursor"}`}
+            drawing={manualDrawings}
+            win={win}
+            handles={handles}
+            host={hostRef}
+            register={registerDrawingInteraction}
+            suppressClick={suppressDrawingClick}
+            openContextMenu={setDrawingContext}
+            colors={colors}
+            precision={precision}
+          />
+        )}
+      {drawingContext && contextDrawing && manualDrawings && (
+        <DrawingContextMenu
+          target={drawingContext}
+          item={contextDrawing}
+          drawing={manualDrawings}
+          onClose={() => {
+            setDrawingContext(null);
+          }}
+        />
+      )}
       {away && (
         <button
           type="button"

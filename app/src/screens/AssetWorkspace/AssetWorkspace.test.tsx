@@ -369,6 +369,7 @@ function engineAnswers(a: Answers) {
         return Promise.resolve(a.correlation ?? EMPTY_CORRELATION);
       case "/analysis/regimes":
         return Promise.resolve(a.regimes ?? EMPTY_REGIMES);
+      case "/instruments/{instrument_id}/drawings":
       case "/forecasts":
         return Promise.resolve([]);
       case "/settings/network-mode":

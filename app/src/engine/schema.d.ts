@@ -772,6 +772,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/instruments/{instrument_id}/drawings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Drawings */
+        get: operations["list_drawings_instruments__instrument_id__drawings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instruments/{instrument_id}/drawings/{drawing_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Drawing */
+        put: operations["put_drawing_instruments__instrument_id__drawings__drawing_id__put"];
+        post?: never;
+        /** Delete Drawing */
+        delete: operations["delete_drawing_instruments__instrument_id__drawings__drawing_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/issues": {
         parameters: {
             query?: never;
@@ -1620,6 +1655,13 @@ export interface components {
             /** Visible Through Ms */
             visible_through_ms: number;
         };
+        /** Anchor */
+        Anchor: {
+            /** Price */
+            price: number;
+            /** Ts */
+            ts?: number | null;
+        };
         /** ApplyAnalysisIn */
         ApplyAnalysisIn: {
             /** Draft Id */
@@ -2088,6 +2130,27 @@ export interface components {
             high: number | null;
             /** Label */
             label: ("correction" | "recovery" | "none") | null;
+        };
+        /** DrawingInput */
+        DrawingInput: {
+            /** Anchors */
+            anchors: components["schemas"]["Anchor"][];
+            /**
+             * Color
+             * @default cyan
+             * @enum {string}
+             */
+            color: "amber" | "green" | "red" | "blue" | "cyan" | "purple" | "pink" | "gray";
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /**
+             * Shape
+             * @enum {string}
+             */
+            shape: "level" | "trend" | "rectangle" | "fibonacci";
         };
         /** DrawingOut */
         DrawingOut: {
@@ -2807,6 +2870,28 @@ export interface components {
              * @enum {string}
              */
             backend: "auto" | "cpu";
+        };
+        /** ManualDrawing */
+        ManualDrawing: {
+            /** Anchors */
+            anchors: components["schemas"]["Anchor"][];
+            /**
+             * Color
+             * @enum {string}
+             */
+            color: "amber" | "green" | "red" | "blue" | "cyan" | "purple" | "pink" | "gray";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Shape
+             * @enum {string}
+             */
+            shape: "level" | "trend" | "rectangle" | "fibonacci";
         };
         /** McpSource */
         McpSource: {
@@ -5672,6 +5757,109 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Coverage"][];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_drawings_instruments__instrument_id__drawings_get: {
+        parameters: {
+            query: {
+                tf: "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1D" | "1W" | "1M";
+            };
+            header?: never;
+            path: {
+                instrument_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualDrawing"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_drawing_instruments__instrument_id__drawings__drawing_id__put: {
+        parameters: {
+            query: {
+                tf: "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1D" | "1W" | "1M";
+            };
+            header?: never;
+            path: {
+                instrument_id: number;
+                drawing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawingInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualDrawing"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_drawing_instruments__instrument_id__drawings__drawing_id__delete: {
+        parameters: {
+            query: {
+                tf: "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1D" | "1W" | "1M";
+            };
+            header?: never;
+            path: {
+                instrument_id: number;
+                drawing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

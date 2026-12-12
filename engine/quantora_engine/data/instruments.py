@@ -109,10 +109,9 @@ class InstrumentRepo:
         """Delete an instrument and everything stored for it; returns the bars deleted.
 
         The market data goes in one DuckDB transaction. Then, in one app-database
-        transaction, its watchlist entries go and the audit entry is written. The two
-        databases can't commit together: if the engine stops in between, leftover watchlist
-        entries point at an id that no longer exists, which is harmless (readers skip
-        unknown ids) and the instrument itself is already gone.
+        transaction, its watchlist entries and manual drawings go and the audit entry is written.
+        If the engine stops between the commits, any leftover rows point at a missing
+        instrument and are ignored by readers.
         """
         instrument = self.get(instrument_id)
 
@@ -128,6 +127,7 @@ class InstrumentRepo:
         bars_deleted = self._db.write(work)
         with self._app.tx() as conn:
             conn.execute("DELETE FROM watchlist_items WHERE instrument_id = ?", (instrument_id,))
+            conn.execute("DELETE FROM manual_drawings WHERE instrument_id = ?", (instrument_id,))
             _insert_audit(
                 conn,
                 AuditEntry(

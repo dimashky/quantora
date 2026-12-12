@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from quantora_engine.core.errors import EngineError, MigrationFailed
+from quantora_engine.store.assistant import AssistantStore
 from quantora_engine.store.migrate import run_migrations
 from quantora_engine.store.sqlite import AppDB, AuditEntry
 
@@ -30,11 +31,87 @@ def test_packaged_migrations_are_found() -> None:
 
 def test_migrates_fresh_db(tmp_path: Path) -> None:
     db = AppDB.open(tmp_path / "app.sqlite", APP_MIGRATIONS)
-    assert _version(db) == 11
+    assert _version(db) == 14
     mode = db.execute("PRAGMA journal_mode")[0][0]
     assert mode == "wal"
     assert not list(tmp_path.glob("*.bak"))
     db.close()
+
+
+def test_manual_drawings_migration_preserves_assistant_drawings(
+    tmp_path: Path, migrations: Path
+) -> None:
+    for source in sorted(APP_MIGRATIONS.glob("0*.sql"))[:11]:
+        (migrations / source.name).write_text(source.read_text())
+    path = tmp_path / "app.sqlite"
+    db = AppDB.open(path, migrations)
+    original = AssistantStore(db).add_drawing(
+        instrument_id=1,
+        tf="1h",
+        shape="hline",
+        points=[{"price": 20.0}],
+        label="AI level",
+        session_id=None,
+        evidence_ids=[],
+    )
+    db.close()
+    migrated = AppDB.open(path, APP_MIGRATIONS)
+    try:
+        assert _version(migrated) == 14
+        assert (tmp_path / "app.sqlite.pre-v12.bak").exists()
+        assert AssistantStore(migrated).drawings(1, "1h") == [original]
+        assert migrated.execute("SELECT * FROM manual_drawings") == []
+    finally:
+        migrated.close()
+
+
+def test_manual_drawing_color_migration_defaults_existing_drawings(
+    tmp_path: Path, migrations: Path
+) -> None:
+    for source in sorted(APP_MIGRATIONS.glob("0*.sql"))[:12]:
+        (migrations / source.name).write_text(source.read_text())
+    path = tmp_path / "app.sqlite"
+    db = AppDB.open(path, migrations)
+    db.execute(
+        "INSERT INTO manual_drawings (instrument_id, tf, id, shape, anchors_json)"
+        " VALUES (1, '1h', 'old', 'level', ?)",
+        ('[{"price":50}]',),
+    )
+    db.close()
+
+    migrated = AppDB.open(path, APP_MIGRATIONS)
+    try:
+        assert (tmp_path / "app.sqlite.pre-v13.bak").exists()
+        assert [
+            dict(row)
+            for row in migrated.execute("SELECT id, color, anchors_json FROM manual_drawings")
+        ] == [{"id": "old", "color": "cyan", "anchors_json": '[{"price":50}]'}]
+    finally:
+        migrated.close()
+
+
+def test_manual_drawing_label_migration_defaults_existing_drawings(
+    tmp_path: Path, migrations: Path
+) -> None:
+    for source in sorted(APP_MIGRATIONS.glob("0*.sql"))[:13]:
+        (migrations / source.name).write_text(source.read_text())
+    path = tmp_path / "app.sqlite"
+    db = AppDB.open(path, migrations)
+    db.execute(
+        "INSERT INTO manual_drawings (instrument_id, tf, id, shape, anchors_json, color)"
+        " VALUES (1, '1h', 'old', 'level', ?, 'purple')",
+        ('[{"price":50}]',),
+    )
+    db.close()
+
+    migrated = AppDB.open(path, APP_MIGRATIONS)
+    try:
+        assert (tmp_path / "app.sqlite.pre-v14.bak").exists()
+        assert [
+            dict(row) for row in migrated.execute("SELECT id, color, label FROM manual_drawings")
+        ] == [{"id": "old", "color": "purple", "label": ""}]
+    finally:
+        migrated.close()
 
 
 def test_backup_before_migration(tmp_path: Path, migrations: Path) -> None:

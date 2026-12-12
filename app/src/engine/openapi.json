@@ -326,6 +326,33 @@
         "title": "AnalysisSnapshot",
         "type": "object"
       },
+      "Anchor": {
+        "additionalProperties": false,
+        "properties": {
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "ts": {
+            "anyOf": [
+              {
+                "maximum": 8640000000000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ts"
+          }
+        },
+        "required": [
+          "price"
+        ],
+        "title": "Anchor",
+        "type": "object"
+      },
       "ApplyAnalysisIn": {
         "properties": {
           "draft_id": {
@@ -1766,6 +1793,57 @@
           "bars_since_correction"
         ],
         "title": "DrawdownNow",
+        "type": "object"
+      },
+      "DrawingInput": {
+        "additionalProperties": false,
+        "properties": {
+          "anchors": {
+            "items": {
+              "$ref": "#/components/schemas/Anchor"
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Anchors",
+            "type": "array"
+          },
+          "color": {
+            "default": "cyan",
+            "enum": [
+              "amber",
+              "green",
+              "red",
+              "blue",
+              "cyan",
+              "purple",
+              "pink",
+              "gray"
+            ],
+            "title": "Color",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Label",
+            "type": "string"
+          },
+          "shape": {
+            "enum": [
+              "level",
+              "trend",
+              "rectangle",
+              "fibonacci"
+            ],
+            "title": "Shape",
+            "type": "string"
+          }
+        },
+        "required": [
+          "shape",
+          "anchors"
+        ],
+        "title": "DrawingInput",
         "type": "object"
       },
       "DrawingOut": {
@@ -3713,6 +3791,62 @@
           }
         },
         "title": "LoadBody",
+        "type": "object"
+      },
+      "ManualDrawing": {
+        "additionalProperties": false,
+        "properties": {
+          "anchors": {
+            "items": {
+              "$ref": "#/components/schemas/Anchor"
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Anchors",
+            "type": "array"
+          },
+          "color": {
+            "enum": [
+              "amber",
+              "green",
+              "red",
+              "blue",
+              "cyan",
+              "purple",
+              "pink",
+              "gray"
+            ],
+            "title": "Color",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "shape": {
+            "enum": [
+              "level",
+              "trend",
+              "rectangle",
+              "fibonacci"
+            ],
+            "title": "Shape",
+            "type": "string"
+          }
+        },
+        "required": [
+          "shape",
+          "anchors",
+          "color",
+          "label",
+          "id"
+        ],
+        "title": "ManualDrawing",
         "type": "object"
       },
       "McpSource": {
@@ -10412,6 +10546,217 @@
         "summary": "Set Primary",
         "tags": [
           "bars"
+        ]
+      }
+    },
+    "/instruments/{instrument_id}/drawings": {
+      "get": {
+        "operationId": "list_drawings_instruments__instrument_id__drawings_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instrument_id",
+            "required": true,
+            "schema": {
+              "title": "Instrument Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tf",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1m",
+                "5m",
+                "15m",
+                "30m",
+                "1h",
+                "4h",
+                "1D",
+                "1W",
+                "1M"
+              ],
+              "title": "Tf",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ManualDrawing"
+                  },
+                  "title": "Response List Drawings Instruments  Instrument Id  Drawings Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Drawings",
+        "tags": [
+          "drawings"
+        ]
+      }
+    },
+    "/instruments/{instrument_id}/drawings/{drawing_id}": {
+      "delete": {
+        "operationId": "delete_drawing_instruments__instrument_id__drawings__drawing_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instrument_id",
+            "required": true,
+            "schema": {
+              "title": "Instrument Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "drawing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Drawing Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tf",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1m",
+                "5m",
+                "15m",
+                "30m",
+                "1h",
+                "4h",
+                "1D",
+                "1W",
+                "1M"
+              ],
+              "title": "Tf",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Drawing",
+        "tags": [
+          "drawings"
+        ]
+      },
+      "put": {
+        "operationId": "put_drawing_instruments__instrument_id__drawings__drawing_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instrument_id",
+            "required": true,
+            "schema": {
+              "title": "Instrument Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "drawing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Drawing Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tf",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1m",
+                "5m",
+                "15m",
+                "30m",
+                "1h",
+                "4h",
+                "1D",
+                "1W",
+                "1M"
+              ],
+              "title": "Tf",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualDrawing"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Drawing",
+        "tags": [
+          "drawings"
         ]
       }
     },

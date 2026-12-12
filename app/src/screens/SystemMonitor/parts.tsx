@@ -57,8 +57,10 @@ export function SectionHeading({
   id?: string;
 }) {
   return (
-    <div className="q-sys-heading">
-      <h2 id={id}>{children}</h2>
+    <div className="q-sys-heading q-workspace-header">
+      <h2 id={id} className="q-workspace-heading">
+        {children}
+      </h2>
       {aside}
     </div>
   );

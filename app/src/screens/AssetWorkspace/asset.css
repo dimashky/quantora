@@ -17,7 +17,7 @@
   align-items: center;
   gap: var(--q-space-1) var(--q-space-2);
   height: 44px;
-  padding: var(--q-space-1) var(--q-space-3);
+  padding: var(--q-space-1) var(--q-page-gutter);
   border-bottom: 1px solid var(--q-hairline);
 }
 
@@ -638,20 +638,10 @@
 }
 
 .q-drawer-head {
-  display: flex;
   flex: none;
-  align-items: center;
-  justify-content: space-between;
   height: 40px;
   padding: 0 var(--q-space-2) 0 var(--q-space-4);
   border-bottom: 1px solid var(--q-hairline);
-}
-
-.q-drawer-title {
-  margin: 0;
-  font-size: var(--q-text-16);
-  line-height: var(--q-leading-14);
-  font-weight: 600;
 }
 
 .q-drawer-body {

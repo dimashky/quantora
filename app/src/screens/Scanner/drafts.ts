@@ -33,7 +33,7 @@ export function draftFrom(c: Partial<Condition> & { feature: string }): Draft {
   };
 }
 
-const num = (s: string): number | null => {
+export const numberValue = (s: string): number | null => {
   if (s.trim() === "") return null;
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
@@ -49,10 +49,15 @@ export function problems(
   if (drafts.length === 0) out.push("Add at least one condition.");
   drafts.forEach((d, i) => {
     const n = i + 1;
-    if (num(d.value) === null)
-      out.push(`Enter a value for condition ${String(n)}.`);
-    else if (d.op === "between" && num(d.value2) === null)
-      out.push(`Enter a second value for condition ${String(n)}.`);
+    const first = numberValue(d.value);
+    const second = numberValue(d.value2);
+    if (first === null) out.push(`Enter a value for condition ${String(n)}.`);
+    else if (d.op === "between") {
+      if (second === null)
+        out.push(`Enter a second value for condition ${String(n)}.`);
+      else if (first > second)
+        out.push(`Put the lower value first in condition ${String(n)}.`);
+    }
   });
   if (usesBenchmark(drafts, sort) && benchmark === null)
     out.push("Choose a benchmark for the correlation feature.");
@@ -69,7 +74,7 @@ export function toConditions(drafts: readonly Draft[]): Condition[] {
   return drafts.slice(0, MAX_CONDITIONS).map((d) => ({
     feature: d.feature,
     op: d.op,
-    value: num(d.value) ?? 0,
-    value2: d.op === "between" ? num(d.value2) : null,
+    value: numberValue(d.value) ?? 0,
+    value2: d.op === "between" ? numberValue(d.value2) : null,
   }));
 }

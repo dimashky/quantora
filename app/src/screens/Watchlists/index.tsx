@@ -5,7 +5,7 @@
  */
 
 import { LoadingStatus } from "../../shared/Activity";
-import { RefreshCw } from "lucide-react";
+import { ListPlus, ListTree, RefreshCw } from "lucide-react";
 import "./watchlists.css";
 
 import { useQueryClient } from "@tanstack/react-query";
@@ -29,6 +29,7 @@ import { AddSymbol } from "./AddSymbol";
 import {
   type Watchlist,
   type WatchlistItem,
+  changeDirection,
   prefetchBars,
   useCreateList,
   useDeleteList,
@@ -114,6 +115,7 @@ export function Watchlists() {
           <div className="q-wl-empty">
             <EmptyState
               title="No watchlists yet — Create a list"
+              art={<ListTree className="q-wl-empty-icon" aria-hidden="true" />}
               action={{
                 label: "Create a list",
                 onClick: () => {
@@ -121,8 +123,8 @@ export function Watchlists() {
                 },
               }}
             >
-              A watchlist keeps the symbols you follow together, with their last
-              close and how fresh the data is.
+              Group the symbols you follow and track their last close, change,
+              and data freshness in one place.
             </EmptyState>
           </div>
         ) : (
@@ -176,6 +178,8 @@ function ListPane({ list }: { list: Watchlist }) {
   const setItems = useSetItems();
   const sync = useSyncList();
   const [adding, setAdding] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const empty = useRef<HTMLDivElement>(null);
   const setScreen = useUi((s) => s.setScreen);
   const setAssetInstrument = useUi((s) => s.setAssetInstrument);
 
@@ -205,31 +209,37 @@ function ListPane({ list }: { list: Watchlist }) {
 
   const result = sync.data;
   const syncError = sync.error;
+  const hasSymbols = list.items.length > 0;
+
+  const openAdd = () => {
+    setAdding(true);
+  };
 
   return (
     <>
-      <header className="q-wl-head-row">
-        <h2 className="q-wl-title">{list.name}</h2>
-        <span className="q-wl-meta">{plural(list.items.length, "symbol")}</span>
-        <span className="q-wl-fill" />
-        <Button
-          variant="primary"
-          onClick={() => {
-            setAdding(true);
-          }}
-        >
-          <Plus />
-          Add a symbol
-        </Button>
-        <Button
-          icon={RefreshCw}
-          variant="default"
-          disabled={sync.isPending || list.items.length === 0}
-          aria-busy={sync.isPending}
-          onClick={runSync}
-        >
-          Sync list
-        </Button>
+      <header className="q-wl-head-row q-workspace-header">
+        <div className="q-wl-heading">
+          <h2 className="q-wl-title q-workspace-heading">{list.name}</h2>
+          <p className="q-wl-meta q-workspace-note">
+            {plural(list.items.length, "symbol")}
+          </p>
+        </div>
+        {hasSymbols && (
+          <div className="q-wl-toolbar q-workspace-actions">
+            <Button
+              icon={RefreshCw}
+              disabled={sync.isPending}
+              aria-busy={sync.isPending}
+              onClick={runSync}
+            >
+              Sync list
+            </Button>
+            <Button ref={addButton} variant="primary" onClick={openAdd}>
+              <Plus />
+              Add a symbol
+            </Button>
+          </div>
+        )}
       </header>
       {syncError !== null &&
         (isOfflineBlocked(syncError) ? (
@@ -256,34 +266,84 @@ function ListPane({ list }: { list: Watchlist }) {
           <ErrorState error={asStateError(setItems.error)} />
         </div>
       )}
-      {list.items.length === 0 ? (
-        <div className="q-wl-empty">
+      {!hasSymbols ? (
+        <div ref={empty} className="q-wl-empty">
           <EmptyState
             title="This list is empty — Add a symbol"
+            art={<ListPlus className="q-wl-empty-icon" aria-hidden="true" />}
             action={{
               label: "Add a symbol",
-              onClick: () => {
-                setAdding(true);
-              },
+              onClick: openAdd,
             }}
           >
-            Search the saved symbol list, or add one that is not saved yet.
+            Search by ticker or company name to add your first symbol.
           </EmptyState>
         </div>
       ) : (
-        <WatchlistTable
-          list={list}
-          instruments={byId}
-          now={now}
-          onOpen={open}
-          onRemove={remove}
-          onDwell={(item) => {
-            void prefetchBars(qc, item.instrument_id);
-          }}
-        />
+        <>
+          <ChangeSummary items={list.items} />
+          <WatchlistTable
+            list={list}
+            instruments={byId}
+            now={now}
+            onOpen={open}
+            onRemove={remove}
+            onDwell={(item) => {
+              void prefetchBars(qc, item.instrument_id);
+            }}
+          />
+        </>
       )}
-      <AddSymbol open={adding} onOpenChange={setAdding} list={list} />
+      <AddSymbol
+        open={adding}
+        onOpenChange={setAdding}
+        list={list}
+        onCloseAutoFocus={(event) => {
+          const target =
+            addButton.current ?? empty.current?.querySelector("button");
+          if (target) {
+            event.preventDefault();
+            target.focus();
+          }
+        }}
+      />
     </>
+  );
+}
+
+function ChangeSummary({ items }: { items: readonly WatchlistItem[] }) {
+  const counts = { rise: 0, fall: 0, flat: 0, missing: 0 };
+  for (const { change_pct } of items) {
+    if (change_pct === null) counts.missing += 1;
+    else counts[changeDirection(change_pct) ?? "flat"] += 1;
+  }
+
+  const moves = [
+    { key: "rise", label: "Up", count: counts.rise },
+    { key: "fall", label: "Down", count: counts.fall },
+    { key: "flat", label: "Flat", count: counts.flat },
+    { key: "missing", label: "No change data", count: counts.missing },
+  ];
+
+  return (
+    <section className="q-wl-summary" aria-label="Last close moves">
+      <h3 className="q-wl-summary-title">Last close moves</h3>
+      <div className="q-wl-move-bar" aria-hidden="true">
+        {moves
+          .filter(({ count }) => count > 0)
+          .map(({ key, count }) => (
+            <span key={key} data-move={key} style={{ flexGrow: count }} />
+          ))}
+      </div>
+      <ul className="q-wl-moves" role="list">
+        {moves.map(({ key, label, count }) => (
+          <li key={key} data-move={key}>
+            <span className="q-wl-move-key" aria-hidden="true" />
+            <strong>{count}</strong> {label}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

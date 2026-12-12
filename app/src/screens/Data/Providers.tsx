@@ -91,9 +91,12 @@ function ProviderSection({
   const headingId = `provider-${p.id}`;
   const caps = p.capabilities;
   return (
-    <section className="q-provider" aria-labelledby={headingId}>
-      <header className="q-provider-head">
-        <h2 id={headingId} className="q-provider-name">
+    <section
+      className="q-provider q-workspace-panel"
+      aria-labelledby={headingId}
+    >
+      <header className="q-workspace-header">
+        <h2 id={headingId} className="q-provider-name q-workspace-heading">
           {PROVIDER_LABELS[p.id]}
         </h2>
         <span className="q-data-quiet">{assetClasses(caps.asset_classes)}</span>

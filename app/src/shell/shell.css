@@ -133,6 +133,7 @@
 }
 
 .q-shell-content {
+  container: workspace / inline-size;
   position: relative;
   flex: 1;
   min-height: 0;

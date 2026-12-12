@@ -8,7 +8,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { type SubmitEvent, useId, useRef, useState } from "react";
 
 import { Button } from "../../design/primitives";
-import { api } from "../../engine/client";
+import { api, type ApiResponse } from "../../engine/client";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { shellMessage } from "../../shared/alpacaKey";
 import {
@@ -17,12 +17,43 @@ import {
   useOpenAiKeyStatus,
   useRefreshOpenAiKey,
 } from "../../shared/openAiKey";
-import { type Settings, useUpdateSettings } from "../../shared/settings";
+import {
+  type Settings,
+  type SettingsPatch,
+  useUpdateSettings,
+} from "../../shared/settings";
+import { ErrorState } from "../../shared/states";
 import { useLlmStatus } from "../Research/research";
 import { ChatGptPanel } from "./ChatGptPanel";
 import { McpSources } from "./McpSources";
 
 type Prices = NonNullable<Settings["llm_prices"]>;
+
+type ConnectionTest = ApiResponse<"/llm/test", "post">;
+
+function modelsOf(settings: Settings, backend: "chatgpt" | "api_key") {
+  return settings.llm_models?.[backend] ?? { light: "", reasoning: "" };
+}
+
+function budgetOf(settings: Settings) {
+  return {
+    month_usd: 20,
+    day_usd: 2,
+    run_usd: 0.5,
+    call_usd: 0.1,
+    chatgpt_day_requests: 200,
+    chatgpt_day_tokens: 2_000_000,
+    ...settings.budget,
+  };
+}
+
+function dollars(micros: number) {
+  return (micros / 1_000_000).toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 6,
+  });
+}
 
 export function AiSection({ data }: { data: Settings }) {
   const desktop = isTauri();
@@ -36,6 +67,11 @@ export function AiSection({ data }: { data: Settings }) {
   const [saving, setSaving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [testNote, setTestNote] = useState<string | null>(null);
+  const [testError, setTestError] = useState<string | null>(null);
+  const [planningTest, setPlanningTest] = useState(false);
+  const [testPlan, setTestPlan] = useState<ConnectionTest | null>(null);
+  const writes = useRef<Promise<Settings | undefined> | null>(null);
+  const [inputError, setInputError] = useState<string | null>(null);
   const auto = data.llm_backend === "auto";
   const chatgpt = data.llm_backend === "chatgpt";
   const [fetched, setFetched] = useState<string[]>([]);
@@ -61,18 +97,10 @@ export function AiSection({ data }: { data: Settings }) {
   const shown = auto
     ? (["chatgpt", "api_key"] as const)
     : ([chatgpt ? "chatgpt" : "api_key"] as const);
-  const modelsOf = (b: "chatgpt" | "api_key") =>
-    data.llm_models?.[b] ?? { light: "", reasoning: "" };
+  const modelIds = (backend: "chatgpt" | "api_key") => modelsOf(data, backend);
   const prices: Prices = data.llm_prices ?? { as_of: "", models: {} };
-  const budget = {
-    month_usd: 20,
-    day_usd: 2,
-    run_usd: 0.5,
-    call_usd: 0.1,
-    chatgpt_day_requests: 200,
-    chatgpt_day_tokens: 2_000_000,
-    ...data.budget,
-  };
+  const budget = budgetOf(data);
+  const hybrid = data.network_mode === "hybrid";
   const keyPresent = desktop ? shell.data : llm.data?.credential_present;
 
   const onSave = (e: SubmitEvent) => {
@@ -97,44 +125,94 @@ export function AiSection({ data }: { data: Settings }) {
       });
   };
 
-  const patchModels = (
-    b: "chatgpt" | "api_key",
-    next: Partial<ReturnType<typeof modelsOf>>,
+  // Nested objects are replaced by the engine. Build each update from the last
+  // successful response so two edits made during one request cannot overwrite each other.
+  const save = (
+    patch: (current: Settings) => SettingsPatch,
+    onError?: () => void,
   ) => {
-    update.mutate({
-      llm_models: { ...data.llm_models, [b]: { ...modelsOf(b), ...next } },
+    const previous = writes.current ?? Promise.resolve(data);
+    const next = previous.then(async (latest) => {
+      try {
+        return await update.mutateAsync(patch(latest ?? data));
+      } catch {
+        onError?.();
+        return latest;
+      }
     });
+    writes.current = next;
+    void next.then(() => {
+      if (writes.current === next) writes.current = null;
+    });
+  };
+
+  const patchModels = (
+    backend: "chatgpt" | "api_key",
+    next: Partial<ReturnType<typeof modelsOf>>,
+    onError?: () => void,
+  ) => {
+    save(
+      (current) => ({
+        llm_models: {
+          ...current.llm_models,
+          [backend]: { ...modelsOf(current, backend), ...next },
+        },
+      }),
+      onError,
+    );
   };
   const patchPrice = (
     model: string,
     field: "input" | "cached_input" | "output",
     value: number,
+    onError: () => void,
   ) => {
-    const row = prices.models?.[model] ?? {
-      input: 0,
-      cached_input: 0,
-      output: 0,
-    };
-    update.mutate({
-      llm_prices: {
-        ...prices,
-        as_of: new Date().toISOString().slice(0, 10),
-        models: { ...prices.models, [model]: { ...row, [field]: value } },
-      },
-    });
+    save((current) => {
+      const models = current.llm_prices?.models ?? {};
+      const row = models[model] ?? { input: 0, cached_input: 0, output: 0 };
+      return {
+        llm_prices: {
+          as_of: new Date().toISOString().slice(0, 10),
+          models: { ...models, [model]: { ...row, [field]: value } },
+        },
+      };
+    }, onError);
   };
-  const testConnection = async () => {
+  const saveNumber = (
+    field: HTMLInputElement,
+    persisted: number | undefined,
+    label: string,
+    change: (value: number, onError: () => void) => void,
+  ) => {
+    const entered = field.value;
+    if (persisted === undefined && entered === "" && !field.validity.badInput)
+      return;
+    const value = field.valueAsNumber;
+    const restore = () => {
+      if (field.value === entered)
+        field.value = persisted === undefined ? "" : String(persisted);
+    };
+    if (!Number.isFinite(value) || !field.validity.valid) {
+      const message =
+        field.validationMessage || "Enter a number in the allowed range.";
+      setInputError(`${label}. ${message}`);
+      return;
+    }
+    setInputError(null);
+    if (value !== persisted) change(value, restore);
+  };
+  const planConnectionTest = async () => {
     setTestNote(null);
+    setTestError(null);
+    setPlanningTest(true);
     try {
-      const plan = await api("post", "/llm/test", { body: { confirm: false } });
-      const ok = window.confirm(
-        `Send one small test request? ${JSON.stringify(plan)}`,
-      );
-      if (!ok) return;
-      const out = await api("post", "/llm/test", { body: { confirm: true } });
-      setTestNote(`Connected: ${JSON.stringify(out)}`);
+      setTestPlan(await api("post", "/llm/test", { body: { confirm: false } }));
     } catch (err) {
-      setTestNote(err instanceof Error ? err.message : "The test failed.");
+      setTestError(
+        err instanceof Error ? err.message : "The test could not be prepared.",
+      );
+    } finally {
+      setPlanningTest(false);
     }
   };
 
@@ -148,14 +226,29 @@ export function AiSection({ data }: { data: Settings }) {
     "gpt-4.1-mini",
   ];
   const names = [
-    ...new Set(Object.values(modelsOf("api_key")).filter((m) => m !== "")),
+    ...new Set(Object.values(modelIds("api_key")).filter((m) => m !== "")),
   ];
   return (
     <div className="q-ai">
+      {(inputError !== null || update.isError || update.isPending) && (
+        <div className="q-ai-feedback">
+          {inputError !== null && (
+            <p className="q-key-error" role="alert">
+              {inputError}
+            </p>
+          )}
+          {update.isError && <ErrorState error={update.error} />}
+          {update.isPending && (
+            <p className="q-key-note" role="status">
+              Saving AI settings…
+            </p>
+          )}
+        </div>
+      )}
       <div
         role="radiogroup"
         aria-label="How Quantora signs in to OpenAI"
-        className="q-key-type q-ai-backends"
+        className="q-ai-backends"
       >
         {(
           [
@@ -170,7 +263,7 @@ export function AiSection({ data }: { data: Settings }) {
               name={`${id}-backend`}
               checked={data.llm_backend === value}
               onChange={() => {
-                update.mutate({ llm_backend: value });
+                save(() => ({ llm_backend: value }));
               }}
             />
             <span>{label}</span>
@@ -213,10 +306,11 @@ export function AiSection({ data }: { data: Settings }) {
             >
               Save key
             </Button>
-            {keyPresent === true && (
+            {desktop && keyPresent === true && (
               <Button
                 variant="destructive"
                 icon={Trash2}
+                disabled={saving}
                 onClick={() => {
                   setConfirmRemove(true);
                 }}
@@ -283,8 +377,8 @@ export function AiSection({ data }: { data: Settings }) {
                         ...(b === "chatgpt" ? fetched : []),
                         ...SUGGESTED_MODELS,
                         ...Object.keys(prices.models ?? {}),
-                        ...(modelsOf(b)[tier] !== ""
-                          ? [modelsOf(b)[tier]]
+                        ...(modelIds(b)[tier] !== ""
+                          ? [modelIds(b)[tier]]
                           : []),
                       ]),
                     ].map((m) => (
@@ -297,12 +391,20 @@ export function AiSection({ data }: { data: Settings }) {
                     id={`${id}-${b}-${tier}`}
                     className="q-input"
                     aria-label={`${tier === "light" ? "Light" : "Reasoning"} model id`}
-                    defaultValue={modelsOf(b)[tier]}
-                    key={modelsOf(b)[tier]}
+                    defaultValue={modelIds(b)[tier]}
+                    key={modelIds(b)[tier]}
                     placeholder="Or type a model id"
+                    maxLength={100}
                     onBlur={(e) => {
-                      if (e.target.value.trim() !== modelsOf(b)[tier])
-                        patchModels(b, { [tier]: e.target.value.trim() });
+                      const input = e.currentTarget;
+                      const entered = input.value;
+                      const model = entered.trim();
+                      const persisted = modelIds(b)[tier];
+                      input.value = model;
+                      if (model !== persisted)
+                        patchModels(b, { [tier]: model }, () => {
+                          if (input.value === model) input.value = persisted;
+                        });
                     }}
                   />
                 </span>
@@ -337,11 +439,20 @@ export function AiSection({ data }: { data: Settings }) {
                       className="q-input"
                       type="number"
                       min={0}
-                      step="0.01"
+                      max={10000}
+                      step="any"
+                      required
                       aria-label={`${m} ${f.replace("_", " ")}`}
-                      defaultValue={prices.models?.[m]?.[f] ?? 0}
+                      defaultValue={prices.models?.[m]?.[f] ?? ""}
                       onBlur={(e) => {
-                        patchPrice(m, f, Number(e.target.value));
+                        saveNumber(
+                          e.currentTarget,
+                          prices.models?.[m]?.[f],
+                          "Token price",
+                          (value, restore) => {
+                            patchPrice(m, f, value, restore);
+                          },
+                        );
                       }}
                     />
                   </label>
@@ -368,13 +479,25 @@ export function AiSection({ data }: { data: Settings }) {
                 className="q-input"
                 type="number"
                 min={0}
-                step="0.01"
+                max={100000}
+                step="any"
+                required
                 aria-label={`Cap per ${period}`}
                 defaultValue={budget[key]}
                 onBlur={(e) => {
-                  update.mutate({
-                    budget: { ...budget, [key]: Number(e.target.value) },
-                  });
+                  saveNumber(
+                    e.currentTarget,
+                    budget[key],
+                    `${label} spending cap`,
+                    (value, restore) => {
+                      save(
+                        (current) => ({
+                          budget: { ...budgetOf(current), [key]: value },
+                        }),
+                        restore,
+                      );
+                    },
+                  );
                 }}
               />
             </label>
@@ -389,7 +512,8 @@ export function AiSection({ data }: { data: Settings }) {
               type="checkbox"
               checked={data.llm_confirm_each_run}
               onChange={(e) => {
-                update.mutate({ llm_confirm_each_run: e.target.checked });
+                const checked = e.target.checked;
+                save(() => ({ llm_confirm_each_run: checked }));
               }}
             />
             <span>Ask me before each run sends anything</span>
@@ -400,22 +524,68 @@ export function AiSection({ data }: { data: Settings }) {
               className="q-input"
               type="number"
               min={1000}
+              max={1000000}
+              required
               defaultValue={data.llm_max_input_chars}
               onBlur={(e) => {
-                update.mutate({ llm_max_input_chars: Number(e.target.value) });
+                saveNumber(
+                  e.currentTarget,
+                  data.llm_max_input_chars,
+                  "Largest request",
+                  (value, restore) => {
+                    save(() => ({ llm_max_input_chars: value }), restore);
+                  },
+                );
               }}
             />
           </label>
           <div className="q-key-actions">
-            <Button icon={Plug} onClick={() => void testConnection()}>
-              Test connection
+            <Button
+              icon={Plug}
+              disabled={!hybrid || planningTest}
+              aria-busy={planningTest}
+              onClick={() => void planConnectionTest()}
+            >
+              {planningTest ? "Preparing test…" : "Test connection"}
             </Button>
+            {!hybrid && (
+              <span className="q-key-note">
+                Switch to Hybrid mode to test the connection.
+              </span>
+            )}
           </div>
-          {testNote !== null && <p role="status">{testNote}</p>}
+          {testNote !== null && (
+            <p className="q-settings-feedback" role="status">
+              {testNote}
+            </p>
+          )}
+          {testError !== null && (
+            <p className="q-key-error" role="alert">
+              {testError}
+            </p>
+          )}
         </div>
       </fieldset>
       <McpSources networkMode={data.network_mode} />
-      {update.isError && <p role="alert">{update.error.message}</p>}
+      <ConfirmDialog
+        open={testPlan !== null}
+        onOpenChange={(open) => {
+          if (!open) setTestPlan(null);
+        }}
+        title="Test the AI connection?"
+        body={
+          testPlan === null
+            ? ""
+            : `Quantora will send one short request to ${testPlan.model}. Estimated cost is ${dollars(testPlan.estimated_cost_usd_micros)}.`
+        }
+        confirmLabel="Send test request"
+        onConfirm={async () => {
+          const result = await api("post", "/llm/test", {
+            body: { confirm: true },
+          });
+          setTestNote(`Connection verified with ${result.model}.`);
+        }}
+      />
       <ConfirmDialog
         open={confirmRemove}
         onOpenChange={setConfirmRemove}

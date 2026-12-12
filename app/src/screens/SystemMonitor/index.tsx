@@ -225,7 +225,6 @@ function ThisMac() {
                 format={String}
               />
             </Fact>
-            <Fact label="Metal">Checked in Phase 3</Fact>
             <Fact label="macOS">{hw.macos}</Fact>
           </dl>
         </>

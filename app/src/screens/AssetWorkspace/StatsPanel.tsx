@@ -203,7 +203,7 @@ function HistogramTable({
 }) {
   return (
     <table
-      className="q-stats-table"
+      className="q-stats-table q-workspace-table"
       aria-label="Histogram of returns, as a table"
     >
       <thead>
@@ -251,7 +251,10 @@ function VolumeByTime({
       {slots.length === 0 ? (
         <p className="q-ev-empty">No volume to compare.</p>
       ) : (
-        <table className="q-stats-table" aria-label="Volume by time of day">
+        <table
+          className="q-stats-table q-workspace-table"
+          aria-label="Volume by time of day"
+        >
           <thead>
             <tr>
               <th scope="col">Time</th>

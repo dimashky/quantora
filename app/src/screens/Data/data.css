@@ -21,14 +21,6 @@
   min-height: 0;
 }
 
-.q-data-tablist {
-  flex: none;
-  gap: var(--q-space-2);
-  padding-inline: var(--q-page-gutter);
-  background: var(--q-deep-slate);
-  overflow-x: auto;
-}
-
 .q-data-panel {
   flex: 1;
   min-height: 0;
@@ -49,29 +41,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.q-data-heading {
-  margin: 0;
-  font-size: var(--q-text-16);
-  line-height: var(--q-leading-16);
-  font-weight: 600;
-}
-
 .q-data-label {
   padding: 0;
   color: var(--q-mist);
   font-size: var(--q-text-12);
   line-height: var(--q-leading-12);
-}
-
-.q-data .q-input {
-  height: var(--q-control-height);
-  padding: 0 var(--q-space-2);
-  border: 1px solid var(--q-control-border);
-  border-radius: var(--q-radius);
-  background: var(--q-night);
-  color: var(--q-snow);
-  font: inherit;
-  color-scheme: inherit;
 }
 
 /* ---- Providers ---- */
@@ -86,22 +60,6 @@
   flex-direction: column;
   gap: var(--q-space-4);
   padding: var(--q-space-4);
-  border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius);
-  background: var(--q-deep-slate);
-}
-
-.q-provider-head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--q-space-3);
-}
-
-.q-provider-name {
-  margin: 0;
-  font-size: var(--q-text-16);
-  line-height: var(--q-leading-16);
-  font-weight: 600;
 }
 
 .q-provider-body {
@@ -351,11 +309,6 @@
   min-width: 72px;
   color: var(--q-mist);
   font-family: var(--q-font-ui);
-}
-
-.q-sync-row[aria-current="true"] {
-  background: var(--q-hover);
-  box-shadow: inset 3px 0 0 var(--q-primary);
 }
 
 .q-sync-note {
@@ -841,4 +794,96 @@
 .q-issues-kind .q-mark-glyph {
   flex: none;
   color: var(--q-amber);
+}
+
+.q-data-tabs {
+  container-type: inline-size;
+}
+
+.q-provider-test-row,
+.q-import-steps,
+.q-import-actions,
+.q-export-formats,
+.q-sync-submit,
+.q-sync-tasks-head {
+  flex-wrap: wrap;
+}
+
+.q-data-fact dd {
+  overflow-wrap: anywhere;
+}
+
+.q-sync {
+  overflow-y: auto;
+}
+
+.q-sync-tasks {
+  min-height: 220px;
+}
+
+.q-grid {
+  overflow-x: auto;
+}
+
+.q-grid-headgroup,
+.q-grid-scroll {
+  min-width: var(--q-dataset-grid-width);
+}
+
+.q-grid-head {
+  background: var(--q-raised);
+}
+
+.q-coverage-grid {
+  --q-dataset-grid-width: 1040px;
+}
+
+.q-issues-grid {
+  --q-dataset-grid-width: 850px;
+}
+
+@container (width < 760px) {
+  .q-provider-body,
+  .q-sync-fields,
+  .q-import-grid,
+  .q-export-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--q-space-4);
+  }
+
+  .q-import-pathform {
+    flex-wrap: wrap;
+  }
+
+  .q-import-pathform .q-import-field {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+
+  .q-import-path {
+    width: 100%;
+  }
+
+  .q-sync-scroll {
+    overflow-x: auto;
+  }
+
+  .q-sync-list {
+    min-width: 580px;
+  }
+
+  .q-sync-row {
+    grid-template-columns: minmax(0, 1fr) 144px 84px 128px;
+  }
+}
+
+@container (width < 400px) {
+  .q-import-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--q-space-1);
+  }
+
+  .q-import-facts {
+    grid-template-columns: 108px minmax(0, 1fr);
+  }
 }

@@ -14,10 +14,16 @@ const updatedAt = new Intl.DateTimeFormat(undefined, {
 });
 
 export function ConversationHistory({
+  id,
+  expanded,
+  busy,
   currentId,
   onOpen,
   onClear,
 }: {
+  id: string;
+  expanded: boolean;
+  busy: boolean;
   currentId: string | null;
   onOpen: (id: string | null) => void;
   onClear: () => void;
@@ -29,11 +35,17 @@ export function ConversationHistory({
   const sessions = useSessions(query);
 
   return (
-    <aside className="q-research-side" aria-labelledby={historyId}>
+    <aside
+      id={id}
+      className="q-research-side"
+      data-expanded={expanded}
+      aria-labelledby={historyId}
+    >
       <h2 id={historyId}>{COPY.history}</h2>
       <Button
         variant="primary"
         icon={Plus}
+        disabled={busy}
         onClick={() => {
           onOpen(null);
         }}
@@ -46,6 +58,7 @@ export function ConversationHistory({
           ref={searchRef}
           className="q-input"
           type="search"
+          maxLength={200}
           aria-label={COPY.searchHistory}
           placeholder={COPY.searchHistory}
           value={search}
@@ -95,11 +108,12 @@ export function ConversationHistory({
                 <li key={id}>
                   <button
                     type="button"
-                    className="q-press q-research-item"
+                    className="q-press q-research-item q-current-row"
                     aria-current={id === currentId ? "true" : undefined}
                     aria-label={title}
                     aria-describedby={dateId}
                     title={title}
+                    disabled={busy}
                     onClick={() => {
                       onOpen(id);
                     }}
@@ -127,6 +141,7 @@ export function ConversationHistory({
           variant="destructive"
           size="compact"
           icon={Trash2}
+          disabled={busy || (query === "" && sessions.data?.length === 0)}
           onClick={onClear}
         >
           {COPY.clear}

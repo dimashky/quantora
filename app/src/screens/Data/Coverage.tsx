@@ -62,7 +62,7 @@ export function Coverage() {
   return (
     <section className="q-grid-panel" aria-labelledby="coverage-title">
       <header className="q-grid-panel-head">
-        <h2 id="coverage-title" className="q-data-heading">
+        <h2 id="coverage-title" className="q-data-heading q-workspace-heading">
           Coverage
         </h2>
       </header>

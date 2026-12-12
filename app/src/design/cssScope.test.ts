@@ -106,8 +106,10 @@ describe("stylesheet scope", () => {
 
   it("selected rows carry the mint start bar", () => {
     const rules: [string, string][] = [
-      ["screens/Watchlists/watchlists.css", ".q-wl-list[data-selected]"],
-      ["screens/Data/data.css", '.q-sync-row[aria-current="true"]'],
+      [
+        "design/workspace.css",
+        '.q-current-row[aria-current="true"]:hover:not(:disabled)',
+      ],
       ["palette/palette.css", '.q-palette-item[data-selected="true"]'],
       ["shared/symbolPicker.css", '.q-sym-hit[aria-selected="true"]'],
     ];

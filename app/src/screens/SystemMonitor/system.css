@@ -67,7 +67,7 @@
 /* ---- Sections ---- */
 .q-sys-section {
   min-width: 0;
-  padding: var(--q-space-3) var(--q-space-4) var(--q-space-4);
+  padding: var(--q-space-3) var(--q-page-gutter) var(--q-space-4);
   border-bottom: 1px solid var(--q-hairline);
 }
 
@@ -76,19 +76,7 @@
 }
 
 .q-sys-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--q-space-3);
   margin: 0 0 var(--q-space-2);
-}
-
-.q-sys-heading h2 {
-  margin: 0;
-  color: var(--q-snow);
-  font-size: var(--q-text-16);
-  line-height: var(--q-leading-16);
-  font-weight: 500;
 }
 
 .q-sys-heading .q-sys-stale {
@@ -431,16 +419,14 @@
   background: var(--q-snow);
 }
 
-/* ---- Tables: tasks and the network log ---- */
-.q-tasks,
-.q-egress {
+/* ---- Tasks ---- */
+.q-tasks {
   width: 100%;
   table-layout: fixed;
   border-collapse: collapse;
   font-family: var(--q-font-data);
 }
 
-/* ---- Tasks ---- */
 .q-pager {
   display: inline-flex;
   align-items: center;
@@ -554,36 +540,61 @@
   line-height: var(--q-leading-12);
 }
 
+.q-egress {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-family: var(--q-font-data);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-egress th,
 .q-egress td {
-  height: 22px;
-  padding: 0 var(--q-space-2) 0 0;
-  white-space: nowrap;
+  padding: var(--q-space-2) var(--q-space-2) var(--q-space-2) 0;
+  border-bottom: 1px solid var(--q-hairline);
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  text-align: start;
+}
+
+.q-egress th {
+  color: var(--q-mist);
+  font-weight: 550;
+}
+
+.q-egress tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .q-egress-when {
-  width: 88px;
+  width: 26%;
   color: var(--q-mist);
 }
 
 .q-egress-host,
 .q-egress-req {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: block;
+}
+
+.q-egress-host {
+  font-weight: 550;
 }
 
 .q-egress-req {
-  width: 30%;
+  margin-top: 2px;
   color: var(--q-mist);
 }
 
-.q-egress-outcome {
-  width: 96px;
-  padding-right: 0 !important;
-  text-align: right;
+.q-egress .q-egress-outcome {
+  width: 24%;
+  padding-inline-end: 0;
+  text-align: end;
 }
 
 .q-egress tr[data-refused] .q-egress-outcome {
-  color: var(--q-mist);
+  color: var(--q-amber-text);
 }
 
 /* ---- Side column ---- */
@@ -671,4 +682,34 @@
   .q-sys-row > .q-sys-section + .q-sys-section {
     border-left: 0;
   }
+}
+
+.q-sys-readouts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 104px), 1fr));
+  align-items: stretch;
+  padding-block: var(--q-space-3);
+}
+
+.q-readout {
+  min-width: 0;
+  padding: var(--q-space-2) var(--q-space-3);
+}
+
+.q-readout-value {
+  font-size: var(--q-text-20);
+  line-height: var(--q-leading-20);
+}
+
+.q-sys-readouts > .q-sys-stale {
+  grid-column: 1 / -1;
+}
+
+.q-sys-chart {
+  background: var(--q-deep-slate);
+}
+
+.q-sys-heading {
+  flex-wrap: wrap;
+  gap: var(--q-space-1) var(--q-space-3);
 }

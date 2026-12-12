@@ -3,11 +3,22 @@
  * Every assistant turn is a run card that follows its run until it ends.
  */
 
-import { Send, Square, X } from "lucide-react";
+import {
+  ArrowUpRight,
+  BarChart3,
+  ClipboardCheck,
+  FileSearch,
+  History,
+  Plus,
+  Send,
+  ShieldCheck,
+  Square,
+  X,
+} from "lucide-react";
 import "../../shared/chat/chat.css";
 import "./research.css";
 
-import { useEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import {
   ActivityMark,
@@ -18,6 +29,7 @@ import { Button } from "../../design/primitives";
 import { Composer } from "../../shared/chat/Composer";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { ErrorState } from "../../shared/states";
+import { useUi } from "../../state/ui";
 import { useSystem } from "../../state/system";
 import { ConversationHistory } from "./ConversationHistory";
 import { COPY } from "./copy";
@@ -61,21 +73,30 @@ interface Preview {
   skipped?: string[];
 }
 
+const EXAMPLE_ICONS = [BarChart3, FileSearch, ClipboardCheck, ShieldCheck];
+
 function RunCard({ runId }: { runId: string }) {
   const run = useRun(runId);
   const taskId = run.data?.task_id;
-  const task = useTaskResult(taskId);
+  const storedStatus = run.data?.run.status;
+  const status =
+    storedStatus === "running" && taskId === null
+      ? "interrupted"
+      : storedStatus;
+  const task = useTaskResult(status === "running" ? taskId : null);
   const message = useSystem((s) =>
     taskId ? s.taskMessages[taskId] : undefined,
   );
   const confirm = useConfirm();
   const cancel = useCancelRun();
-  if (run.isError)
+  if (run.isError && !run.data)
     return <ErrorState error={run.error} retry={() => void run.refetch()} />;
   if (!run.data)
     return <LoadingStatus className="q-run-note" label={COPY.loading} />;
-  const status = String(run.data.run.status);
-  const awaiting = task.data?.state === "awaiting_confirmation";
+  const awaiting =
+    status === "running" && task.data?.state === "awaiting_confirmation";
+  const acting = confirm.isPending || cancel.isPending;
+  const actionError = confirm.error ?? cancel.error;
   const preview = (task.data?.result ?? {}) as Preview;
   const report = run.data.report as ReportData | null;
   const progress = task.data?.progress ?? 0;
@@ -91,10 +112,10 @@ function RunCard({ runId }: { runId: string }) {
         ? "Research queued"
         : (message ?? "Research in progress…");
   return (
-    <section className="q-run" aria-live="polite" aria-label="Research run">
+    <section className="q-run" aria-label="Research run">
       {status === "running" && !awaiting && (
         <div className="q-run-progress q-result-arrive">
-          <p className="q-run-note q-activity-line">
+          <p className="q-run-note q-activity-line" role="status">
             {!paused && <ActivityMark />}
             <span key={label} className="q-result-arrive">
               {label}
@@ -127,6 +148,8 @@ function RunCard({ runId }: { runId: string }) {
             <Button
               size="compact"
               icon={Square}
+              disabled={acting}
+              aria-busy={cancel.isPending}
               onClick={() => {
                 cancel.mutate(taskId);
               }}
@@ -142,25 +165,49 @@ function RunCard({ runId }: { runId: string }) {
           role="group"
           aria-label={COPY.confirmTitle}
         >
-          <h3>{COPY.confirmTitle}</h3>
-          <p>{COPY.confirmBody}</p>
+          <header className="q-confirm-head">
+            <ShieldCheck size={20} aria-hidden="true" />
+            <div>
+              <h3>{COPY.confirmTitle}</h3>
+              <p>{COPY.confirmBody}</p>
+            </div>
+          </header>
           <details>
             <summary>{COPY.payload}</summary>
-            <pre className="q-evidence-json">
-              {JSON.stringify(preview.payload_preview ?? [], null, 2)}
-            </pre>
+            <div className="q-research-payload">
+              {preview.payload_preview?.map(({ role, content }, index) => (
+                <div key={index}>
+                  <strong>{role}</strong>
+                  <p>{content}</p>
+                </div>
+              ))}
+            </div>
             {preview.note && <p>{preview.note}</p>}
           </details>
-          <p>
-            {COPY.estCost}: $
-            {((preview.est_cost_usd_micros ?? 0) / 1_000_000).toFixed(4)}.{" "}
-            {COPY.estPeak}: {preview.est_peak_mb ?? 0} MB.
-          </p>
-          {(preview.steps?.length ?? 0) > 0 && (
-            <p>
-              {COPY.steps2}: {preview.steps?.join(", ")}
-            </p>
-          )}
+          <dl className="q-run-estimates">
+            {preview.est_cost_usd_micros !== undefined && (
+              <div>
+                <dt>{COPY.estCost}</dt>
+                <dd>${(preview.est_cost_usd_micros / 1_000_000).toFixed(4)}</dd>
+              </div>
+            )}
+            {preview.est_peak_mb !== undefined && (
+              <div>
+                <dt>{COPY.estPeak}</dt>
+                <dd>{preview.est_peak_mb} MB</dd>
+              </div>
+            )}
+            {(preview.steps?.length ?? 0) > 0 && (
+              <div>
+                <dt>{COPY.steps2}</dt>
+                <dd>
+                  {preview.steps
+                    ?.map((step) => step.replaceAll("_", " "))
+                    .join(", ")}
+                </dd>
+              </div>
+            )}
+          </dl>
           {(preview.skipped?.length ?? 0) > 0 && (
             <ul aria-label={COPY.skipped}>
               {preview.skipped?.map((t) => (
@@ -176,13 +223,15 @@ function RunCard({ runId }: { runId: string }) {
                 confirm.mutate(runId);
               }}
               aria-busy={confirm.isPending}
-              disabled={confirm.isPending}
+              disabled={acting}
             >
               {COPY.confirm}
             </Button>
             {taskId && (
               <Button
                 icon={X}
+                disabled={acting}
+                aria-busy={cancel.isPending}
                 onClick={() => {
                   cancel.mutate(taskId);
                 }}
@@ -193,8 +242,24 @@ function RunCard({ runId }: { runId: string }) {
           </div>
         </div>
       )}
-      {status === "failed" && <p role="alert">{COPY.failed}</p>}
-      {status === "cancelled" && <p>{COPY.cancelled}</p>}
+      {actionError && <ErrorState error={actionError} />}
+      {task.isError && status === "running" && (
+        <ErrorState error={task.error} retry={() => void task.refetch()} />
+      )}
+      {status === "failed" && <ErrorState error={{ message: COPY.failed }} />}
+      {status === "interrupted" && (
+        <p className="q-run-note" role="status">
+          Research was interrupted. Ask the question again to start a new run.
+        </p>
+      )}
+      {status === "cancelled" && (
+        <p className="q-run-note" role="status">
+          {COPY.cancelled}
+        </p>
+      )}
+      {status === "completed" && report === null && (
+        <p className="q-run-note">No report was saved for this run.</p>
+      )}
       {report && (
         <>
           <Report
@@ -214,138 +279,293 @@ function RunCard({ runId }: { runId: string }) {
   );
 }
 
+interface SubmittedQuestion {
+  text: string;
+  runId: string | null;
+}
+
 export function Research() {
   const [question, setQuestion] = useState("");
-  const [pending, setPending] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState<SubmittedQuestion | null>(null);
+  const [failedQuestion, setFailedQuestion] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [activeRun, setActiveRun] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const session = useSession(sessionId);
   const llm = useLlmStatus();
   const ask = useAsk();
   const clear = useClearHistory();
+  const setScreen = useUi((state) => state.setScreen);
+  const historyId = useId();
   const threadRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const latestRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const exampleDraft = useRef<string | null>(null);
+  const starting = useRef(false);
 
-  const submit = (override?: string) => {
-    const text = (override ?? question).trim();
-    if (text === "" || ask.isPending) return;
-    setPending(text);
-    setQuestion("");
+  const sessionUnavailable = sessionId !== null && !session.data;
+  const submit = (retryText?: string) => {
+    const draft = retryText ?? question;
+    const text = draft.trim();
+    if (
+      text === "" ||
+      starting.current ||
+      clear.isPending ||
+      sessionUnavailable
+    )
+      return;
+    const placeholder = draft.indexOf("[symbol]");
+    if (placeholder >= 0) {
+      inputRef.current?.focus();
+      inputRef.current?.setSelectionRange(
+        placeholder,
+        placeholder + "[symbol]".length,
+      );
+      return;
+    }
+
+    starting.current = true;
+    setSubmitted({ text, runId: null });
+    setFailedQuestion(null);
+    if (retryText === undefined || question.trim() === text) setQuestion("");
     ask.mutate(
       { question: text, session_id: sessionId },
       {
-        onSuccess: (started) => {
-          setSessionId(started.session_id);
-          setActiveRun(started.run_id);
+        onSuccess: (result) => {
+          setSessionId(result.session_id);
+          setSubmitted({ text, runId: result.run_id });
         },
         onError: () => {
-          setQuestion(text); // keep what was typed so it can be sent again
+          setSubmitted(null);
+          setFailedQuestion(text);
+          setQuestion((draft) => (draft === "" ? text : draft));
         },
         onSettled: () => {
-          setPending(null);
+          starting.current = false;
         },
       },
     );
   };
 
-  // The conversation in order: each question, then its run.
-  const turns: { runId: string; text: string }[] = [];
-  for (const m of session.data?.messages ?? []) {
-    if (m.role === "user" && m.run_id)
-      turns.push({ runId: m.run_id, text: m.content });
-  }
-  const known = new Set(turns.map((t) => t.runId));
-  const optimisticRun = activeRun !== null && !known.has(activeRun);
-  const count = turns.length + (pending !== null || optimisticRun ? 1 : 0);
+  const turns = (session.data?.messages ?? []).flatMap((m) =>
+    m.role === "user" && m.run_id ? [{ runId: m.run_id, text: m.content }] : [],
+  );
+  const optimistic =
+    submitted && !turns.some((t) => t.runId === submitted.runId)
+      ? submitted
+      : null;
+  const messages = optimistic ? [...turns, optimistic] : turns;
   const blocked = llm.data && !llm.data.can_send ? llm.data.blocked_by : null;
+  const local = llm.data?.can_send === false;
+  const sending = submitted !== null && submitted.runId === null;
+  const busy = ask.isPending || clear.isPending;
+  const title =
+    session.data?.session.title ??
+    (sessionUnavailable ? "Conversation" : COPY.newTitle);
 
-  // Stay at the newest message when the thread grows.
-  useEffect(() => {
-    const el = threadRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [count, pending, activeRun, session.data?.messages.length]);
+  // On submit, anchor to the question. Polling and expanding evidence leave the
+  // reader's position alone, even if an arriving report is taller than the viewport.
+  useLayoutEffect(() => {
+    if (
+      sending &&
+      latestRef.current &&
+      "scrollIntoView" in HTMLElement.prototype
+    )
+      latestRef.current.scrollIntoView({ block: "start", inline: "nearest" });
+  }, [sending]);
+
+  useLayoutEffect(() => {
+    const draft = exampleDraft.current;
+    if (draft === null) return;
+    exampleDraft.current = null;
+    if (draft !== question) return;
+    const placeholder = question.indexOf("[symbol]");
+    inputRef.current?.focus();
+    inputRef.current?.setSelectionRange(
+      placeholder,
+      placeholder + "[symbol]".length,
+    );
+  }, [question]);
 
   const resetTo = (id: string | null) => {
+    if (starting.current) return;
     setSessionId(id);
-    setActiveRun(null);
-    setPending(null);
-    inputRef.current?.focus();
+    setSubmitted(null);
+    setFailedQuestion(null);
+    ask.reset();
+    setHistoryOpen(false);
+    if (threadRef.current) threadRef.current.scrollTop = 0;
+    if (id === null && !sessionUnavailable) inputRef.current?.focus();
+    else headingRef.current?.focus();
   };
-  const empty = count === 0;
 
   return (
     <div className="q-research">
+      <div className="q-research-mobile-actions">
+        <Button
+          icon={History}
+          size="compact"
+          aria-controls={historyId}
+          aria-expanded={historyOpen}
+          onClick={() => {
+            setHistoryOpen((open) => !open);
+          }}
+        >
+          Conversations
+        </Button>
+        <Button
+          icon={Plus}
+          size="compact"
+          disabled={busy}
+          onClick={() => {
+            resetTo(null);
+          }}
+        >
+          {COPY.newSession}
+        </Button>
+      </div>
       <ConversationHistory
+        id={historyId}
+        expanded={historyOpen}
         currentId={sessionId}
+        busy={busy}
         onOpen={resetTo}
         onClear={() => {
           setConfirmClear(true);
         }}
       />
       <section className="q-research-main" aria-label={COPY.title}>
+        <header className="q-research-header q-workspace-header">
+          <h2
+            className="q-workspace-heading"
+            ref={headingRef}
+            tabIndex={-1}
+            title={title}
+          >
+            {title}
+          </h2>
+          {llm.data && (
+            <span className="q-research-mode" data-local={local}>
+              {local ? "Local analysis" : "AI available"}
+            </span>
+          )}
+        </header>
         <div className="q-thread" ref={threadRef}>
-          {empty && (
-            <div className="q-start">
-              <p className="q-research-intro">{COPY.intro}</p>
-              <p className="q-start-title">{COPY.examplesTitle}</p>
-              <div className="q-start-examples">
-                {COPY.examples.map((ex) => (
-                  <button
-                    key={ex}
-                    type="button"
-                    className="q-press q-example"
-                    onClick={() => {
-                      setQuestion(ex);
-                      inputRef.current?.focus();
-                    }}
-                  >
-                    {ex}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {turns.map((t) => (
-            <div key={t.runId} className="q-turn">
-              <p className="q-bubble q-bubble-user">{t.text}</p>
-              <RunCard runId={t.runId} />
-            </div>
-          ))}
-          {(pending !== null || optimisticRun) && (
-            <div className="q-turn">
-              {pending !== null && (
-                <p className="q-bubble q-bubble-user">{pending}</p>
-              )}
-              {activeRun !== null && !known.has(activeRun) ? (
-                <RunCard runId={activeRun} />
-              ) : (
-                <LoadingStatus
-                  className="q-run-note"
-                  label="Starting research…"
+          <div className="q-research-thread-inner">
+            {sessionUnavailable && session.isError && (
+              <ErrorState
+                error={session.error}
+                retry={() => void session.refetch()}
+              />
+            )}
+            {sessionUnavailable && session.isPending && (
+              <LoadingStatus label="Opening conversation…" />
+            )}
+            {!sessionUnavailable && messages.length === 0 && (
+              <div className="q-start">
+                <FileSearch
+                  className="q-research-start-icon"
+                  size={36}
+                  strokeWidth={1.5}
+                  aria-hidden="true"
                 />
-              )}
+                <h3 className="q-research-start-title">
+                  What do you want to investigate?
+                </h3>
+                <p className="q-research-intro">{COPY.intro}</p>
+                <p className="q-start-title">{COPY.examplesTitle}</p>
+                <div className="q-start-examples">
+                  {COPY.examples.map((example, i) => {
+                    const Icon = EXAMPLE_ICONS[i] ?? FileSearch;
+                    return (
+                      <button
+                        key={example}
+                        type="button"
+                        className="q-press q-example"
+                        onClick={() => {
+                          if (question === example) {
+                            inputRef.current?.focus();
+                            const index = example.indexOf("[symbol]");
+                            inputRef.current?.setSelectionRange(
+                              index,
+                              index + "[symbol]".length,
+                            );
+                          } else {
+                            exampleDraft.current = example;
+                            setQuestion(example);
+                          }
+                        }}
+                      >
+                        <Icon size={17} aria-hidden="true" />
+                        <span>{example}</span>
+                        <ArrowUpRight size={14} aria-hidden="true" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {messages.map((t, i) => (
+              <div
+                key={t.runId ?? "starting"}
+                className="q-turn"
+                ref={i === messages.length - 1 ? latestRef : undefined}
+              >
+                <p className="q-bubble q-bubble-user">{t.text}</p>
+                {t.runId ? (
+                  <RunCard runId={t.runId} />
+                ) : (
+                  <LoadingStatus
+                    className="q-run-note"
+                    label="Starting research…"
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+        <footer className="q-research-compose">
+          {blocked && (
+            <div className="q-research-blocked">
+              <p role="status">{COPY.blocked[blocked] ?? COPY.runningLocal}</p>
+              <Button
+                size="compact"
+                variant="quiet"
+                onClick={() => {
+                  setScreen("settings");
+                }}
+              >
+                Settings
+              </Button>
             </div>
           )}
-        </div>
-        {blocked && (
-          <p className="q-research-blocked" role="status">
-            {COPY.blocked[blocked] ?? COPY.runningLocal}
-          </p>
-        )}
-        {ask.isError && <ErrorState error={ask.error} retry={submit} />}
-        <Composer
-          inputRef={inputRef}
-          value={question}
-          onChange={setQuestion}
-          onSubmit={submit}
-          label="Research question"
-          placeholder={COPY.placeholder}
-          hint={COPY.composerHint}
-          sendLabel={COPY.ask}
-          busyLabel={COPY.asking}
-          busy={ask.isPending}
-        />
+          {ask.isError && failedQuestion !== null && (
+            <ErrorState
+              error={ask.error}
+              retry={() => {
+                submit(failedQuestion);
+              }}
+            />
+          )}
+          <Composer
+            inputRef={inputRef}
+            value={question}
+            onChange={setQuestion}
+            onSubmit={submit}
+            label="Research question"
+            placeholder={COPY.placeholder}
+            hint={
+              question.includes("[symbol]")
+                ? "Replace [symbol] with an asset in your library."
+                : COPY.composerHint
+            }
+            sendLabel={COPY.ask}
+            busyLabel={COPY.asking}
+            busy={ask.isPending}
+            disabled={sessionUnavailable || clear.isPending}
+          />
+        </footer>
       </section>
       <ConfirmDialog
         open={confirmClear}
@@ -354,6 +574,7 @@ export function Research() {
         body={COPY.clearBody}
         confirmLabel={COPY.clearConfirm}
         destructive
+        focusAfterConfirm={() => inputRef.current}
         onConfirm={async () => {
           await clear.mutateAsync();
           resetTo(null);

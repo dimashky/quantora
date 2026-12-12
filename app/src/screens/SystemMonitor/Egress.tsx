@@ -18,7 +18,8 @@ const MODE_NOTES: Record<NetworkMode, string> = {
   offline:
     "Nothing leaves this Mac. Any request is refused and logged. Change the mode in Settings.",
   sync: "Quantora fetches market data from its providers, and only from them. Change the mode in Settings.",
-  hybrid: "Works like Sync in this version. Change the mode in Settings.",
+  hybrid:
+    "Allows market data sync and configured AI features. Change the mode in Settings.",
 };
 
 const REFUSALS: Record<string, string> = {
@@ -130,7 +131,18 @@ export function Egress() {
           No requests yet — Sync a symbol from the Data screen to fetch bars
         </p>
       ) : (
-        <table className="q-egress" aria-label="Egress log">
+        <table className="q-egress q-workspace-table" aria-label="Egress log">
+          <thead>
+            <tr>
+              <th scope="col" className="q-egress-when">
+                Time
+              </th>
+              <th scope="col">Request</th>
+              <th scope="col" className="q-egress-outcome">
+                Result
+              </th>
+            </tr>
+          </thead>
           <tbody>
             {rows.map((r) => {
               const d = r.detail ?? {};
@@ -140,10 +152,18 @@ export function Egress() {
                   key={`${r.kind}-${String(r.id)}`}
                   data-refused={o.refused || undefined}
                 >
-                  <td className="q-egress-when">{formatWhen(r.ts)}</td>
-                  <td className="q-egress-host">{text(d.host) ?? r.target}</td>
-                  <td className="q-egress-req">
-                    {[text(d.method), text(d.path)].filter(Boolean).join(" ")}
+                  <td className="q-egress-when">
+                    <time dateTime={new Date(r.ts).toISOString()}>
+                      {formatWhen(r.ts)}
+                    </time>
+                  </td>
+                  <td>
+                    <span className="q-egress-host">
+                      {text(d.host) ?? r.target}
+                    </span>
+                    <span className="q-egress-req">
+                      {[text(d.method), text(d.path)].filter(Boolean).join(" ")}
+                    </span>
                   </td>
                   <td className="q-egress-outcome">{o.label}</td>
                 </tr>

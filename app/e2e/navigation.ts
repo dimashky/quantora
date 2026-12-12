@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-const SETTINGS_TABS = ["Settings", "Models", "System", "Data"];
+const SETTINGS_TABS = ["Settings", "Models", "System", "Data", "Logs"];
 
 export function settingsTabs(page: Page) {
   return page.getByRole("tablist", { name: "Settings sections" });

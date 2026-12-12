@@ -3,7 +3,7 @@
  * A walk's numbers stay uncalibrated.
  */
 
-import { Download } from "lucide-react";
+import { Download, Layers, MemoryStick } from "lucide-react";
 import "./models.css";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,7 +18,7 @@ import { Button } from "../../design/primitives";
 import { api } from "../../engine/client";
 import { queryKeys, type TaskRecord } from "../../engine/queries";
 import type { components } from "../../engine/schema";
-import { ErrorState } from "../../shared/states";
+import { EmptyState, ErrorState } from "../../shared/states";
 import { useEngineStatus } from "../../state/engineStatus";
 import { useSystem } from "../../state/system";
 import { useTask, TERMINAL_STATES } from "../Data/data";
@@ -88,24 +88,44 @@ export function Models() {
   return (
     <section className="q-models" aria-label="Models">
       {pool ? (
-        <p className="q-models-pool">
-          {pool.resident} {COPY.poolLine} {pool.used_mb} {COPY.of}{" "}
-          {pool.budget_mb} {COPY.mib} {pool.slots} slots.
-        </p>
+        <dl className="q-models-pool q-workspace-panel">
+          <div>
+            <dt>
+              <Layers size={15} aria-hidden="true" /> Loaded models
+            </dt>
+            <dd>
+              {pool.resident} <span>of {pool.slots} slots</span>
+            </dd>
+          </div>
+          <div>
+            <dt>
+              <MemoryStick size={15} aria-hidden="true" /> Model memory
+            </dt>
+            <dd>
+              {pool.used_mb.toLocaleString()}{" "}
+              <span>of {pool.budget_mb.toLocaleString()} MiB</span>
+            </dd>
+            <dd>
+              <ProgressMeter
+                label="Model memory used"
+                fraction={
+                  pool.budget_mb > 0 ? pool.used_mb / pool.budget_mb : 0
+                }
+              />
+            </dd>
+          </div>
+        </dl>
       ) : (
         <LoadingStatus className="q-models-quiet" label={COPY.loading} />
       )}
-      {error ? (
-        <ErrorState
-          error={error}
-          retry={() => {
-            setError(null);
-          }}
-        />
-      ) : null}
+      {error ? <ErrorState error={error} /> : null}
+      <h2 className="q-models-heading q-workspace-heading">Forecast models</h2>
+      {models.data?.models.length === 0 && (
+        <EmptyState title="No forecast models available." />
+      )}
       <ul className="q-models-list">
         {(models.data?.models ?? []).map((model) => (
-          <li key={model.id} className="q-models-card">
+          <li key={model.id} className="q-models-card q-workspace-panel">
             <ModelCard
               model={model}
               onInstall={() =>
@@ -135,19 +155,30 @@ export function Models() {
           </li>
         ))}
       </ul>
-      <h2 className="q-models-heading">{COPY.walks}</h2>
-      <p className="q-models-quiet">{COPY.uncalibrated}</p>
-      {(walks.data ?? []).length === 0 ? (
-        <p className="q-models-quiet">{COPY.noWalks}</p>
-      ) : (
-        <ul className="q-models-walks">
-          {(walks.data ?? []).map((walk) => (
-            <li key={walk.id}>
-              <WalkLine walk={walk} />
-            </li>
-          ))}
-        </ul>
-      )}
+      <section className="q-models-evaluations" aria-labelledby="q-model-walks">
+        <h2 id="q-model-walks" className="q-models-heading q-workspace-heading">
+          Stored evaluations
+        </h2>
+        <p className="q-models-quiet">{COPY.uncalibrated}</p>
+        {walks.isError ? (
+          <ErrorState error={walks.error} retry={() => void walks.refetch()} />
+        ) : walks.isPending ? (
+          <LoadingStatus
+            className="q-models-quiet"
+            label="Loading evaluations…"
+          />
+        ) : walks.data.length === 0 ? (
+          <p className="q-models-quiet">{COPY.noWalks}</p>
+        ) : (
+          <ul className="q-models-walks">
+            {walks.data.map((walk) => (
+              <li key={walk.id}>
+                <WalkLine walk={walk} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </section>
   );
 }
@@ -184,29 +215,76 @@ function ModelCard({
 
   return (
     <article aria-labelledby={`model-${model.id}`}>
-      <h2 id={`model-${model.id}`} className="q-models-name">
-        {model.name}
-      </h2>
-      <p className="q-models-status">
-        {stateLabel(model.state)}. {backendLabel(model.backend)}.{" "}
-        {model.licence}.
-      </p>
+      <header className="q-models-card-head q-workspace-header">
+        <h3
+          id={`model-${model.id}`}
+          className="q-models-name q-workspace-heading"
+        >
+          {model.name}
+        </h3>
+        <span
+          className="q-models-state"
+          data-ready={model.state === "ready" || model.state === "running"}
+        >
+          {stateLabel(model.state)}
+        </span>
+      </header>
       <p className="q-models-quiet">
-        Revision {model.revision.slice(0, 12)}. {model.outputs}. Channels{" "}
-        {model.channels.join(", ")}. Context {model.max_context}. Horizon{" "}
-        {model.max_horizon}.{model.uses_volume ? "" : ` ${COPY.closeOnly}`}
+        {backendLabel(model.backend)} · {model.licence}
       </p>
-      <p className="q-models-quiet">
-        Pending {model.pending_runs}. Peak{" "}
-        {model.last_peak_mb === null || model.last_peak_mb === undefined
-          ? "—"
-          : `${String(model.last_peak_mb)} MiB`}
-        . Load{" "}
-        {model.last_load_ms === null || model.last_load_ms === undefined
-          ? "—"
-          : `${String(model.last_load_ms)} ms`}
-        .{model.environment_ready ? "" : ` ${COPY.environment}`}
-      </p>
+      <dl className="q-models-specs">
+        <div>
+          <dt>Context</dt>
+          <dd>{model.max_context.toLocaleString()}</dd>
+        </div>
+        <div>
+          <dt>Horizon</dt>
+          <dd>{model.max_horizon.toLocaleString()}</dd>
+        </div>
+        <div>
+          <dt>Pending runs</dt>
+          <dd>{model.pending_runs}</dd>
+        </div>
+        <div>
+          <dt>Peak memory</dt>
+          <dd>
+            {model.last_peak_mb == null
+              ? "—"
+              : `${String(model.last_peak_mb)} MiB`}
+          </dd>
+        </div>
+      </dl>
+      <details className="q-models-details">
+        <summary>Technical details</summary>
+        <dl className="q-models-specs">
+          <div>
+            <dt>Revision</dt>
+            <dd>{model.revision.slice(0, 12)}</dd>
+          </div>
+          <div>
+            <dt>Load time</dt>
+            <dd>
+              {model.last_load_ms == null
+                ? "—"
+                : `${String(model.last_load_ms)} ms`}
+            </dd>
+          </div>
+          <div>
+            <dt>Outputs</dt>
+            <dd>{model.outputs}</dd>
+          </div>
+          <div>
+            <dt>Channels</dt>
+            <dd>{model.channels.join(", ")}</dd>
+          </div>
+        </dl>
+        {!model.uses_volume && (
+          <p className="q-models-quiet">{COPY.closeOnly}</p>
+        )}
+      </details>
+      {!model.environment_ready && (
+        <p className="q-models-quiet">{COPY.environment}</p>
+      )}
       {model.error ? (
         <p className="q-models-quiet" role="alert">
           {model.error.message}

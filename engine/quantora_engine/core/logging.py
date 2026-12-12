@@ -9,6 +9,8 @@ from datetime import UTC, datetime
 from quantora_engine.core.paths import DataPaths
 
 MIN_SECRET_LEN = 8
+ENGINE_LOG_NAME = "engine.log"
+ENGINE_LOG_BACKUPS = 9
 _HANDLER_NAME = "quantora-file"
 # Their INFO lines carry every request's full URL, query string included.
 _QUIET_LOGGERS = ("httpx", "httpcore")
@@ -61,7 +63,10 @@ def configure_logging(
             h.close()
     paths.logs.mkdir(parents=True, exist_ok=True)
     handler = logging.handlers.RotatingFileHandler(
-        paths.logs / "engine.log", maxBytes=10 * 1024 * 1024, backupCount=9, encoding="utf-8"
+        paths.logs / ENGINE_LOG_NAME,
+        maxBytes=10 * 1024 * 1024,
+        backupCount=ENGINE_LOG_BACKUPS,
+        encoding="utf-8",
     )
     handler.set_name(_HANDLER_NAME)
     handler.setFormatter(JsonFormatter())

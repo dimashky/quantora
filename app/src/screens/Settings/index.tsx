@@ -1,13 +1,17 @@
-/**
- * Settings: one column of sections, each saving through `useUpdateSettings` (the network
- * mode and the profile through their own engine routes). A failed save shows the engine's
- * message and hint inline, under the section it belongs to.
- */
-
 import "./settings.css";
 
+import {
+  ChartCandlestick,
+  Cpu,
+  KeyRound,
+  Monitor,
+  Network as NetworkIcon,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
 
+import { LoadingStatus } from "../../shared/Activity";
 import { Button } from "../../design/primitives";
 import { AiSection } from "./AiSection";
 import { AlpacaKeyForm } from "../../shared/AlpacaKeyForm";
@@ -16,7 +20,6 @@ import { useModeChange } from "../../shared/modeChange";
 import { ProfileControl } from "../../shared/ProfileControl";
 import {
   type Settings as SettingsData,
-  type SettingsPatch,
   useSettings,
   useUpdateSettings,
 } from "../../shared/settings";
@@ -68,63 +71,119 @@ const MODES: Choice<NetworkMode>[] = [
   },
 ];
 
+const SECTIONS = {
+  appearance: { title: "Appearance", icon: Monitor },
+  chart: { title: "Chart", icon: ChartCandlestick },
+  resources: { title: "Resources", icon: Cpu },
+  network: { title: "Network", icon: NetworkIcon },
+  providers: { title: "Provider keys", icon: KeyRound },
+  ai: { title: "AI", icon: Sparkles },
+  privacy: { title: "Privacy", icon: ShieldCheck },
+} as const;
+
+type SectionId = keyof typeof SECTIONS;
+
 export function Settings() {
   const settings = useSettings();
   const data = settings.data;
+  const jumpTo = (section: string) => {
+    const heading = document.getElementById(`settings-${section}`);
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: "start" });
+  };
   return (
     <div className="q-settings">
-      <div className="q-settings-column">
-        {settings.error && (
-          <ErrorState
-            error={settings.error}
-            retry={() => {
-              void settings.refetch();
-            }}
-          />
-        )}
+      <div className="q-settings-layout">
         {data && (
-          <>
-            <Appearance data={data} />
-            <ChartSection data={data} />
-          </>
+          <nav className="q-settings-nav" aria-label="Jump to a preference">
+            {Object.entries(SECTIONS).map(([id, { title, icon: Icon }]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  jumpTo(id);
+                }}
+              >
+                <Icon size={15} aria-hidden="true" />
+                {title}
+              </button>
+            ))}
+          </nav>
         )}
-        <Section title="Resources" note="Applies from the next task">
-          <ProfileControl />
-        </Section>
-        {data && <Network data={data} />}
-        <Section title="Provider keys">
-          <AlpacaKeyForm />
-        </Section>
-        {data && (
-          <Section title="AI" note="Needs Hybrid mode">
-            <AiSection data={data} />
+        <div className="q-settings-column">
+          {settings.error && (
+            <ErrorState
+              error={settings.error}
+              retry={() => void settings.refetch()}
+            />
+          )}
+          {settings.isLoading && <LoadingStatus label="Loading preferences…" />}
+          {data && (
+            <>
+              <Appearance data={data} />
+              <ChartSection data={data} />
+            </>
+          )}
+          <Section
+            section="resources"
+            note="Profile changes apply from the next task."
+          >
+            <ProfileControl />
           </Section>
-        )}
-        {data && <Privacy data={data} />}
+          {data && <Network data={data} />}
+          <Section
+            section="providers"
+            note="Manage the Alpaca credentials stored on this Mac."
+          >
+            <AlpacaKeyForm />
+          </Section>
+          {data && (
+            <Section
+              section="ai"
+              note="Configure connections, models, and spending limits. AI requests require Hybrid mode."
+            >
+              <AiSection data={data} />
+            </Section>
+          )}
+          {data && <Privacy data={data} />}
+        </div>
       </div>
     </div>
   );
 }
 
 function Section({
-  title,
+  section,
   note,
   children,
 }: {
-  title: string;
+  section: SectionId;
   note?: string;
   children: ReactNode;
 }) {
-  const id = useId();
+  const { title, icon: Icon } = SECTIONS[section];
+  const id = `settings-${section}`;
   return (
-    <section className="q-settings-section" aria-labelledby={id}>
+    <section
+      className="q-settings-section q-workspace-panel"
+      aria-labelledby={id}
+    >
       <header className="q-settings-head">
-        <h2 id={id} className="q-settings-title">
-          {title}
-        </h2>
-        {note && <span className="q-settings-note">{note}</span>}
+        <span className="q-settings-section-icon">
+          <Icon size={18} aria-hidden="true" />
+        </span>
+        <div>
+          <h2
+            id={id}
+            tabIndex={-1}
+            className="q-settings-title q-workspace-heading"
+          >
+            {title}
+          </h2>
+          {note && <p className="q-settings-note q-workspace-note">{note}</p>}
+        </div>
       </header>
-      {children}
+      <div className="q-settings-body">{children}</div>
     </section>
   );
 }
@@ -187,7 +246,11 @@ function Choices<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="q-choices"
+      className={
+        options.some((option) => option.note)
+          ? "q-choices q-choices--tiles"
+          : "q-choices"
+      }
       onKeyDown={move}
     >
       {options.map((o, i) => (
@@ -203,42 +266,46 @@ function Choices<T extends string>({
             if (disabled !== true && o.value !== value) onChange(o.value);
           }}
         >
-          {o.label}
+          <span className="q-choice-label">{o.label}</span>
+          {o.note && <span className="q-choice-note">{o.note}</span>}
         </button>
       ))}
     </div>
   );
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+function Row({
+  label,
+  htmlFor,
+  children,
+}: {
+  label: string;
+  htmlFor?: string;
+  children: ReactNode;
+}) {
   return (
     <div className="q-settings-row">
-      <span className="q-settings-label">{label}</span>
+      {htmlFor ? (
+        <label className="q-settings-label" htmlFor={htmlFor}>
+          {label}
+        </label>
+      ) : (
+        <span className="q-settings-label" aria-hidden="true">
+          {label}
+        </span>
+      )}
       <div className="q-settings-control">{children}</div>
     </div>
   );
 }
 
-/** One save through `PUT /settings`, with its own inline error. */
-function useSave() {
-  const update = useUpdateSettings();
-  return {
-    save: (patch: SettingsPatch, revert?: () => void) => {
-      update.mutate(patch, {
-        onError: () => {
-          revert?.();
-        },
-      });
-    },
-    error: update.error,
-    pending: update.isPending,
-  };
-}
-
 function Appearance({ data }: { data: SettingsData }) {
   const { change, error, pending } = useChangeAppearance();
   return (
-    <Section title="Appearance">
+    <Section
+      section="appearance"
+      note="Set the workspace theme and preview your chart colours."
+    >
       <Row label="Theme">
         <Choices
           label="Theme"
@@ -271,10 +338,13 @@ function Appearance({ data }: { data: SettingsData }) {
 }
 
 function ChartSection({ data }: { data: SettingsData }) {
-  const { save, error } = useSave();
+  const { mutate: save, error } = useUpdateSettings();
   const tfId = useId();
   return (
-    <Section title="Chart">
+    <Section
+      section="chart"
+      note="Choose the defaults for opening and reading charts."
+    >
       <Row label="Display time zone">
         <Choices
           label="Display time zone"
@@ -285,10 +355,7 @@ function ChartSection({ data }: { data: SettingsData }) {
           }}
         />
       </Row>
-      <Row label="Default timeframe">
-        <label className="q-visually-hidden" htmlFor={tfId}>
-          Default timeframe
-        </label>
+      <Row label="Default timeframe" htmlFor={tfId}>
         <select
           id={tfId}
           className="q-input q-select"
@@ -327,7 +394,10 @@ function Network({ data }: { data: SettingsData }) {
   const mode = data.network_mode;
 
   return (
-    <Section title="Network">
+    <Section
+      section="network"
+      note="Choose when Quantora can connect to external services."
+    >
       <Choices
         label="Network"
         value={mode}
@@ -337,13 +407,6 @@ function Network({ data }: { data: SettingsData }) {
           void modeChange.choose(next);
         }}
       />
-      <ul className="q-mode-notes">
-        {MODES.map((m) => (
-          <li key={m.value} data-current={m.value === mode}>
-            <span className="q-settings-mode-name">{m.label}</span> {m.note}
-          </li>
-        ))}
-      </ul>
       <Failure error={modeChange.error} />
       {modeChange.dialog}
     </Section>
@@ -351,14 +414,18 @@ function Network({ data }: { data: SettingsData }) {
 }
 
 function Privacy({ data }: { data: SettingsData }) {
-  const { save, error, pending } = useSave();
+  const update = useUpdateSettings();
   const id = useId();
-  const [text, setText] = useState(String(data.audit_retention_days));
+  const [draft, setDraft] = useState<string | null>(null);
+  const saved = String(data.audit_retention_days);
+  const text = draft ?? saved;
+  const pending = update.isPending;
   const [problem, setProblem] = useState<string | null>(null);
   const submit = () => {
+    if (pending || text.trim() === saved) return;
     const days = Number(text);
     if (
-      text.trim() === "" ||
+      !/^\d+$/.test(text.trim()) ||
       !Number.isInteger(days) ||
       days < MIN_DAYS ||
       days > MAX_DAYS
@@ -369,10 +436,20 @@ function Privacy({ data }: { data: SettingsData }) {
       return;
     }
     setProblem(null);
-    save({ audit_retention_days: days });
+    update.mutate(
+      { audit_retention_days: days },
+      {
+        onSuccess: () => {
+          setDraft(null);
+        },
+      },
+    );
   };
   return (
-    <Section title="Privacy">
+    <Section
+      section="privacy"
+      note="Set how long Quantora keeps its local audit log."
+    >
       <form
         className="q-settings-row"
         onSubmit={(e) => {
@@ -391,21 +468,39 @@ function Privacy({ data }: { data: SettingsData }) {
             inputMode="numeric"
             value={text}
             aria-invalid={problem !== null}
+            aria-describedby={
+              problem === null ? `${id}-range` : `${id}-problem`
+            }
+            readOnly={pending}
             onChange={(e) => {
-              setText(e.target.value);
+              setDraft(e.target.value);
+              setProblem(null);
+              update.reset();
             }}
           />
-          <Button type="submit" disabled={pending}>
-            Save retention
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={pending || text.trim() === saved}
+          >
+            {pending ? "Saving…" : "Save retention"}
           </Button>
+          <span id={`${id}-range`} className="q-settings-note q-workspace-note">
+            7–365 days
+          </span>
         </div>
       </form>
       {problem !== null && (
-        <p className="q-settings-problem" role="alert">
+        <p id={`${id}-problem`} className="q-settings-problem" role="alert">
           {problem}
         </p>
       )}
-      <Failure error={error} />
+      {update.isSuccess && (
+        <p className="q-settings-feedback" role="status">
+          Retention saved.
+        </p>
+      )}
+      <Failure error={update.error} />
     </Section>
   );
 }

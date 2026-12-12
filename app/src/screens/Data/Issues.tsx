@@ -113,7 +113,7 @@ export function Issues({ preset }: { preset?: DataPreset | undefined }) {
   return (
     <section className="q-grid-panel" aria-labelledby="issues-title">
       <header className="q-grid-panel-head">
-        <h2 id="issues-title" className="q-data-heading">
+        <h2 id="issues-title" className="q-data-heading q-workspace-heading">
           Issues
         </h2>
       </header>

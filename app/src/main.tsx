@@ -1,6 +1,7 @@
 import "./shared/themeBoot";
 import "./design/fonts.css";
 import "./design/theme.css";
+import "./design/workspace.css";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

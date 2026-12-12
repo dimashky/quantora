@@ -49,6 +49,7 @@ interface Engine {
   active: TaskRecord[];
   /** Task records by id (`GET /tasks/{id}`). */
   tasks: Record<string, TaskRecord>;
+  taskResponse?: Promise<TaskRecord>;
   postedTaskId: string;
   postedReused?: boolean;
   postedResumed?: boolean;
@@ -99,6 +100,7 @@ function install(over: Partial<Engine> = {}) {
           total: engine.active.length,
         });
       case "get /tasks/{task_id}":
+        if (engine.taskResponse) return engine.taskResponse;
         return Promise.resolve(
           engine.tasks[opts.path?.task_id ?? ""] ??
             engine.active.find((t) => t.id === opts.path?.task_id),
@@ -155,6 +157,7 @@ function renderScreen() {
 }
 
 beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
   useUi.getState().reset();
   useSystem.getState().reset();
   useEngineStatus.getState().reset();
@@ -284,6 +287,38 @@ describe("Scanner form", () => {
 });
 
 describe("Scanner run", () => {
+  it("keeps the scan button disabled and shows a loader until the task arrives", async () => {
+    const user = userEvent.setup();
+    let resolveTask!: (value: TaskRecord) => void;
+    const taskResponse = new Promise<TaskRecord>((resolve) => {
+      resolveTask = resolve;
+    });
+    install({ taskResponse });
+    renderScreen();
+    await ready();
+    await user.selectOptions(screen.getByLabelText("Preset"), "Unusual volume");
+    const button = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Run scan",
+    });
+    await user.click(button);
+    await waitFor(() => {
+      expect(calls("get", "/tasks/{task_id}")).toHaveLength(1);
+    });
+    expect(button.disabled).toBe(true);
+    expect(
+      screen
+        .getByRole("progressbar", { name: "Starting scan" })
+        .getAttribute("aria-valuenow"),
+    ).toBeNull();
+    resolveTask(task({ state: "paused", progress: 0.24 }));
+    const meter = await screen.findByRole("progressbar", {
+      name: "Scan progress",
+    });
+    expect(meter.getAttribute("aria-valuenow")).toBe("24");
+    expect(meter.hasAttribute("data-paused")).toBe(true);
+    expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy();
+  });
+
   it("marks single-venue and unknown volume on the row, and says nothing for consolidated", () => {
     const base = { flagged_bars: 0, stale_bars: 0, provisional: false };
     expect(caveatText({ ...base, volume_scope: "consolidated" })).toBe("None");
@@ -505,6 +540,41 @@ describe("Scanner run", () => {
 });
 
 describe("Scanner results states", () => {
+  it("filters saved matches and submits the same configuration after reuse", async () => {
+    const user = userEvent.setup();
+    const config: ScanBody = {
+      ...CONFIG,
+      universe: { kind: "watchlist", id: 1 },
+      tf: "4h",
+      adjust: "raw",
+      sessions: "regular",
+      sort_dir: "asc",
+    };
+    const saved = run(5, { config });
+    install({
+      runs: [saved],
+      details: { 5: detail(5, { run: saved }) },
+      tasks: { t1: task({ params: { config } }) },
+    });
+    renderScreen();
+    await user.click(await screen.findByRole("button", { name: /^Open run/ }));
+
+    const filter = await screen.findByRole("searchbox", {
+      name: "Filter by symbol",
+    });
+    await user.type(filter, "msft");
+    expect(screen.queryByRole("button", { name: "Open AAPL" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open MSFT" })).toBeTruthy();
+    expect(screen.getByText("Showing 1 of 2 available matches")).toBeTruthy();
+    await user.clear(filter);
+    expect(screen.getByRole("button", { name: "Open AAPL" })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Use run settings" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Preset"));
+    await user.click(screen.getByRole("button", { name: "Run scan" }));
+    expect(calls("post", "/analysis/scan")[0]?.[2].body).toEqual(config);
+  });
+
   it("past run opens with the run time banner", async () => {
     const user = userEvent.setup();
     install({ runs: [run(5)], details: { 5: detail(5) } });

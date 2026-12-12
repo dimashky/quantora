@@ -129,7 +129,7 @@ export function RollingCorrChart({
         aria-label="Rolling correlation values, scrollable"
       >
         <table
-          className="q-stats-table"
+          className="q-stats-table q-workspace-table"
           aria-label="Rolling correlation values"
         >
           <thead>

@@ -10,7 +10,7 @@
 
 .q-ob-column {
   max-width: 640px;
-  padding: var(--q-space-5) var(--q-page-gutter) var(--q-space-6);
+  padding: var(--q-page-gutter) var(--q-page-gutter) var(--q-space-6);
 }
 
 .q-ob-progress {
@@ -22,10 +22,6 @@
 
 .q-ob-title {
   margin: 0 0 var(--q-space-3);
-  color: var(--q-snow);
-  font-size: var(--q-text-28);
-  line-height: var(--q-leading-28);
-  font-weight: 600;
   border-radius: var(--q-radius);
 }
 
@@ -117,7 +113,5 @@
 }
 
 .q-ob-nav {
-  display: flex;
-  justify-content: space-between;
   padding-top: var(--q-space-3);
 }

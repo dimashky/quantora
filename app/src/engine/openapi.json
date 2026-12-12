@@ -1847,6 +1847,83 @@
         "title": "DrawingOut",
         "type": "object"
       },
+      "EngineLogEntry": {
+        "properties": {
+          "exc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exc"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "logger": {
+            "title": "Logger",
+            "type": "string"
+          },
+          "msg": {
+            "title": "Msg",
+            "type": "string"
+          },
+          "ts": {
+            "title": "Ts",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ts",
+          "level",
+          "logger",
+          "msg",
+          "id"
+        ],
+        "title": "EngineLogEntry",
+        "type": "object"
+      },
+      "EngineLogPage": {
+        "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/EngineLogEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "reset": {
+            "title": "Reset",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cursor",
+          "reset",
+          "entries"
+        ],
+        "title": "EngineLogPage",
+        "type": "object"
+      },
       "EvaluationBody": {
         "additionalProperties": false,
         "properties": {
@@ -10641,6 +10718,58 @@
         "summary": "Llm Usage",
         "tags": [
           "llm"
+        ]
+      }
+    },
+    "/logs": {
+      "get": {
+        "description": "Return a bounded page of already-redacted engine logs, newest first.",
+        "operationId": "get_logs_logs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "pattern": "^[0-9a-f]+\\.[0-9a-f]+:[0-9]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineLogPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Logs",
+        "tags": [
+          "logs"
         ]
       }
     },

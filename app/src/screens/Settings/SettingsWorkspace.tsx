@@ -28,18 +28,25 @@ const SystemMonitor = lazy(() =>
   })),
 );
 
+const Logs = lazy(() =>
+  import("./Logs").then((module) => ({ default: module.Logs })),
+);
+
 const CONTENT = {
   settings: Settings,
   models: Models,
   system: SystemMonitor,
   data: Data,
+  logs: Logs,
 };
 
 const DESCRIPTIONS: Record<SettingsTab, string> = {
-  settings: "Configure appearance, charts, connections, and privacy.",
-  models: "Install forecasting models and manage what is loaded on this Mac.",
+  settings: "Personalize charts and manage connections, AI, and privacy.",
+  models:
+    "Install forecasting models, manage memory, and review stored evaluations.",
   system: "Monitor resource use, running tasks, and network activity.",
-  data: "Manage provider connections, syncs, imports, and stored market data.",
+  data: "Connect providers, move data in and out, and inspect local datasets.",
+  logs: "Inspect recent diagnostic events from the Quantora engine.",
 };
 
 export function SettingsWorkspace({ tab }: { tab: SettingsTab }) {
@@ -54,18 +61,18 @@ export function SettingsWorkspace({ tab }: { tab: SettingsTab }) {
       }}
     >
       <div className="q-settings-workspace-header">
-        <TabsList className="q-settings-tabs" aria-label="Settings sections">
+        <TabsList className="q-workspace-tabs" aria-label="Settings sections">
           {SETTINGS_TABS.map((id) => {
             const Icon = SCREEN_ICONS[id];
             return (
-              <TabsTrigger key={id} value={id} className="q-settings-tab">
+              <TabsTrigger key={id} value={id}>
                 <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
                 {SCREEN_LABELS[id]}
               </TabsTrigger>
             );
           })}
         </TabsList>
-        <p className="q-page-description">{DESCRIPTIONS[tab]}</p>
+        <p className="q-settings-workspace-description">{DESCRIPTIONS[tab]}</p>
       </div>
       {SETTINGS_TABS.map((id) => {
         const Content = CONTENT[id];

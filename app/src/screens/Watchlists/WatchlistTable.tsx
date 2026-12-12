@@ -5,6 +5,7 @@
  * warms the cache with its bars, so opening it is instant.
  */
 
+import { ArrowUpRight } from "lucide-react";
 import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "../../design/primitives";
@@ -109,16 +110,17 @@ export function WatchlistTable({
         aria-label={list.name}
         aria-rowcount={list.items.length + 1}
       >
-        <div className="q-wl-row q-wl-head" role="row">
+        <div className="q-wl-row q-wl-head q-table-heading" role="row">
           <span role="columnheader">Symbol</span>
-          <span role="columnheader">Name</span>
           <span role="columnheader" className="q-wl-num">
             Last close
           </span>
           <span role="columnheader" className="q-wl-num">
             Change
           </span>
-          <span role="columnheader">Freshness</span>
+          <span role="columnheader" className="q-wl-fresh-cell">
+            Freshness
+          </span>
           <span role="columnheader" aria-label="Actions" />
         </div>
         {list.items.map((item, n) => {
@@ -173,13 +175,29 @@ export function WatchlistTable({
                 onOpen(item);
               }}
             >
-              <span role="gridcell" className="q-wl-symbol">
-                {item.symbol}
-              </span>
-              <span role="gridcell" className="q-wl-name-cell">
-                {nameText ?? "—"}
-              </span>
-              <span role="gridcell" className="q-wl-num">
+              <div role="gridcell" className="q-wl-identity">
+                <button
+                  type="button"
+                  className="q-wl-symbol"
+                  tabIndex={-1}
+                  aria-label={`Open ${item.symbol}`}
+                  onClick={() => {
+                    onOpen(item);
+                  }}
+                  onDoubleClick={(event) => {
+                    event.stopPropagation();
+                  }}
+                >
+                  <span>{item.symbol}</span>
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </button>
+                {nameText && (
+                  <span className="q-wl-name-cell" title={nameText}>
+                    {nameText}
+                  </span>
+                )}
+              </div>
+              <span role="gridcell" className="q-wl-num q-wl-close">
                 {closeText}
               </span>
               <span role="gridcell" className="q-wl-num">
@@ -191,7 +209,7 @@ export function WatchlistTable({
                   </span>
                 )}
               </span>
-              <span role="gridcell">
+              <span role="gridcell" className="q-wl-fresh-cell">
                 <span
                   className="q-wl-fresh"
                   data-stale={fresh.stale ? "true" : "false"}
@@ -215,6 +233,9 @@ export function WatchlistTable({
                   tabIndex={-1}
                   aria-label={`Remove ${item.symbol} from ${list.name}`}
                   title={`Remove ${item.symbol} from ${list.name}`}
+                  onDoubleClick={(event) => {
+                    event.stopPropagation();
+                  }}
                   onClick={() => {
                     refocus.current =
                       ids[ids.indexOf(item.instrument_id) + 1] ??

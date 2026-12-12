@@ -9,15 +9,16 @@ function runLabel(
   task: TaskRecord | undefined,
   message: string | undefined,
 ): string {
-  if (task?.state === "queued") return COPY.states.queued;
-  if (task?.state === "waiting_resources") return COPY.waitingMemory;
-  if (task?.state === "paused") return COPY.paused;
-  if (task?.state === "failed") return COPY.states.failed;
-  if (task?.state === "cancelled") return COPY.cancelledRun;
-  if (task?.state === "interrupted") return COPY.stoppedRun;
-  if (task?.state === "completed") return COPY.finished;
+  if (!task) return message ?? COPY.checkRun;
+  if (task.state === "queued") return COPY.states.queued;
+  if (task.state === "waiting_resources") return COPY.waitingMemory;
+  if (task.state === "paused") return COPY.paused;
+  if (task.state === "failed") return COPY.states.failed;
+  if (task.state === "cancelled") return COPY.cancelledRun;
+  if (task.state === "interrupted") return COPY.stoppedRun;
+  if (task.state === "completed") return COPY.finished;
   if (message) return message;
-  const progress = task?.progress ?? 0;
+  const progress = task.progress;
   if (progress >= 0.9) return COPY.savingForecast;
   if (progress >= 0.3) return COPY.runningModel;
   if (progress > 0) return COPY.readingBars;
@@ -43,7 +44,7 @@ export function RunProgress({
   const showPct = (running || completed) && fraction !== undefined;
   return (
     <article
-      className="q-lab-run q-result-arrive"
+      className="q-lab-run q-result-arrive q-workspace-panel"
       aria-label={name}
       data-active={(running && !paused) || undefined}
     >

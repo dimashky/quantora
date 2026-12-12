@@ -4,6 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { Timeframe } from "../../engine/bars";
 import type { components } from "../../engine/schema";
 import { COPY } from "../forecastCopy";
 import type { CapModel } from "../labDefaults";
@@ -50,6 +51,7 @@ function renderForm(
   busy = false,
   pending: "run" | "compare" | null = null,
   coveragePending = false,
+  initialTf?: Timeframe,
 ) {
   const onRun = vi.fn();
   const client = new QueryClient({
@@ -62,6 +64,7 @@ function renderForm(
         coverage={coverage}
         models={models}
         profile="economy"
+        {...(initialTf ? { initialTf } : {})}
         busy={busy}
         pending={pending}
         coveragePending={coveragePending}
@@ -124,7 +127,7 @@ describe("Lab form", () => {
       screen.getByText(/Kronos-base sets the context cap at 512/),
     ).toBeTruthy();
     expect(screen.queryByLabelText(COPY.volume)).toBeNull();
-    expect(screen.getByText(COPY.closeOnly)).toBeTruthy();
+    expect(screen.getByText(COPY.volumeSelection)).toBeTruthy();
   });
 
   it("does not run a context longer than the stored bars", async () => {
@@ -139,5 +142,21 @@ describe("Lab form", () => {
       true,
     );
     expect(onRun).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: COPY.adjustContext }));
+    await user.click(screen.getByRole("button", { name: COPY.run }));
+    expect(onRun).toHaveBeenCalledWith([
+      expect.objectContaining({
+        context_bars: 10,
+        horizon: 12,
+        source: "binance",
+      }),
+    ]);
+  });
+
+  it("uses the selected asset timeframe’s defaults on first open", () => {
+    renderForm([KRONOS], false, null, false, "1D");
+    expect(screen.getByLabelText(COPY.timeframe)).toHaveProperty("value", "1D");
+    expect(screen.getByLabelText(COPY.context)).toHaveProperty("value", "256");
+    expect(screen.getByLabelText(COPY.horizon)).toHaveProperty("value", "20");
   });
 });

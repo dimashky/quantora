@@ -917,6 +917,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Logs
+         * @description Return a bounded page of already-redacted engine logs, newest first.
+         */
+        get: operations["get_logs_logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mcp/discover": {
         parameters: {
             query?: never;
@@ -2095,6 +2115,30 @@ export interface components {
             tf: string;
             /** Ts */
             ts: number;
+        };
+        /** EngineLogEntry */
+        EngineLogEntry: {
+            /** Exc */
+            exc?: string | null;
+            /** Id */
+            id: string;
+            /** Level */
+            level: string;
+            /** Logger */
+            logger: string;
+            /** Msg */
+            msg: string;
+            /** Ts */
+            ts: string;
+        };
+        /** EngineLogPage */
+        EngineLogPage: {
+            /** Cursor */
+            cursor: string | null;
+            /** Entries */
+            entries: components["schemas"]["EngineLogEntry"][];
+            /** Reset */
+            reset: boolean;
         };
         /** EvaluationBody */
         EvaluationBody: {
@@ -5825,6 +5869,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LlmUsage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_logs_logs_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineLogPage"];
                 };
             };
             /** @description Validation Error */

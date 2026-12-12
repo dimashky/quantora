@@ -81,6 +81,7 @@ export const queryKeys = {
   coverageList: (query: object = {}) => ["coverage", "list", query] as const,
   issues: (query: object = {}) => ["issues", query] as const,
   audit: (query: object = {}) => ["audit", query] as const,
+  logs: () => ["logs"] as const,
   analysis: {
     indicators: () => ["analysis", "indicators"] as const,
     /**

@@ -32,7 +32,7 @@ export function ResultsTable({
   ].filter((id) => id !== "last_ts");
   const tf = config.tf;
   return (
-    <table className="q-scan-table" aria-label="Scan results">
+    <table className="q-scan-table q-workspace-table" aria-label="Scan results">
       <thead>
         <tr>
           <th scope="col">Symbol</th>

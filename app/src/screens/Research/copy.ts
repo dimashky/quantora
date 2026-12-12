@@ -3,7 +3,7 @@
 export const COPY = {
   title: "Research",
   intro:
-    "Ask a question about an asset in your library. Quantora collects evidence from your stored data and writes a cited report.",
+    "Explore an asset in your library using your stored market data. Open citations to inspect the evidence behind each finding.",
   placeholder: "For example: Is volume confirming the trend in BTCUSDT?",
   ask: "Ask",
   asking: "Working",
@@ -44,7 +44,7 @@ export const COPY = {
     "llm.needs_hybrid":
       "AI needs the Hybrid network mode. Reports use local analysis only.",
     "llm.no_credentials":
-      "No OpenAI key is saved. Reports use local analysis only.",
+      "AI credentials are missing. Reports use local analysis only.",
     "llm.model_unknown":
       "No model is chosen yet. Reports use local analysis only.",
   } as Record<string, string>,
@@ -68,12 +68,12 @@ export const COPY = {
   free: "No cost",
   loading: "Loading",
   examples: [
-    "Is volume confirming the trend?",
-    "Give me an overview of this asset",
-    "How reliable were the recent forecasts?",
-    "Are there data quality problems I should know about?",
+    "Is volume confirming the trend in [symbol]?",
+    "Give me an overview of [symbol].",
+    "How reliable were recent forecasts for [symbol]?",
+    "Are there gaps or outliers in [symbol] data?",
   ],
-  examplesTitle: "Try asking",
+  examplesTitle: "Start with a question",
   composerHint: "Enter to send, Shift+Enter for a new line",
   you: "You",
   quantora: "Quantora",

@@ -4,6 +4,7 @@
  * list that moved). Up and Down alone move focus between lists.
  */
 
+import { List } from "lucide-react";
 import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "../../design/primitives";
@@ -105,7 +106,6 @@ export function ListColumn({
           Lists
         </h2>
         <Button
-          variant="primary"
           size="compact"
           onClick={() => {
             onCreatingChange(true);
@@ -119,7 +119,7 @@ export function ListColumn({
         {lists.map((list) => (
           <li
             key={list.id}
-            className="q-wl-list"
+            className="q-wl-list q-current-row"
             data-list-id={list.id}
             data-selected={list.id === selectedId ? "true" : undefined}
             data-over={
@@ -180,9 +180,15 @@ export function ListColumn({
                     onKeyDown(e, list);
                   }}
                 >
-                  {list.name}
+                  <List size={16} strokeWidth={1.75} aria-hidden="true" />
+                  <span title={list.name}>{list.name}</span>
                 </button>
-                <span className="q-wl-count">{list.items.length}</span>
+                <span
+                  className="q-wl-count"
+                  title={`${String(list.items.length)} symbols`}
+                >
+                  {list.items.length}
+                </span>
                 <span className="q-wl-actions">
                   <Button
                     variant="quiet"
@@ -212,7 +218,7 @@ export function ListColumn({
           </li>
         ))}
         {creating && (
-          <li className="q-wl-list">
+          <li className="q-wl-list q-current-row">
             <NameField
               label="New list name"
               initial=""
@@ -279,11 +285,12 @@ function NameField({
     <div className="q-wl-name">
       <input
         ref={ref}
-        className="q-wl-input"
+        className="q-wl-input q-input"
         aria-label={label}
         value={value}
         maxLength={80}
         spellCheck={false}
+        placeholder={label}
         aria-invalid={error !== null}
         onChange={(e) => {
           setValue(e.target.value);

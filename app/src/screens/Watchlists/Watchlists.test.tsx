@@ -557,6 +557,12 @@ describe("Watchlists", () => {
     ]);
     renderScreen();
     const grid = await screen.findByRole("grid", { name: "Core" });
+    const summary = screen.getByRole("region", { name: "Last close moves" });
+    expect(
+      within(summary)
+        .getAllByRole("listitem")
+        .map((entry) => entry.textContent),
+    ).toEqual(["1 Up", "1 Down", "0 Flat", "2 No change data"]);
     const row = (symbol: string) =>
       within(grid).getByRole("row", { name: new RegExp(`^${symbol}\\b`) });
 
@@ -634,6 +640,41 @@ describe("Watchlists", () => {
       ),
     ).toBeTruthy();
     expect(within(grid).getByRole("row", { name: /^MSFT\b/ })).toBeTruthy();
+  });
+
+  it("returns focus to Add a symbol after the first symbol fills an empty list", async () => {
+    installEngine([{ id: 1, name: "Ideas", sort: 0, items: [] }], {
+      hits: [
+        {
+          provider: "alpaca",
+          provider_symbol: "ACME",
+          symbol: "ACME",
+          name: "Acme Corp",
+          asset_class: "equity",
+          status: "active",
+          instrument_id: null,
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderScreen();
+    const opener = await screen.findByRole("button", { name: "Add a symbol" });
+    await user.click(opener);
+    await user.type(
+      screen.getByRole("combobox", { name: "Search symbols" }),
+      "ACME",
+    );
+    await user.click(await screen.findByRole("option", { name: /ACME/ }));
+    await screen.findByText("Added ACME to Ideas.");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Add a symbol" }),
+      );
+    });
+    expect(opener.isConnected).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Open NEW500" }));
+    expect(useUi.getState().assetInstrumentId).toBe(500);
   });
 
   it("a failed reorder's message goes once a list is chosen", async () => {

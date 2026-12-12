@@ -14,11 +14,18 @@ export const SCREENS = [
   "lab",
   "models",
   "system",
+  "logs",
   "settings",
 ] as const;
 export type Screen = (typeof SCREENS)[number];
 
-export const SETTINGS_TABS = ["settings", "models", "system", "data"] as const;
+export const SETTINGS_TABS = [
+  "settings",
+  "models",
+  "system",
+  "data",
+  "logs",
+] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 export function isSettingsTab(screen: string): screen is SettingsTab {
@@ -35,6 +42,7 @@ export const SCREEN_LABELS: Readonly<Record<Screen, string>> = {
   lab: "Forecast Lab",
   models: "Models",
   system: "System",
+  logs: "Logs",
   settings: "Settings",
 };
 

@@ -269,8 +269,8 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
           return body ? body.right - point.clientX : props.width;
         }}
       />
-      <header className="q-drawer-head">
-        <h2 className="q-drawer-title">Insights</h2>
+      <header className="q-drawer-head q-workspace-header">
+        <h2 className="q-drawer-title q-workspace-heading">Insights</h2>
         <button
           type="button"
           className="q-icon-button q-press"

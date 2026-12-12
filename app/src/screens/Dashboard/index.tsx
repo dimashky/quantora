@@ -113,7 +113,7 @@ export function Dashboard() {
 
 function Heading({ id, children }: { id: string; children: string }) {
   return (
-    <h2 id={id} className="q-dash-heading">
+    <h2 id={id} className="q-dash-heading q-workspace-heading">
       {children}
     </h2>
   );
@@ -187,10 +187,10 @@ function MarketPulse({ items }: { items: WatchlistItem[] }) {
   ];
   return (
     <section
-      className="q-dash-section q-dash-pulse"
+      className="q-dash-section q-dash-pulse q-workspace-panel"
       aria-labelledby="dash-pulse"
     >
-      <div className="q-dash-section-head">
+      <div className="q-dash-section-head q-workspace-header">
         <div>
           <Heading id="dash-pulse">Watchlist pulse</Heading>
           <p className="q-dash-sub">
@@ -318,15 +318,15 @@ function ListSummary({ lists }: { lists: Watchlist[] }) {
   if (list === undefined) return null;
   const { id, name, items } = list;
   return (
-    <section className="q-dash-section" aria-label={name}>
-      <div className="q-dash-section-head">
+    <section className="q-dash-section q-workspace-panel" aria-label={name}>
+      <div className="q-dash-section-head q-workspace-header">
         <div>
           <Heading id="dash-list">Watchlist</Heading>
           <p className="q-dash-sub">
             {plural(items.length, "symbol")} / Saved prices
           </p>
         </div>
-        <div className="q-dash-head-actions">
+        <div className="q-dash-head-actions q-workspace-actions">
           <select
             aria-label="Watchlist"
             className="q-dash-select"
@@ -423,7 +423,10 @@ function Markets({ items }: { items: WatchlistItem[] }) {
     });
   }, [instruments.data, items]);
   return (
-    <section className="q-dash-section" aria-label="Markets you follow">
+    <section
+      className="q-dash-section q-workspace-panel"
+      aria-label="Markets you follow"
+    >
       <Heading id="dash-markets">Markets you follow</Heading>
       <p className="q-dash-sub">ETFs you follow (SPY, QQQ, sector SPDRs)</p>
       {instruments.isError && instruments.data === undefined ? (
@@ -505,7 +508,10 @@ function Freshness() {
   };
   const error = sync.error;
   return (
-    <section className="q-dash-section" aria-label="Data freshness">
+    <section
+      className="q-dash-section q-workspace-panel"
+      aria-label="Data freshness"
+    >
       <Heading id="dash-fresh">Data freshness</Heading>
       {coverage.isError && coverage.data === undefined ? (
         <ErrorState
@@ -594,7 +600,10 @@ function RecentTasks() {
   const tasks = useRecentTasks();
   const items = tasks.data?.items ?? [];
   return (
-    <section className="q-dash-section" aria-label="Recent tasks">
+    <section
+      className="q-dash-section q-workspace-panel"
+      aria-label="Recent tasks"
+    >
       <Heading id="dash-tasks">Recent tasks</Heading>
       {tasks.isError && tasks.data === undefined ? (
         <ErrorState
@@ -632,7 +641,10 @@ function PressureLine() {
   const status = useSystemStatus(selectPressure);
   const { state } = useShownPressure(status.data?.state, status.dataUpdatedAt);
   return (
-    <section className="q-dash-section" aria-label="Memory pressure">
+    <section
+      className="q-dash-section q-workspace-panel"
+      aria-label="Memory pressure"
+    >
       <Heading id="dash-pressure">Memory pressure</Heading>
       <p className="q-dash-quiet">
         {state === undefined

@@ -85,6 +85,8 @@ const EVIDENCE = [
 
 interface Scenario {
   status?: "running" | "completed";
+  start?: () => Promise<unknown>;
+  taskMissing?: boolean;
   report?: unknown;
   awaiting?: boolean;
   blockedBy?: string | null;
@@ -131,7 +133,7 @@ function engine(s: Scenario) {
         report: s.report ?? null,
         rendered_md: "# md",
         validator: null,
-        task_id: s.status === "running" ? "t1" : null,
+        task_id: s.status === "running" && !s.taskMissing ? "t1" : null,
       });
     }
     if (path === "/tasks/{task_id}") {
@@ -152,7 +154,10 @@ function engine(s: Scenario) {
     }
     if (method === "post" && path === "/research") {
       s.asked?.push(opts);
-      return Promise.resolve({ task_id: "t1", run_id: "r1", session_id: "s1" });
+      return (
+        s.start?.() ??
+        Promise.resolve({ task_id: "t1", run_id: "r1", session_id: "s1" })
+      );
     }
     if (method === "post" && path === "/research/runs/{run_id}/confirm") {
       s.confirmed?.push("r1");
@@ -253,6 +258,69 @@ describe("Research screen", () => {
     ).toBe(COPY.examples[0]);
   });
 
+  it("selects the asset placeholder and keeps the template from being submitted", async () => {
+    const asked: unknown[] = [];
+    engine({ asked });
+    mount();
+    fireEvent.click(
+      await screen.findByRole("button", { name: COPY.examples[0] }),
+    );
+    const input = screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Research question",
+    });
+    expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe(
+      "[symbol]",
+    );
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(asked).toHaveLength(0);
+  });
+
+  it("retries the original question and keeps text typed while the request was pending", async () => {
+    const asked: unknown[] = [];
+    let fail: (error: Error) => void = () => undefined;
+    const first = new Promise((_, reject) => {
+      fail = reject;
+    });
+    engine({
+      asked,
+      start: () =>
+        asked.length === 1
+          ? first
+          : Promise.resolve({ task_id: "t1", run_id: "r1", session_id: "s1" }),
+    });
+    mount();
+    const input = screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Research question",
+    });
+    fireEvent.change(input, { target: { value: "First question" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    const history = within(
+      screen.getByRole("complementary", { name: COPY.history }),
+    );
+    const newConversation = history.getByRole<HTMLButtonElement>("button", {
+      name: COPY.newSession,
+    });
+    expect(newConversation.disabled).toBe(true);
+    fireEvent.change(input, { target: { value: "Next draft" } });
+    fail(new Error("The engine could not start research."));
+    fireEvent.click(await screen.findByRole("button", { name: /try again/i }));
+    await waitFor(() => {
+      expect(asked).toHaveLength(2);
+    });
+    expect(asked[1]).toMatchObject({ body: { question: "First question" } });
+    expect(input.value).toBe("Next draft");
+  });
+
+  it("shows a stopped state when a running record has no live task", async () => {
+    engine({ status: "running", taskMissing: true });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "BTC trend" }));
+    expect(await screen.findByText(/Research was interrupted/)).toBeTruthy();
+    expect(
+      screen.queryByRole("progressbar", { name: "Research progress" }),
+    ).toBeNull();
+  });
+
   it("uses the engine's live description while collecting evidence", async () => {
     engine({ status: "running" });
     useSystem.getState().setTaskMessage("t1", "Collecting evidence.");
@@ -303,6 +371,19 @@ describe("Research screen", () => {
     });
     expect(within(panel).getByText(/gap:2/)).toBeTruthy();
     expect(within(panel).getByText(/binance/)).toBeTruthy();
+    expect(panel.closest("li")?.textContent).toContain("The close rose.");
+    fireEvent.click(within(panel).getByRole("button", { name: COPY.close }));
+    expect(document.activeElement).toBe(
+      within(article).getByRole("button", { name: "Evidence E1" }),
+    );
+  });
+
+  it("shows a recoverable error when clipboard access fails", async () => {
+    engine({ report: REPORT });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "BTC trend" }));
+    fireEvent.click(await screen.findByRole("button", { name: COPY.exportMd }));
+    expect(await screen.findByText(/Could not copy the report/)).toBeTruthy();
   });
 
   it("labels a local report", async () => {

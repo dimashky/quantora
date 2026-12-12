@@ -144,13 +144,21 @@ export function useScan() {
       post.mutate(body);
     },
     startError: post.error,
-    starting: post.isPending,
+    starting: post.isPending || (followId !== undefined && taskQuery.isPending),
+    trackingError:
+      followId !== undefined && task === undefined ? taskQuery.error : null,
+    retryTracking: () => {
+      void taskQuery.refetch();
+    },
     task,
     active,
     finished: task !== undefined && TERMINAL_STATES.has(task.state),
     config,
     progressText: message ?? null,
     origin,
+    actionPending: taskAction.isPending,
+    actionError:
+      taskAction.variables?.id === followId ? taskAction.error : null,
     act: (action: "pause" | "resume" | "cancel") => {
       if (followId !== undefined) taskAction.mutate({ id: followId, action });
     },

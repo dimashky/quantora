@@ -285,6 +285,8 @@ test("the import wizard runs by keyboard only", async ({ page }) => {
   const firstTab = settingsTabs(page).getByRole("tab", { name: "Settings" });
   await tabTo(page, firstTab);
   await page.keyboard.press("End");
+  await expectRing(settingsTabs(page).getByRole("tab", { name: "Logs" }));
+  await page.keyboard.press("ArrowLeft");
   await expectRing(settingsTabs(page).getByRole("tab", { name: "Data" }));
   await page.keyboard.press("Enter");
   const providers = page.getByRole("tab", { name: "Providers" });

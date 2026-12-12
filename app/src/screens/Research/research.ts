@@ -112,8 +112,11 @@ export function useRun(id: string | null) {
       }),
     enabled: ready && id !== null,
     refetchInterval: (query) => {
-      const status = query.state.data?.run.status;
-      return typeof status === "string" && TERMINAL.has(status) ? false : 1000;
+      const data = query.state.data;
+      const status = data?.run.status;
+      if (typeof status === "string" && TERMINAL.has(status)) return false;
+      if (status === "running" && data?.task_id === null) return false;
+      return 1000;
     },
   });
 }

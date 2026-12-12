@@ -103,7 +103,7 @@ function SyncForm() {
       aria-labelledby={`${id}-title`}
       onSubmit={onSubmit}
     >
-      <h2 id={`${id}-title`} className="q-data-heading">
+      <h2 id={`${id}-title`} className="q-data-heading q-workspace-heading">
         Start a sync
       </h2>
       {loadError !== null && loading ? (
@@ -323,7 +323,10 @@ function SyncTasks() {
   return (
     <section className="q-sync-tasks" aria-labelledby="sync-tasks-title">
       <header className="q-sync-tasks-head">
-        <h2 id="sync-tasks-title" className="q-data-heading">
+        <h2
+          id="sync-tasks-title"
+          className="q-data-heading q-workspace-heading"
+        >
           Tasks
         </h2>
         {total > SYNC_PAGE_SIZE ? (
@@ -473,7 +476,7 @@ function TaskRows({
           return (
             <li
               key={t.id}
-              className="q-sync-row"
+              className="q-sync-row q-current-row"
               data-attention={ATTENTION.has(t.state) || undefined}
               aria-current={t.id === focusId ? "true" : undefined}
               aria-setsize={items.length}

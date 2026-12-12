@@ -187,7 +187,7 @@ export function Export() {
         void onSubmit(e);
       }}
     >
-      <h2 id={`${id}-title`} className="q-data-heading">
+      <h2 id={`${id}-title`} className="q-data-heading q-workspace-heading">
         Export bars
       </h2>
       <p className="q-data-quiet q-import-lede">

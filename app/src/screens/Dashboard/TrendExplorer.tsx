@@ -33,17 +33,17 @@ export function TrendExplorer({ items }: { items: WatchlistItem[] }) {
 
   return (
     <section
-      className="q-dash-section q-dash-trend"
+      className="q-dash-section q-dash-trend q-workspace-panel"
       aria-labelledby="dash-trend"
     >
-      <div className="q-dash-section-head">
+      <div className="q-dash-section-head q-workspace-header">
         <div>
-          <h2 id="dash-trend" className="q-dash-heading">
+          <h2 id="dash-trend" className="q-dash-heading q-workspace-heading">
             Trend explorer
           </h2>
           <p className="q-dash-sub">Saved daily closes, split-adjusted</p>
         </div>
-        <div className="q-dash-head-actions">
+        <div className="q-dash-head-actions q-workspace-actions">
           <select
             className="q-dash-select"
             aria-label="Chart symbol"

@@ -3,6 +3,7 @@ import {
   ChartSpline,
   Cpu,
   Database,
+  FileText,
   Gauge,
   Layers,
   List,
@@ -23,5 +24,6 @@ export const SCREEN_ICONS: Readonly<Record<Screen, LucideIcon>> = {
   lab: ChartSpline,
   models: Layers,
   system: Cpu,
+  logs: FileText,
   settings: Settings2,
 };

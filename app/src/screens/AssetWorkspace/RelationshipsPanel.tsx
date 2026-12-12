@@ -177,7 +177,10 @@ function Result({
           names={names}
           values={d.spearman}
         />
-        <table className="q-stats-table" aria-label="Bars used">
+        <table
+          className="q-stats-table q-workspace-table"
+          aria-label="Bars used"
+        >
           <thead>
             <tr>
               <th scope="col">Instrument</th>
@@ -245,7 +248,10 @@ function Matrix({
       role="region"
       aria-label={`${label}, scrollable`}
     >
-      <table className="q-stats-table q-struct-table" aria-label={label}>
+      <table
+        className="q-stats-table q-struct-table q-workspace-table"
+        aria-label={label}
+      >
         <thead>
           <tr>
             <th scope="col">
@@ -313,7 +319,7 @@ function PairBlock({ pair, label }: { pair: Pair; label: string }) {
         aria-label="Correlation, recent and before, scrollable"
       >
         <table
-          className="q-stats-table q-struct-table q-stacked"
+          className="q-stats-table q-struct-table q-stacked q-workspace-table"
           aria-label="Correlation, recent and before"
         >
           <thead>

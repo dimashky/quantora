@@ -180,7 +180,11 @@ export function VirtualGrid<T>({
         aria-rowcount={total + 1}
       >
         <div role="rowgroup" className="q-grid-headgroup">
-          <div className="q-grid-row q-grid-head" role="row" aria-rowindex={1}>
+          <div
+            className="q-grid-row q-grid-head q-table-heading"
+            role="row"
+            aria-rowindex={1}
+          >
             {columns.map((c) => (
               <span
                 key={c.label}

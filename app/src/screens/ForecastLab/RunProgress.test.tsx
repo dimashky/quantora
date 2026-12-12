@@ -27,6 +27,16 @@ function task(patch: Partial<TaskRecord>): TaskRecord {
 }
 
 describe("forecast run progress", () => {
+  it("indicates that the task status is loading before the first update", () => {
+    render(
+      <RunProgress name="Forecast" task={undefined} message={undefined} />,
+    );
+    expect(screen.getByRole("status").textContent).toContain(COPY.checkRun);
+    expect(screen.getByRole("progressbar").hasAttribute("aria-valuenow")).toBe(
+      false,
+    );
+  });
+
   it("shows the model stage and the percent while the run is going", () => {
     render(
       <RunProgress

@@ -5,8 +5,14 @@
 
 import "./lab.css";
 
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import {
+  type UseQueryResult,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { ChevronRight, History, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 
 import { ActivityMark, LoadingStatus } from "../../shared/Activity";
 import { Button } from "../../design/primitives";
@@ -16,14 +22,15 @@ import { queryKeys } from "../../engine/queries";
 import type { components } from "../../engine/schema";
 import { useInstruments } from "../../shared/instruments";
 import { useSettings } from "../../shared/settings";
-import { ErrorState } from "../../shared/states";
+import { EmptyState, ErrorState } from "../../shared/states";
 import { zoneFor } from "../../shared/time";
 import { ensureInstrument } from "../../shared/symbols";
 import { useEngineStatus } from "../../state/engineStatus";
 import { useSystem } from "../../state/system";
 import { useUi } from "../../state/ui";
 import { COPY } from "../forecastCopy";
-import { BASELINES, type CapModel } from "../labDefaults";
+import { BASELINES, LAB_TIMEFRAMES, type CapModel } from "../labDefaults";
+import { formatDateTime } from "../AssetWorkspace/format";
 import { TERMINAL_STATES } from "../Data/data";
 import { displayPoints, summaryLines } from "../summaryLines";
 import { LabChart, type LabSeries } from "./LabChart";
@@ -67,27 +74,20 @@ function metricNumber(
   return typeof value === "number" ? value : null;
 }
 
-const TIMEFRAMES = new Set<string>([
-  "1m",
-  "5m",
-  "15m",
-  "30m",
-  "1h",
-  "4h",
-  "1D",
-  "1W",
-  "1M",
-]);
-
 function isTimeframe(value: string): value is Timeframe {
-  return TIMEFRAMES.has(value);
+  return (LAB_TIMEFRAMES as readonly string[]).includes(value);
+}
+
+function combineDetails(results: UseQueryResult<ForecastDetail>[]) {
+  return results.map(({ data, error, refetch }) => ({ data, error, refetch }));
 }
 
 function sessionMode(value: unknown): "all" | "regular" {
-  return value === "all" ? "all" : "regular";
+  return value === "regular" ? "regular" : "all";
 }
 
 function distributionLabel(value: string): string {
+  if (value === "point") return COPY.pointEstimate;
   if (value === "quantiles") return COPY.quantileLevels;
   if (value === "sample_paths") return COPY.samplePaths;
   return value;
@@ -105,6 +105,13 @@ function stillRunning(state: TaskRecord["state"] | undefined): boolean {
   return state === undefined || !TERMINAL_STATES.has(state);
 }
 
+// A task request can finish with an older snapshot than the last socket event.
+function taskPollInterval(query: {
+  state: { data: TaskRecord | undefined };
+}): number | false {
+  return stillRunning(query.state.data?.state) ? 1000 : false;
+}
+
 function asModel(model: ModelStatus): CapModel {
   return {
     id: model.id,
@@ -113,6 +120,11 @@ function asModel(model: ModelStatus): CapModel {
     max_horizon: model.max_horizon,
     uses_volume: model.uses_volume,
     outputs: model.outputs,
+    unavailable: !model.environment_ready
+      ? COPY.environment
+      : !model.installed
+        ? COPY.states.not_installed
+        : undefined,
   };
 }
 
@@ -151,6 +163,7 @@ export function ForecastLab() {
   });
 
   const [slots, setSlots] = useState<{ modelId: string; taskId: string }[]>([]);
+  const [storedId, setStoredId] = useState<string | null>(null);
   const [evalTask, setEvalTask] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -167,25 +180,44 @@ export function ForecastLab() {
           signal,
         }),
       enabled: ready,
+      refetchInterval: taskPollInterval,
     })),
   });
   const forecastIds = taskQueries.map((query) =>
     taskResultId(query.data, "run_id"),
   );
+  const completedForecasts = forecastIds.filter((id) => id !== null).length;
+  useEffect(() => {
+    if (completedForecasts > 0) {
+      void qc.invalidateQueries({
+        queryKey: queryKeys.forecasts(),
+        exact: true,
+      });
+    }
+  }, [completedForecasts, qc]);
+  const visibleIds =
+    storedId === null
+      ? [...new Set(forecastIds.filter((id): id is string => id !== null))]
+      : [storedId];
   const detailQueries = useQueries({
-    queries: forecastIds.map((id) => ({
-      queryKey: queryKeys.forecast(id ?? ""),
+    combine: combineDetails,
+    queries: visibleIds.map((id) => ({
+      queryKey: queryKeys.forecast(id),
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         api("get", "/forecasts/{forecast_id}", {
-          path: { forecast_id: id ?? "" },
+          path: { forecast_id: id },
           signal,
         }),
-      enabled: ready && id !== null,
+      enabled: ready,
     })),
   });
-  const details = detailQueries
-    .map((query) => query.data)
-    .filter((detail): detail is ForecastDetail => detail !== undefined);
+  const details = useMemo(
+    () =>
+      detailQueries.flatMap((query, colorIndex) =>
+        query.data === undefined ? [] : [{ detail: query.data, colorIndex }],
+      ),
+    [detailQueries],
+  );
 
   const evalQuery = useQuery({
     queryKey: queryKeys.tasks.detail(evalTask ?? ""),
@@ -195,6 +227,7 @@ export function ForecastLab() {
         signal,
       }),
     enabled: ready && evalTask !== null,
+    refetchInterval: taskPollInterval,
   });
   const evaluationId = taskResultId(evalQuery.data, "evaluation_id");
   const evaluation = useQuery({
@@ -207,7 +240,9 @@ export function ForecastLab() {
     enabled: ready && evaluationId !== null,
   });
 
-  const first = details[0];
+  const evaluationError = evalQuery.error ?? evaluation.error;
+
+  const first = details[0]?.detail;
   const contextInstrument = instruments.data?.find(
     (item) => item.id === first?.instrument_id,
   );
@@ -224,7 +259,15 @@ export function ForecastLab() {
           instrumentId: first.instrument_id,
           tf: first.tf,
           source: first.source,
-          sessions: sessionMode(first.evidence.sessions),
+          sessions: sessionMode(
+            first.evidence.sessions ?? first.request.sessions,
+          ),
+          adjust:
+            first.evidence.adjust === "raw" ||
+            (first.evidence.adjust === undefined &&
+              first.request.adjust === "raw")
+              ? ("raw" as const)
+              : ("split" as const),
           limit:
             typeof first.evidence.context_bars === "number"
               ? first.evidence.context_bars
@@ -251,7 +294,7 @@ export function ForecastLab() {
           instrumentId: contextArgs.instrumentId,
           tf: contextArgs.tf,
           source: contextArgs.source,
-          adjust: "split",
+          adjust: contextArgs.adjust,
           sessions: contextArgs.sessions,
           limit: contextArgs.limit,
           start: contextArgs.start,
@@ -290,7 +333,7 @@ export function ForecastLab() {
             instrument.tz,
             first.tf,
           );
-    for (const detail of details) {
+    for (const { detail, colorIndex } of details) {
       const lines = summaryLines({
         distribution: detail.distribution,
         channels: detail.channels,
@@ -299,9 +342,11 @@ export function ForecastLab() {
       });
       const seed = contextLine?.points.at(-1)?.time;
       for (const line of lines) {
+        if (detail.distribution === "point" && line.role !== "middle") continue;
         out.push({
-          label: `${detail.model_name} ${line.label}`,
+          label: `${detail.model_name} ${detail.distribution === "point" ? COPY.pointEstimate : line.label}`,
           role: line.role,
+          colorIndex,
           points: displayPoints(
             detail.ts_future,
             line.values,
@@ -310,18 +355,21 @@ export function ForecastLab() {
           ),
         });
       }
-      const recorded = detail.outcomes.flatMap((point) =>
-        point.pending || point.close === null
-          ? []
-          : [{ time: point.ts, value: point.close }],
+      // Align every outcome with the same shifted timeline used for the projection.
+      const closes = new Map(
+        detail.outcomes.flatMap((point) =>
+          point.pending || point.close === null
+            ? []
+            : [[point.ts, point.close] as const],
+        ),
       );
-      if (recorded.length > 0) {
+      if (closes.size > 0 && !out.some((item) => item.role === "recorded")) {
         out.push({
-          label: `${detail.model_name} ${COPY.recordedClose}`,
+          label: COPY.recordedClose,
           role: "recorded",
           points: displayPoints(
-            recorded.map((point) => point.time),
-            recorded.map((point) => point.value),
+            detail.ts_future,
+            detail.ts_future.map((ts) => closes.get(ts) ?? Number.NaN),
             zone,
             seed === undefined ? undefined : seed * 1000,
           ),
@@ -341,17 +389,25 @@ export function ForecastLab() {
     setKind("run");
     setBusy(true);
     setError(null);
+    const next: { modelId: string; taskId: string }[] = [];
     try {
-      const next: { modelId: string; taskId: string }[] = [];
       for (const body of bodies) {
         const accepted = await api("post", "/forecasts", { body });
         next.push({ modelId: body.model_id, taskId: accepted.task_id });
       }
-      setSlots(next);
-      void qc.invalidateQueries({ queryKey: queryKeys.forecasts() });
     } catch (err) {
-      setError(err instanceof Error ? err : new Error(COPY.loading));
+      setError(
+        err instanceof Error ? err : new Error(COPY.startForecastFailed),
+      );
     } finally {
+      if (next.length > 0) {
+        setSlots(next);
+        setStoredId(null);
+        void qc.invalidateQueries({
+          queryKey: queryKeys.forecasts(),
+          exact: true,
+        });
+      }
       setBusy(false);
     }
   };
@@ -364,7 +420,9 @@ export function ForecastLab() {
       const accepted = await api("post", "/evaluations", { body });
       setEvalTask(accepted.task_id);
     } catch (err) {
-      setError(err instanceof Error ? err : new Error(COPY.loading));
+      setError(
+        err instanceof Error ? err : new Error(COPY.startComparisonFailed),
+      );
     } finally {
       setBusy(false);
     }
@@ -380,20 +438,30 @@ export function ForecastLab() {
     try {
       await api("post", "/forecasts/clear");
       setSlots([]);
+      setStoredId(null);
       setConfirmClear(false);
-      void qc.invalidateQueries({ queryKey: queryKeys.forecasts() });
+      qc.setQueryData(queryKeys.forecasts(), []);
+      void qc.invalidateQueries({
+        queryKey: queryKeys.forecasts(),
+        exact: true,
+      });
     } catch (err) {
-      setError(err instanceof Error ? err : new Error(COPY.clearing));
+      setError(err instanceof Error ? err : new Error(COPY.clearFailed));
     } finally {
       setClearing(false);
     }
   };
 
   const messages = useSystem((s) => s.taskMessages);
-  const forecastPending =
-    slots.length > 0 &&
-    slots.some((_, index) => stillRunning(taskQueries[index]?.data?.state));
-  const walkPending = evalTask !== null && stillRunning(evalQuery.data?.state);
+  const forecastPending = taskQueries.some(
+    (query) =>
+      stillRunning(query.data?.state) &&
+      (query.data !== undefined || !query.isError),
+  );
+  const walkPending =
+    evalTask !== null &&
+    stillRunning(evalQuery.data?.state) &&
+    (evalQuery.data !== undefined || !evalQuery.isError);
   const inFlight = busy || forecastPending || walkPending;
   const pending =
     walkPending || (busy && kind === "compare")
@@ -404,11 +472,20 @@ export function ForecastLab() {
   const screenLoading = models.isLoading || instruments.isLoading;
   const catalog = (models.data?.models ?? []).map(asModel);
   const quantile = details.some(
-    (detail) => detail.distribution === "quantiles",
+    ({ detail }) => detail.distribution === "quantiles",
   );
-  const estimate = details.some(
-    (detail) => detail.evidence.kind === "statistical_estimate",
+  const samplePaths = details.some(
+    ({ detail }) => detail.distribution === "sample_paths",
   );
+  const caveats = [
+    ...new Set(
+      details.flatMap(({ detail }) =>
+        stringList(detail.evidence, "caveats").filter(
+          (line) => line !== COPY.agreement,
+        ),
+      ),
+    ),
+  ];
   const loadError = instruments.error ?? models.error ?? status.error;
 
   return (
@@ -420,6 +497,7 @@ export function ForecastLab() {
             retry={() => {
               void instruments.refetch();
               void models.refetch();
+              void status.refetch();
             }}
           />
         ) : screenLoading ? (
@@ -437,8 +515,15 @@ export function ForecastLab() {
             initialTf={assetTf}
             initialSource={assetSource}
             busy={inFlight}
+            disabled={clearing || confirmClear}
             pending={pending}
-            coveragePending={coverageFor.isFetching}
+            coveragePending={
+              coverageFor.isFetching && coverageFor.data === undefined
+            }
+            coverageError={coverageFor.error}
+            onRetryCoverage={() => {
+              void coverageFor.refetch();
+            }}
             onInstrument={setPickedId}
             onPickSymbol={async (hit) => {
               const id = await ensureInstrument(hit);
@@ -460,117 +545,55 @@ export function ForecastLab() {
         )}
       </aside>
       <div className="q-lab-main">
-        {error ? (
-          <ErrorState
-            error={error}
-            retry={() => {
-              setError(null);
-            }}
-          />
-        ) : null}
+        {error ? <ErrorState error={error} /> : null}
         {slots.some((_, index) => {
           const task = taskQueries[index]?.data;
-          const runId = taskResultId(task, "run_id");
-          return (
-            runId === null || !details.some((detail) => detail.id === runId)
-          );
+          return taskResultId(task, "run_id") === null;
         }) ? (
           <ul className="q-lab-runs">
             {slots.map((slot, index) => {
-              const task = taskQueries[index]?.data;
-              const runId = taskResultId(task, "run_id");
-              if (
-                runId !== null &&
-                details.some((detail) => detail.id === runId)
-              )
+              const query = taskQueries[index];
+              if (!query || taskResultId(query.data, "run_id") !== null)
                 return null;
               return (
                 <li key={slot.taskId}>
-                  <RunProgress
-                    name={displayName(slot.modelId, catalog)}
-                    task={task}
-                    message={messages[slot.taskId]}
-                  />
+                  {query.isError ? (
+                    <ErrorState
+                      error={query.error}
+                      retry={() => {
+                        void query.refetch();
+                      }}
+                    />
+                  ) : (
+                    <RunProgress
+                      name={displayName(slot.modelId, catalog)}
+                      task={query.data}
+                      message={messages[slot.taskId]}
+                    />
+                  )}
                 </li>
               );
             })}
           </ul>
         ) : null}
-        {series.length === 0 ? (
-          <div
-            className="q-lab-chart q-lab-chart-wait"
-            data-active={inFlight || screenLoading || undefined}
-          >
-            <div className="q-lab-chart-wait-copy">
-              {inFlight || screenLoading ? (
-                <>
-                  <svg
-                    viewBox="0 0 192 54"
-                    className="q-lab-chart-preview"
-                    aria-hidden="true"
-                  >
-                    <path d="M2 42 23 34 42 38 63 27 79 29 96 23" />
-                    <path
-                      className="q-lab-chart-preview-fan"
-                      d="M96 23 Q140 16 190 3 V50 Q144 33 96 23 Z"
-                    />
-                    <path
-                      className="q-lab-chart-preview-line"
-                      d="M96 23 Q145 20 190 18"
-                    />
-                  </svg>
-                  <p className="q-lab-note q-activity-line" role="status">
-                    <ActivityMark />
-                    {inFlight ? COPY.drawingWhenReady : COPY.loading}
-                  </p>
-                </>
-              ) : (
-                <p className="q-lab-note">{COPY.labEmpty}</p>
-              )}
-            </div>
-          </div>
-        ) : (
-          <LabChart series={series} />
-        )}
-        {details.length > 1 ||
-        quantile ||
-        estimate ||
-        details.some((detail) =>
-          detail.outcomes.some((point) => point.pending),
-        ) ||
-        details.some(
-          (detail) => stringList(detail.evidence, "caveats").length > 0,
-        ) ? (
-          <div className="q-lab-notes">
-            {details.length > 1 ? (
-              <p className="q-lab-note">{COPY.agreement}</p>
-            ) : null}
-            {quantile ? (
-              <p className="q-lab-note">
-                {COPY.quantileChart} {COPY.quantileNote} {COPY.noCandles}
-              </p>
-            ) : null}
-            {estimate ? <p className="q-lab-note">{COPY.statistical}</p> : null}
-            {details.flatMap((detail) =>
-              stringList(detail.evidence, "caveats").map((line) => (
-                <p key={`${detail.id}:${line}`} className="q-lab-note">
-                  {line}
-                </p>
-              )),
-            )}
-            {details.some((detail) =>
-              detail.outcomes.some((point) => point.pending),
-            ) ? (
-              <p className="q-lab-note">{COPY.pendingBlank}</p>
-            ) : null}
-          </div>
-        ) : null}
+
         {evalTask !== null && evaluation.data === undefined ? (
-          <RunProgress
-            name={COPY.compare}
-            task={evalQuery.data}
-            message={messages[evalTask]}
-          />
+          evaluationError ? (
+            <ErrorState
+              error={evaluationError}
+              retry={() => {
+                void (evalQuery.error
+                  ? evalQuery.refetch()
+                  : evaluation.refetch());
+              }}
+            />
+          ) : (
+            <RunProgress
+              name={COPY.compare}
+              task={evalQuery.data}
+              message={messages[evalTask]}
+            />
+          )
         ) : null}
         {evaluation.data ? (
           <WalkReadout
@@ -580,43 +603,242 @@ export function ForecastLab() {
             status={evaluation.data.status}
           />
         ) : null}
-        <div className="q-lab-history-head">
-          <h2 className="q-lab-heading">{COPY.history}</h2>
-          {(history.data ?? []).length > 0 ? (
-            <Button
-              type="button"
-              variant={confirmClear ? "destructive" : "quiet"}
-              aria-busy={clearing}
-              disabled={clearing}
-              onClick={() => {
-                void clearHistory();
+
+        <section
+          className="q-lab-panel q-workspace-panel"
+          aria-labelledby="lab-chart-heading"
+        >
+          <header className="q-lab-panel-head q-workspace-header">
+            <div>
+              <h2
+                id="lab-chart-heading"
+                tabIndex={-1}
+                className="q-lab-heading q-workspace-heading"
+              >
+                {COPY.chart}
+              </h2>
+              {first ? (
+                <p className="q-lab-note q-lab-chart-meta">
+                  <strong>
+                    {contextInstrument?.symbol ??
+                      `#${String(first.instrument_id)}`}
+                  </strong>
+                  <span>{first.tf}</span>
+                  {first.source ? <span>{first.source}</span> : null}
+                  {storedId !== null ? <span>{COPY.savedRun}</span> : null}
+                </p>
+              ) : null}
+            </div>
+            {storedId !== null ? (
+              <Button
+                size="compact"
+                onClick={() => {
+                  setStoredId(null);
+                }}
+              >
+                {COPY.latestRun}
+              </Button>
+            ) : null}
+          </header>
+          {detailQueries.map((query, index) =>
+            query.error ? (
+              <ErrorState
+                key={visibleIds[index]}
+                error={query.error}
+                retry={() => {
+                  void query.refetch();
+                }}
+              />
+            ) : null,
+          )}
+          {contextPage.error ? (
+            <ErrorState
+              error={contextPage.error}
+              retry={() => {
+                void contextPage.refetch();
               }}
-            >
-              {clearing
-                ? COPY.clearing
-                : confirmClear
-                  ? COPY.clearConfirm
-                  : COPY.clearAsk}
-            </Button>
+            />
           ) : null}
-        </div>
-        {confirmClear ? <p className="q-lab-note">{COPY.clearNote}</p> : null}
-        {history.isLoading ? (
-          <LoadingStatus className="q-lab-note" label={COPY.loading} />
-        ) : (history.data ?? []).length === 0 ? (
-          <p className="q-lab-note">{COPY.noForecasts}</p>
-        ) : (
-          <ul className="q-lab-history">
-            {(history.data ?? []).map((row) => (
-              <li key={row.id} className="q-lab-history-row">
-                <span className="q-lab-history-name">{row.model_name}</span>
-                <span className="q-lab-note">
-                  {row.tf}. {distributionLabel(row.distribution)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+          {series.some((item) => item.points.length > 0) ? (
+            <LabChart series={series} />
+          ) : (
+            <div className="q-lab-chart q-lab-chart-wait">
+              <div className="q-lab-chart-wait-copy">
+                <svg
+                  viewBox="0 0 192 54"
+                  className="q-lab-chart-preview"
+                  aria-hidden="true"
+                >
+                  <path d="M2 42 23 34 42 38 63 27 79 29 96 23" />
+                  <path
+                    className="q-lab-chart-preview-fan"
+                    d="M96 23 Q140 16 190 3 V50 Q144 33 96 23 Z"
+                  />
+                  <path
+                    className="q-lab-chart-preview-line"
+                    d="M96 23 Q145 20 190 18"
+                  />
+                </svg>
+                {(storedId === null && pending === "run") ||
+                screenLoading ||
+                detailQueries.some(
+                  (query) => query.data === undefined && !query.error,
+                ) ? (
+                  <p className="q-lab-note q-activity-line" role="status">
+                    <ActivityMark />
+                    {storedId === null && pending === "run"
+                      ? COPY.drawingWhenReady
+                      : COPY.resultLoading}
+                  </p>
+                ) : (
+                  <>
+                    <strong>{COPY.noChart}</strong>
+                    <p className="q-lab-note">{COPY.labEmpty}</p>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+          {details.length > 0 ? (
+            <div className="q-lab-notes">
+              {quantile || samplePaths ? (
+                <p className="q-lab-note">
+                  {quantile ? COPY.intervalLines : COPY.sampleRange}
+                </p>
+              ) : null}
+              {details.length > 1 ? (
+                <p className="q-lab-note">{COPY.agreement}</p>
+              ) : null}
+              {quantile ? (
+                <p className="q-lab-note">
+                  {COPY.quantileChart} {COPY.quantileNote} {COPY.noCandles}
+                </p>
+              ) : null}
+              {caveats.map((line) => (
+                <p key={line} className="q-lab-note">
+                  {line}
+                </p>
+              ))}
+              {details.some(({ detail }) =>
+                detail.outcomes.some((point) => point.pending),
+              ) ? (
+                <p className="q-lab-note">{COPY.pendingBlank}</p>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+
+        <section
+          className="q-lab-panel q-workspace-panel"
+          aria-labelledby="lab-history-heading"
+        >
+          <header className="q-lab-panel-head q-workspace-header">
+            <h2
+              id="lab-history-heading"
+              className="q-lab-heading q-lab-icon-heading q-workspace-heading"
+            >
+              <History size={17} aria-hidden="true" /> {COPY.history}
+              {history.data?.length ? (
+                <span className="q-lab-count">{history.data.length}</span>
+              ) : null}
+            </h2>
+            {!confirmClear && history.data?.length ? (
+              <Button
+                variant="quiet"
+                size="compact"
+                icon={Trash2}
+                disabled={inFlight}
+                onClick={() => {
+                  void clearHistory();
+                }}
+              >
+                {COPY.clearAsk}
+              </Button>
+            ) : null}
+          </header>
+          {confirmClear ? (
+            <div className="q-lab-clear">
+              <p className="q-lab-note">{COPY.clearNote}</p>
+              <Button
+                size="compact"
+                disabled={clearing}
+                onClick={() => {
+                  setConfirmClear(false);
+                }}
+              >
+                {COPY.clearCancel}
+              </Button>
+              <Button
+                size="compact"
+                variant="destructive"
+                aria-busy={clearing}
+                disabled={clearing || inFlight}
+                onClick={() => {
+                  void clearHistory();
+                }}
+              >
+                {clearing ? COPY.clearing : COPY.clearConfirm}
+              </Button>
+            </div>
+          ) : null}
+          {history.error ? (
+            <ErrorState
+              error={history.error}
+              retry={() => {
+                void history.refetch();
+              }}
+            />
+          ) : history.isLoading ? (
+            <LoadingStatus
+              className="q-lab-panel-body q-lab-note"
+              label={COPY.loading}
+            />
+          ) : !history.data?.length ? (
+            <div className="q-lab-panel-body">
+              <EmptyState title={COPY.noForecasts} />
+            </div>
+          ) : (
+            <ul className="q-lab-history">
+              {history.data.map((row) => (
+                <li key={row.id}>
+                  <button
+                    type="button"
+                    className="q-lab-history-row"
+                    aria-pressed={storedId === row.id}
+                    disabled={clearing}
+                    onClick={() => {
+                      setStoredId(row.id);
+                      document.getElementById("lab-chart-heading")?.focus();
+                    }}
+                  >
+                    <span className="q-lab-history-name">
+                      <strong>
+                        {instruments.data?.find(
+                          (instrument) => instrument.id === row.instrument_id,
+                        )?.symbol ?? `#${String(row.instrument_id)}`}
+                      </strong>
+                      <span>{row.model_name}</span>
+                    </span>
+                    <span className="q-lab-note">
+                      {row.tf} / {distributionLabel(row.distribution)}
+                    </span>
+                    <time
+                      className="q-lab-note"
+                      dateTime={new Date(row.created_at).toISOString()}
+                    >
+                      {formatDateTime(row.created_at)} UTC
+                    </time>
+                    <ChevronRight
+                      className="q-lab-history-chevron"
+                      size={16}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
     </section>
   );
@@ -639,25 +861,36 @@ function WalkReadout({
   const low = metricNumber(metrics, "interval_low");
   const high = metricNumber(metrics, "interval_high");
   return (
-    <section className="q-lab-walk" aria-label={COPY.walks}>
-      <h2 className="q-lab-heading">{COPY.walks}</h2>
+    <section
+      className="q-lab-walk q-workspace-panel"
+      aria-label={COPY.comparison}
+    >
+      <h2 className="q-lab-heading q-workspace-heading">{COPY.comparison}</h2>
       <p className="q-lab-note">
-        {status}. Origins {origins}.
+        {origins.toLocaleString()} {origins === 1 ? COPY.origin : COPY.origins}{" "}
+        · {status.replaceAll("_", " ")}
       </p>
       <p className="q-lab-note">{COPY.uncalibrated}</p>
       {smallSample ? <p className="q-lab-note">{COPY.smallSample}</p> : null}
       <dl className="q-lab-facts">
         <div className="q-lab-fact">
-          <dt>mae</dt>
+          <dt>{COPY.mae}</dt>
           <dd>{mae === null ? "—" : mae.toFixed(4)}</dd>
         </div>
         <div className="q-lab-fact">
-          <dt>rmse</dt>
+          <dt>{COPY.rmse}</dt>
           <dd>{rmse === null ? "—" : rmse.toFixed(4)}</dd>
         </div>
         <div className="q-lab-fact">
-          <dt>coverage</dt>
-          <dd>{coverage === null ? "—" : coverage.toFixed(2)}</dd>
+          <dt>{COPY.coverageMetric}</dt>
+          <dd>
+            {coverage === null
+              ? "—"
+              : new Intl.NumberFormat(undefined, {
+                  style: "percent",
+                  maximumFractionDigits: 1,
+                }).format(coverage)}
+          </dd>
         </div>
       </dl>
       {low !== null && high !== null ? (

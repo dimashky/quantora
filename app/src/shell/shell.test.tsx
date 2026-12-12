@@ -373,19 +373,24 @@ describe("Rail", () => {
         expect(await within(main).findByLabelText("Dashboard")).toBeTruthy();
         continue;
       }
+      if (name === "Settings") {
+        expect(
+          await within(main).findByRole("heading", { name: "Resources" }),
+        ).toBeTruthy();
+        continue;
+      }
       const text = {
         Asset: "Asset workspace",
         Watchlists: "Watchlists screen",
         Scanner: "Scanner screen",
         Research: "Research screen",
         "Forecast Lab": "Forecast Lab screen",
-        Settings: "Resources",
       }[name];
       if (text) expect(await within(main).findByText(text)).toBeTruthy();
     }
   });
 
-  it("opens Data, Models, and System under the same Settings entry", async () => {
+  it("groups Data, Models, System, and Logs under the same Settings entry", async () => {
     const user = userEvent.setup();
     ready();
     wrap(<Layout />);
@@ -397,7 +402,7 @@ describe("Rail", () => {
       within(tablist)
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
-    ).toEqual(["Settings", "Models", "System", "Data"]);
+    ).toEqual(["Settings", "Models", "System", "Data", "Logs"]);
 
     const models = within(tablist).getByRole("tab", { name: "Models" });
     within(tablist).getByRole("tab", { name: "Settings" }).focus();

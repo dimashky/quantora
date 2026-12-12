@@ -4,10 +4,15 @@ import { describe, expect, it } from "vitest";
 // jsdom applies no layout, so the dashboard's spacing rules are pinned in the stylesheet.
 const css = readFileSync(new URL("./dashboard.css", import.meta.url), "utf8");
 
-function rule(selector: string): string {
-  const at = css.indexOf(`\n${selector} {`);
+const shared = readFileSync(
+  new URL("../../design/workspace.css", import.meta.url),
+  "utf8",
+);
+
+function rule(selector: string, stylesheet = css): string {
+  const at = stylesheet.indexOf(`\n${selector} {`);
   expect(at, selector).toBeGreaterThanOrEqual(0);
-  return css.slice(at, css.indexOf("}", at));
+  return stylesheet.slice(at, stylesheet.indexOf("}", at));
 }
 
 describe("dashboard layout", () => {
@@ -27,14 +32,14 @@ describe("dashboard layout", () => {
   });
 
   it("each section is a card", () => {
-    const section = rule(".q-dash-section");
+    const section = rule(".q-workspace-panel", shared);
     expect(section).toContain("border-radius: var(--q-radius)");
     expect(section).toContain("box-shadow: var(--q-elev-card)");
     expect(section).not.toContain("border-bottom");
   });
 
   it("headings read as titles, not captions", () => {
-    const heading = rule(".q-dash-heading");
+    const heading = rule(".q-workspace-heading", shared);
     expect(heading).toContain("font-size: var(--q-text-16)");
     expect(heading).toContain("color: var(--q-snow)");
   });

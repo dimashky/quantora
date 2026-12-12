@@ -22,15 +22,26 @@ export interface AddSymbolProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   list: Watchlist;
+  onCloseAutoFocus: (event: Event) => void;
 }
 
-export function AddSymbol({ open, onOpenChange, list }: AddSymbolProps) {
+export function AddSymbol({
+  open,
+  onOpenChange,
+  list,
+  onCloseAutoFocus,
+}: AddSymbolProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title="Add a symbol"
-        description={`Search the saved symbol list. Symbols you pick join ${list.name}.`}
+        description={
+          <>
+            Add symbols to <strong>{list.name}</strong>.
+          </>
+        }
         className="q-wl-add"
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         {/* Mounted only while open, so each opening starts with an empty search. */}
         {open && (
@@ -95,7 +106,7 @@ function Search({ list, close }: { list: Watchlist; close: () => void }) {
           setNotice("");
           add.reset();
         }}
-        prompt="Type a symbol or a name to search the saved symbol list."
+        prompt="Search by ticker or company name."
         empty={(q) => (
           <EmptyState
             title={`No saved symbol matches “${q}”`}
@@ -114,7 +125,7 @@ function Search({ list, close }: { list: Watchlist; close: () => void }) {
       />
       <div className="q-wl-add-foot">
         <span className="q-wl-notice" role="status">
-          {notice}
+          {add.isPending ? "Adding symbol…" : notice}
         </span>
         <Button onClick={close}>Done</Button>
       </div>

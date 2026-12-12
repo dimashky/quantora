@@ -79,7 +79,11 @@ export function Onboarding() {
         <p className="q-ob-progress">
           {`Step ${String(step + 1)} of ${String(STEPS.length)}`}
         </p>
-        <h2 ref={headingRef} tabIndex={-1} className="q-ob-title">
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="q-ob-title q-workspace-heading"
+        >
           {title}
         </h2>
         <div key={step} className="q-ob-body q-result-arrive">
@@ -103,7 +107,7 @@ export function Onboarding() {
           )}
         </div>
         {save.error !== null && <ErrorState error={save.error} />}
-        <div className="q-ob-nav">
+        <div className="q-ob-nav q-workspace-header">
           <Button
             icon={ArrowLeft}
             disabled={step === 0}

@@ -147,7 +147,7 @@ export function Tasks() {
           No tasks yet — Sync a symbol or Import a file from the Data screen
         </p>
       ) : (
-        <table className="q-tasks" aria-label="Tasks">
+        <table className="q-tasks q-workspace-table" aria-label="Tasks">
           <tbody>
             {items.map((t) => {
               const note = messages[t.id] ?? t.error?.message ?? t.notes.at(-1);

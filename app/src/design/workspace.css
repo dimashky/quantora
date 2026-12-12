@@ -1,0 +1,116 @@
+/* Shared screen patterns. Screen styles own placement, scrolling, and content layout. */
+.q-workspace-heading {
+  margin: 0;
+  color: var(--q-snow);
+  font-size: var(--q-text-16);
+  line-height: var(--q-leading-16);
+  font-weight: 600;
+}
+
+.q-workspace-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--q-space-3);
+  min-width: 0;
+}
+
+.q-workspace-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--q-space-2);
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+.q-workspace-note {
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+}
+
+.q-workspace-panel {
+  min-width: 0;
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius);
+  background: var(--q-deep-slate);
+  box-shadow: var(--q-elev-card);
+}
+
+:where(.q-input) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  height: var(--q-control-height);
+  padding-inline: var(--q-space-2);
+  border: 1px solid var(--q-control-border);
+  border-radius: var(--q-radius);
+  background-color: var(--q-night);
+  color: var(--q-snow);
+  font: inherit;
+}
+
+.q-input--compact {
+  height: var(--q-control-compact);
+}
+
+.q-input[aria-invalid="true"] {
+  border-color: var(--q-amber);
+}
+
+:where(.q-input)::placeholder {
+  color: var(--q-mist);
+}
+
+.q-workspace-tabs.q-tabs-list {
+  flex: none;
+  flex-wrap: wrap;
+  padding-inline: var(--q-page-gutter);
+  background: var(--q-deep-slate);
+}
+
+.q-workspace-tabs .q-tabs-trigger {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--q-space-2);
+  height: var(--q-control-height);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.q-workspace-tabs .q-tabs-trigger[data-state="active"] {
+  color: var(--q-accent);
+}
+
+.q-workspace-tabs .q-tabs-trigger::after {
+  bottom: 0;
+  background: var(--q-accent);
+}
+
+:where(.q-table-scroll) {
+  min-width: 0;
+  max-width: 100%;
+  overflow: auto;
+}
+
+:where(.q-table-heading, .q-workspace-table thead th) {
+  background: var(--q-raised);
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
+  font-weight: 500;
+}
+
+.q-workspace-table {
+  font-variant-numeric: tabular-nums;
+}
+
+.q-current-row:is([aria-current="true"], [data-selected]),
+.q-current-row[aria-current="true"]:hover:not(:disabled) {
+  background: var(--q-selection);
+  box-shadow: inset 3px 0 0 var(--q-primary);
+}

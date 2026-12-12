@@ -42,6 +42,7 @@ export interface CapModel {
   max_context: number;
   max_horizon: number;
   uses_volume: boolean;
+  unavailable?: string | undefined;
   outputs: "sample_paths" | "quantiles";
 }
 

@@ -516,7 +516,10 @@ function PreviewStep({
         {plural(preview.columns.length, "column")}
       </p>
       <div className="q-import-tablewrap">
-        <table className="q-import-table" aria-label="First rows">
+        <table
+          className="q-import-table q-workspace-table"
+          aria-label="First rows"
+        >
           <thead>
             <tr>
               {preview.columns.map((c, i) => (

@@ -7,6 +7,15 @@
 import "./data.css";
 
 import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Database,
+  ListChecks,
+  Plug,
+  TriangleAlert,
+} from "lucide-react";
+
+import {
   Tabs,
   TabsContent,
   TabsList,
@@ -20,14 +29,14 @@ import { Issues } from "./Issues";
 import { Providers } from "./Providers";
 import { SyncJobs } from "./SyncJobs";
 
-const TAB_LABELS: Readonly<Record<DataTab, string>> = {
-  providers: "Providers",
-  sync: "Sync jobs",
-  import: "Import",
-  export: "Export",
-  coverage: "Coverage",
-  issues: "Issues",
-};
+const WORKFLOWS = {
+  providers: { label: "Providers", icon: Plug },
+  sync: { label: "Sync jobs", icon: ListChecks },
+  import: { label: "Import", icon: ArrowDownToLine },
+  export: { label: "Export", icon: ArrowUpFromLine },
+  coverage: { label: "Coverage", icon: Database },
+  issues: { label: "Issues", icon: TriangleAlert },
+} satisfies Record<DataTab, { label: string; icon: typeof Plug }>;
 
 function isDataTab(value: string): value is DataTab {
   return (DATA_TABS as readonly string[]).includes(value);
@@ -46,12 +55,16 @@ export function Data() {
           if (isDataTab(value)) open(value);
         }}
       >
-        <TabsList className="q-data-tablist" aria-label="Data">
-          {DATA_TABS.map((t) => (
-            <TabsTrigger key={t} value={t}>
-              {TAB_LABELS[t]}
-            </TabsTrigger>
-          ))}
+        <TabsList className="q-workspace-tabs" aria-label="Data">
+          {DATA_TABS.map((t) => {
+            const { label, icon: Icon } = WORKFLOWS[t];
+            return (
+              <TabsTrigger key={t} value={t}>
+                <Icon size={14} aria-hidden="true" />
+                {label}
+              </TabsTrigger>
+            );
+          })}
         </TabsList>
         <TabsContent value="providers" className="q-data-panel">
           <Providers />

@@ -20,6 +20,7 @@ export function RunsList({ runs, watchlists, openId, onOpen }: RunsListProps) {
         <li key={r.id}>
           <Button
             variant="quiet"
+            className="q-current-row"
             aria-label={`Open run of ${runTime(r.created_at)}`}
             aria-current={r.id === openId ? "true" : undefined}
             onClick={() => {

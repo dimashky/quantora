@@ -13,6 +13,7 @@ import {
 
 import { EngineApiError } from "../../engine/errors";
 import type { components } from "../../engine/schema";
+import { saveColor } from "../../shared/appearance";
 import { useEngineStatus } from "../../state/engineStatus";
 import { newClient, renderWith, task } from "../Data/testing";
 import { Settings } from "./index";
@@ -108,6 +109,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  saveColor("accent", "default");
+  saveColor("rise", "default");
 });
 
 function show() {
@@ -115,6 +118,45 @@ function show() {
 }
 
 describe("Settings", () => {
+  it("remembers independent preset and custom colours and can restore the defaults", async () => {
+    const user = userEvent.setup();
+    const { unmount } = show();
+    const accent = await screen.findByLabelText("Accent colour");
+    const rise = screen.getByLabelText("Upward move colour");
+    const root = document.documentElement;
+
+    await user.selectOptions(accent, "violet");
+    expect(root.dataset.accentColor).toBe("#ad85ed");
+    await user.selectOptions(rise, "custom");
+    const hex = screen.getByRole("textbox", {
+      name: "Upward move colour hex code",
+    });
+    await user.clear(hex);
+    await user.type(hex, "wrong");
+    await user.click(screen.getByRole("button", { name: /^Apply$/ }));
+    expect(
+      screen.getByText("Enter a hex colour such as #5795ee."),
+    ).toBeTruthy();
+    expect(root.dataset.riseColor).toBeUndefined();
+
+    await user.clear(hex);
+    await user.type(hex, "#38D{Enter}");
+    expect(root.dataset.riseColor).toBe("#3388dd");
+    expect(root.dataset.accentColor).toBe("#ad85ed");
+    unmount();
+
+    show();
+    const restoredAccent =
+      await screen.findByLabelText<HTMLSelectElement>("Accent colour");
+    const restoredRise =
+      screen.getByLabelText<HTMLSelectElement>("Upward move colour");
+    expect(restoredAccent.value).toBe("violet");
+    expect(restoredRise.value).toBe("custom");
+    await user.selectOptions(restoredRise, "default");
+    expect(root.dataset.riseColor).toBeUndefined();
+    expect(root.dataset.accentColor).toBe("#ad85ed");
+  });
+
   it("theme change applies immediately and persists", async () => {
     const user = userEvent.setup();
     show();

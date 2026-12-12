@@ -19,7 +19,9 @@ import {
 
 import { LoadingStatus } from "../../shared/Activity";
 import { Button } from "../../design/primitives";
+import { tokens } from "../../design/tokens";
 import { AiSection } from "./AiSection";
+import { PaletteColorControl } from "./PaletteColorControl";
 import { AlpacaKeyForm } from "../../shared/AlpacaKeyForm";
 import { useChangeAppearance } from "../../shared/changeAppearance";
 import { useModeChange } from "../../shared/modeChange";
@@ -318,10 +320,13 @@ function Row({
 
 function Appearance({ data }: { data: SettingsData }) {
   const { change, error, pending } = useChangeAppearance();
+  const accentId = useId();
+  const riseId = useId();
+  const themeColors = tokens[data.theme === "daylight" ? "daylight" : "dark"];
   return (
     <Section
       section="appearance"
-      note="Set the workspace theme and preview your chart colours."
+      note="Choose your theme and colours. Shades adjust for contrast in each theme."
     >
       <Row label="Theme">
         <Choices
@@ -332,6 +337,15 @@ function Appearance({ data }: { data: SettingsData }) {
           onChange={(theme) => {
             change({ theme });
           }}
+        />
+      </Row>
+      <Row label="Accent colour" htmlFor={accentId}>
+        <PaletteColorControl
+          id={accentId}
+          label="Accent colour"
+          role="accent"
+          defaultLabel="Mint (default)"
+          defaultHex={themeColors.primary}
         />
       </Row>
       <Row label="Up and down colours">
@@ -348,6 +362,16 @@ function Appearance({ data }: { data: SettingsData }) {
           <span className="q-preview-rise">▲ +1.24%</span>
           <span className="q-preview-fall">▼ −0.86%</span>
         </p>
+      </Row>
+      <Row label="Upward move colour" htmlFor={riseId}>
+        <PaletteColorControl
+          id={riseId}
+          label="Upward move colour"
+          role="rise"
+          defaultLabel="Green (default)"
+          defaultHex={themeColors.rise}
+          disabled={data.updown === "colorblind"}
+        />
       </Row>
       <Failure error={error} />
     </Section>

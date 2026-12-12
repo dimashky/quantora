@@ -234,6 +234,41 @@
   color: var(--q-fall-text);
 }
 
+.q-palette-control {
+  display: grid;
+  gap: var(--q-space-2);
+  min-width: 0;
+}
+
+.q-palette-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--q-space-2);
+}
+
+.q-palette-swatch {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border: 1px solid var(--q-control-border);
+  border-radius: 50%;
+}
+
+.q-palette-native {
+  width: var(--q-control-height);
+  height: var(--q-control-height);
+  padding: var(--q-space-1);
+  border: 1px solid var(--q-control-border);
+  background: var(--q-night);
+  cursor: pointer;
+}
+
+.q-palette-hex {
+  width: 11ch;
+  font-family: var(--q-font-raw);
+}
+
 .q-settings .q-days {
   width: 88px;
 }

@@ -93,6 +93,35 @@
   --q-fall-text: #b73d0b;
 }
 
+/* User accents also follow the theme of the dark navigation rail. */
+:root[data-accent-color],
+:root[data-accent-color] [data-theme="dark"] {
+  --q-primary: var(--q-custom-primary-dark);
+  --q-on-primary: var(--q-custom-on-primary-dark);
+  --q-accent: var(--q-custom-accent-dark);
+  --q-accent-soft: color-mix(in srgb, var(--q-night), var(--q-primary) 16%);
+  --q-selection: color-mix(in srgb, var(--q-night), var(--q-primary) 23%);
+  --q-glow: color-mix(in srgb, transparent, var(--q-primary) 8%);
+}
+
+:root[data-accent-color][data-theme="daylight"] {
+  --q-primary: var(--q-custom-primary-daylight);
+  --q-on-primary: var(--q-custom-on-primary-daylight);
+  --q-accent: var(--q-custom-accent-daylight);
+  --q-accent-soft: color-mix(in srgb, var(--q-night), var(--q-primary) 10%);
+  --q-selection: color-mix(in srgb, var(--q-night), var(--q-primary) 11%);
+}
+
+:root[data-rise-color]:not([data-updown="cb"]) {
+  --q-rise: var(--q-custom-rise-dark);
+  --q-rise-text: var(--q-custom-rise-text-dark);
+}
+
+:root[data-rise-color][data-theme="daylight"]:not([data-updown="cb"]) {
+  --q-rise: var(--q-custom-rise-daylight);
+  --q-rise-text: var(--q-custom-rise-text-daylight);
+}
+
 /* ---- Type, space, shape, motion ---- */
 :root {
   /* Geist everywhere, as in Steady; tables and axes keep the 12 and 14 sizes for density. */

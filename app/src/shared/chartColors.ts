@@ -1,6 +1,6 @@
 /**
- * The chart's colours, read from the live CSS tokens so a theme or colour-blind switch
- * (data-theme / data-updown on <html>) repaints the chart without a reload.
+ * The chart's colours, read from the live CSS tokens so appearance changes repaint
+ * charts without a reload.
  */
 
 import { useSyncExternalStore } from "react";
@@ -46,9 +46,18 @@ function read(): ColorTokens {
 let cached: ColorTokens | null = null;
 let cachedKey = "";
 
+const APPEARANCE_ATTRIBUTES = [
+  "data-theme",
+  "data-updown",
+  "data-accent-color",
+  "data-rise-color",
+];
+
 function snapshot(): ColorTokens {
   const root = document.documentElement;
-  const key = `${root.dataset.theme ?? ""}|${root.dataset.updown ?? ""}`;
+  const key = APPEARANCE_ATTRIBUTES.map((name) => root.getAttribute(name)).join(
+    "|",
+  );
   if (!cached || key !== cachedKey) {
     cached = read();
     cachedKey = key;
@@ -60,7 +69,7 @@ function subscribe(onChange: () => void): () => void {
   const observer = new MutationObserver(onChange);
   observer.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ["data-theme", "data-updown"],
+    attributeFilter: APPEARANCE_ATTRIBUTES,
   });
   return () => {
     observer.disconnect();

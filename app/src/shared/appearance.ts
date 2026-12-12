@@ -9,6 +9,11 @@
 import { useEffect } from "react";
 
 import {
+  applyPaletteColor,
+  paletteHex,
+  type PaletteRole,
+} from "../design/paletteColors";
+import {
   type Appearance,
   DEFAULT_APPEARANCE,
   applyAppearance,
@@ -33,6 +38,30 @@ function storage(): Storage | null {
   } catch {
     return null; // storage can be blocked
   }
+}
+
+export function storedColor(role: PaletteRole): string {
+  try {
+    const choice = storage()?.getItem(`quantora.color.${role}`);
+    return choice && paletteHex(role, choice) ? choice : "default";
+  } catch {
+    return "default";
+  }
+}
+
+export function saveColor(role: PaletteRole, choice: string): boolean {
+  if (choice !== "default" && !paletteHex(role, choice)) return false;
+  try {
+    const store = storage();
+    if (!store) return false;
+    const key = `quantora.color.${role}`;
+    if (choice === "default") store.removeItem(key);
+    else store.setItem(key, choice);
+  } catch {
+    return false;
+  }
+  applyPaletteColor(role, choice);
+  return true;
 }
 
 export function systemTheme(): ThemeName {

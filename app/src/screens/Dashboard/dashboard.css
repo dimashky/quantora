@@ -489,7 +489,7 @@
 }
 
 .q-dash-trend {
-  --q-dash-trace: var(--q-series-4);
+  --q-dash-trace: var(--q-accent);
   padding: clamp(16px, 3cqi, 26px);
   background: linear-gradient(
     145deg,

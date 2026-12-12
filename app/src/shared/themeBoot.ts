@@ -4,7 +4,10 @@
  * before the first frame the app draws, so a Daylight user never sees Night first.
  */
 
+import { applyPaletteColor } from "../design/paletteColors";
 import { applyAppearance } from "../design/theme";
-import { bootAppearance } from "./appearance";
+import { bootAppearance, storedColor } from "./appearance";
 
 applyAppearance(bootAppearance());
+applyPaletteColor("accent", storedColor("accent"));
+applyPaletteColor("rise", storedColor("rise"));

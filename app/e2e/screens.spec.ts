@@ -6,7 +6,7 @@
 
 import { expect, type Page, test } from "@playwright/test";
 
-import { openScreen } from "./navigation";
+import { openScreen, settingsTabs } from "./navigation";
 
 /** Console errors, CSP reports and uncaught exceptions seen by the page. */
 function watchProblems(page: Page): string[] {
@@ -68,6 +68,17 @@ test("settings opens without console errors", async ({ page }) => {
   const problems = watchProblems(page);
   await openScreen(page, "Settings");
   await expect(page.getByRole("radiogroup", { name: "Theme" })).toBeVisible();
+  const shortcuts = page.getByRole("navigation", {
+    name: "Jump to a preference",
+  });
+  const tabs = settingsTabs(page);
+  for (const name of ["Appearance", "Chart", "Appearance"]) {
+    await shortcuts.getByRole("button", { name, exact: true }).click();
+    const heading = page.getByRole("heading", { name, exact: true });
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    await expect(tabs).toBeInViewport({ ratio: 1 });
+  }
   await page.waitForTimeout(500);
   expect(problems).toEqual([]);
 });
@@ -83,6 +94,7 @@ test("settings navigation works in a narrow window", async ({ page }) => {
   await shortcuts.getByRole("button", { name: "Privacy" }).press("Enter");
   await expect(privacy).toBeFocused();
   await expect(privacy).toBeInViewport();
+  await expect(settingsTabs(page)).toBeInViewport({ ratio: 1 });
   await expect(
     page.getByRole("button", { name: "Save retention" }),
   ).toBeDisabled();

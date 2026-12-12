@@ -96,9 +96,12 @@
   color: var(--q-accent);
 }
 
+.q-settings-section {
+  scroll-margin-top: var(--q-page-gutter);
+}
+
 .q-settings-title {
   width: fit-content;
-  scroll-margin-top: 96px;
 }
 
 .q-settings-body {
@@ -272,10 +275,6 @@
 
   .q-settings-label {
     padding-top: 0;
-  }
-
-  .q-settings-title {
-    scroll-margin-top: 24px;
   }
 }
 

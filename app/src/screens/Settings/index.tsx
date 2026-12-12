@@ -9,7 +9,13 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import { LoadingStatus } from "../../shared/Activity";
 import { Button } from "../../design/primitives";
@@ -86,13 +92,24 @@ type SectionId = keyof typeof SECTIONS;
 export function Settings() {
   const settings = useSettings();
   const data = settings.data;
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
   const jumpTo = (section: string) => {
-    const heading = document.getElementById(`settings-${section}`);
-    heading?.focus({ preventScroll: true });
-    heading?.scrollIntoView({ block: "start" });
+    const scrollArea = scrollAreaRef.current;
+    const heading = scrollArea?.querySelector<HTMLElement>(
+      `#settings-${section}`,
+    );
+    const card = heading?.closest("section");
+    if (!scrollArea || !heading || !card) return;
+
+    heading.focus({ preventScroll: true });
+    // Keep the workspace tabs outside the scroll triggered by a preference shortcut.
+    const top =
+      card.getBoundingClientRect().top - scrollArea.getBoundingClientRect().top;
+    const margin = Number.parseFloat(getComputedStyle(card).scrollMarginTop);
+    scrollArea.scrollTop += top - margin;
   };
   return (
-    <div className="q-settings">
+    <div className="q-settings" ref={scrollAreaRef}>
       <div className="q-settings-layout">
         {data && (
           <nav className="q-settings-nav" aria-label="Jump to a preference">

@@ -92,7 +92,7 @@ Exact versions are pinned in `app/package.json` (no ranges); `app/pnpm-lock.yaml
 | jsdom | 31.0.1 | MIT (Task 9: per-file `// @vitest-environment jsdom`; the default stays `node`) |
 | @playwright/test | 1.65.2 | Apache-2.0 (Task 13: `make e2e` smoke against the dev-web harness; brings in playwright 1.65.2 and playwright-core 1.65.2, both Apache-2.0). Browser: Chromium via `pnpm -C app exec playwright install chromium` (Chrome for Testing / chromium-headless-shell build 1255, BSD-3-Clause), cached in `~/Library/Caches/ms-playwright`, not in the repo |
 
-The app icon set in `app/src-tauri/icons/` is a generated **placeholder** (Night square with a simple bar glyph), made with `pnpm tauri icon`.
+The app icon set in `app/src-tauri/icons/` uses Quantora’s white Q on a black tile. The bundle assets were generated with `pnpm tauri icon`.
 
 ## App: added by later tasks
 Latest versions checked on 2026-12-03 for reference; each task pins its own when it adds them.

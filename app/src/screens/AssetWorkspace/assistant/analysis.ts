@@ -7,6 +7,7 @@ import { useEngineStatus } from "../../../state/engineStatus";
 import type { Sessions } from "../data";
 import type { Drawing } from "../drawings";
 
+export type RetestSetup = components["schemas"]["RetestSetup"];
 export type AnalysisSnapshot = components["schemas"]["AnalysisSnapshot"];
 
 export interface AnalysisScope {
@@ -74,11 +75,16 @@ export function analysisDrawings(
   instrumentId: number | undefined,
   tf: Timeframe,
   visibleThrough: number | undefined,
+  selectedSetup?: RetestSetup,
 ): Drawing[] {
-  if (!snapshot || instrumentId === undefined) return [];
-  const setup = snapshot.setup;
-  if (!setup || snapshot.visible_through_ms !== visibleThrough)
-    return snapshot.drawings;
+  const drawings = snapshot?.drawings ?? [];
+  if (
+    !selectedSetup ||
+    instrumentId === undefined ||
+    visibleThrough === undefined
+  )
+    return drawings;
+  const setup = selectedSetup;
   const line = (label: string, price: number, color: string): Drawing => ({
     id: `analysis-${label}`,
     instrument_id: instrumentId,
@@ -88,10 +94,10 @@ export function analysisDrawings(
     label,
     color,
     shape: "hline",
-    points: [{ ts: snapshot.visible_through_ms, price }],
+    points: [{ ts: visibleThrough, price }],
   });
   return [
-    ...snapshot.drawings,
+    ...drawings,
     line("Entry reference", setup.entry, "blue"),
     line("Take-profit reference", setup.take_profit, "green"),
     line("Invalidation", setup.invalidation, "red"),

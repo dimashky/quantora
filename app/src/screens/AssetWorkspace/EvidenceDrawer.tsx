@@ -87,6 +87,7 @@ export interface EvidenceDrawerProps {
   id: string;
   /** The Assistant tab's content (the chat); the tab is empty without it. */
   assistant?: ReactNode;
+  assistantOpen?: boolean;
   open: boolean;
   onClose: () => void;
   instrument: Instrument | undefined;
@@ -149,7 +150,6 @@ const TABS: readonly { id: TabId; label: string }[] = [
   { id: "timeframes", label: "Timeframes" },
   { id: "relationships", label: "Relationships" },
   { id: "regimes", label: "Regimes" },
-  { id: "assistant", label: "Assistant" },
 ];
 
 const ROW_HEIGHT = 64;
@@ -215,7 +215,6 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
     timeframes: null,
     relationships: null,
     regimes: null,
-    assistant: null,
   });
 
   /** Arrow keys, Home and End move between tabs (and select them). */
@@ -245,14 +244,16 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
       id={id}
       className="q-drawer"
       data-state={open ? "open" : "closed"}
-      aria-label="Insights"
+      aria-label={props.assistantOpen ? "AI Assistant" : "Insights"}
       tabIndex={-1}
       inert={!open}
       style={{ width: props.width }}
       onKeyDown={onKeyDown}
     >
       <Splitter
-        label="Resize insights panel"
+        label={
+          props.assistantOpen ? "Resize AI Assistant" : "Resize insights panel"
+        }
         orientation="vertical"
         className="q-drawer-splitter"
         value={props.width}
@@ -270,19 +271,28 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
         }}
       />
       <header className="q-drawer-head q-workspace-header">
-        <h2 className="q-drawer-title q-workspace-heading">Insights</h2>
+        <h2 className="q-drawer-title q-workspace-heading">
+          {props.assistantOpen ? "AI Assistant" : "Insights"}
+        </h2>
         <button
           type="button"
           className="q-icon-button q-press"
-          aria-label="Close insights"
-          title="Close insights"
+          aria-label={
+            props.assistantOpen ? "Close AI Assistant" : "Close insights"
+          }
+          title={props.assistantOpen ? "Close AI Assistant" : "Close insights"}
           onClick={props.onClose}
         >
           <Close />
         </button>
       </header>
 
-      <div className="q-drawer-tabs" role="tablist" aria-label="Insight views">
+      <div
+        className="q-drawer-tabs"
+        hidden={props.assistantOpen}
+        role="tablist"
+        aria-label="Insight views"
+      >
         {TABS.map((t, i) => (
           <button
             key={t.id}
@@ -313,7 +323,7 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
         role="tabpanel"
         id={`${tabsId}-panel-evidence`}
         aria-labelledby={`${tabsId}-tab-evidence`}
-        hidden={tab !== "evidence"}
+        hidden={props.assistantOpen === true || tab !== "evidence"}
         tabIndex={0}
       >
         <SourceSection {...props} current={current} />
@@ -340,11 +350,11 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
         role="tabpanel"
         id={`${tabsId}-panel-statistics`}
         aria-labelledby={`${tabsId}-tab-statistics`}
-        hidden={tab !== "statistics"}
+        hidden={props.assistantOpen === true || tab !== "statistics"}
         tabIndex={0}
       >
         <StatisticsTab
-          active={tab === "statistics" && open}
+          active={tab === "statistics" && open && !props.assistantOpen}
           stats={props.stats ?? null}
           win={win}
         />
@@ -354,7 +364,7 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
         role="tabpanel"
         id={`${tabsId}-panel-structure`}
         aria-labelledby={`${tabsId}-tab-structure`}
-        hidden={tab !== "structure"}
+        hidden={props.assistantOpen === true || tab !== "structure"}
         tabIndex={0}
       >
         <StructurePanel
@@ -373,11 +383,11 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
         role="tabpanel"
         id={`${tabsId}-panel-timeframes`}
         aria-labelledby={`${tabsId}-tab-timeframes`}
-        hidden={tab !== "timeframes"}
+        hidden={props.assistantOpen === true || tab !== "timeframes"}
         tabIndex={0}
       >
         <TimeframesTab
-          active={tab === "timeframes" && open}
+          active={tab === "timeframes" && open && !props.assistantOpen}
           stats={props.stats ?? null}
         />
       </div>
@@ -386,11 +396,11 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
         role="tabpanel"
         id={`${tabsId}-panel-relationships`}
         aria-labelledby={`${tabsId}-tab-relationships`}
-        hidden={tab !== "relationships"}
+        hidden={props.assistantOpen === true || tab !== "relationships"}
         tabIndex={0}
       >
         <RelationshipsTab
-          active={tab === "relationships" && open}
+          active={tab === "relationships" && open && !props.assistantOpen}
           instrument={instrument}
           tf={tf}
           stats={props.stats ?? null}
@@ -403,25 +413,18 @@ export function EvidenceDrawer(props: EvidenceDrawerProps) {
         role="tabpanel"
         id={`${tabsId}-panel-regimes`}
         aria-labelledby={`${tabsId}-tab-regimes`}
-        hidden={tab !== "regimes"}
+        hidden={props.assistantOpen === true || tab !== "regimes"}
         tabIndex={0}
       >
         <RegimesTab
-          active={tab === "regimes" && open}
+          active={tab === "regimes" && open && !props.assistantOpen}
           instrument={instrument}
           tf={tf}
           stats={props.stats ?? null}
           win={win}
         />
       </div>
-      <div
-        className="q-drawer-body"
-        role="tabpanel"
-        id={`${tabsId}-panel-assistant`}
-        aria-labelledby={`${tabsId}-tab-assistant`}
-        hidden={tab !== "assistant"}
-        tabIndex={0}
-      >
+      <div className="q-drawer-body" hidden={!props.assistantOpen}>
         {props.assistant}
       </div>
     </aside>

@@ -18,12 +18,14 @@ import { Working } from "../../../shared/chat/Working";
 import { useChartColors } from "../../../shared/chartColors";
 import { useUi } from "../../../state/ui";
 import { useLlmStatus } from "../../Research/research";
-import { useDrawerTab } from "../drawerTab";
 import { type Drawing, drawingColor } from "../drawings";
 import type { Sessions } from "../data";
+import { formatBarTime } from "../format";
+import { ComparisonCard } from "./ComparisonCard";
 import { AnalysisCard } from "./AnalysisCard";
 import {
   analysisScope,
+  type RetestSetup,
   useAnalysisActions,
   useChartAnalysis,
 } from "./analysis";
@@ -38,6 +40,7 @@ import {
 import { COPY } from "./copy";
 import {
   type ChatOut,
+  type AssistantMode,
   type ViewState,
   useAssistantApi,
   useDrawings,
@@ -51,6 +54,9 @@ export interface AssistantPanelProps {
   /** `<tf>:<source>` of the open dataset. */
   datasetKey: string | null;
   layout: Layout;
+  onShowInsights?: () => () => void;
+  plottedSetup?: RetestSetup | undefined;
+  onPlotSetup?: (setup: RetestSetup | null) => void;
   forecastOn?: boolean;
   setForecast?: (on: boolean) => boolean;
   sessions?: Sessions;
@@ -67,6 +73,10 @@ interface Turn {
   id: number;
   question: string;
   reply?: string;
+  resultId?: number | null | undefined;
+  draft?: ChatOut["analysis"];
+  comparison?: ChatOut["comparison"];
+  range?: AssistantPanelProps["range"];
   error?: string;
   evidence?: ChatOut["evidence"];
   rejected?: { type: string; reason: string }[];
@@ -74,6 +84,13 @@ interface Turn {
   applied?: (Applied & { undone: boolean })[];
   pending?: (Pending & { state: "ask" | "started" | "failed" })[];
   batch?: Batch;
+}
+
+function setupFollowUp(comparison: ChatOut["comparison"]): string | undefined {
+  if (comparison?.mode !== "setup_comparison") return undefined;
+  return comparison.scenarios.length
+    ? "What weakens these setups?"
+    : "Which confirmed levels were missing for a setup?";
 }
 
 export function AssistantPanel(props: AssistantPanelProps) {
@@ -106,6 +123,9 @@ export function AssistantPanel(props: AssistantPanelProps) {
     sessionId: string;
     question: string;
     analyze: boolean;
+    mode?: AssistantMode | undefined;
+    resultId?: number | undefined;
+    view: ViewState;
     preview: { role: string; content: string }[];
   } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -121,7 +141,6 @@ export function AssistantPanel(props: AssistantPanelProps) {
 
   const view = (): ViewState | null => {
     if (instrumentId === undefined) return null;
-    const tab = useDrawerTab.getState().tab;
     const on = (keys: readonly string[]) =>
       datasetKey !== null && keys.includes(datasetKey);
     return {
@@ -140,7 +159,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
       structure: on(layout.structure),
       patterns: on(layout.patterns),
       forecast: props.forecastOn ?? false,
-      panel: tab === "assistant" ? null : tab,
+      panel: null,
       pin: pin ?? null,
     };
   };
@@ -153,6 +172,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
           datasetKey,
           tf,
           setForecast: props.setForecast,
+          onShowInsights: props.onShowInsights,
           deleteDrawing: apiHooks.deleteDrawing,
           restoreDrawing: apiHooks.restoreDrawing,
         };
@@ -169,10 +189,15 @@ export function AssistantPanel(props: AssistantPanelProps) {
     id: number,
     analyze: boolean,
     controller: AbortController,
+    v: ViewState,
+    mode?: AssistantMode,
+    resultId?: number,
   ) => {
-    const v = view();
     const e = env();
-    if (!v || !e) return;
+    if (!e) {
+      setBusy(false);
+      return;
+    }
     setBusy(true);
     try {
       const out = await apiHooks.chat.mutateAsync({
@@ -180,31 +205,24 @@ export function AssistantPanel(props: AssistantPanelProps) {
         question: text,
         view: v,
         analyze,
+        mode,
+        resultId,
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
-      if (out.analysis && scope) {
-        if (
-          activeRange.current?.from !== v.visible_from_ms ||
-          activeRange.current?.to !== v.visible_to_ms
-        ) {
-          patch(id, {
-            error:
-              "The chart view changed during analysis. Analyze the current view to apply a result.",
-          });
-          return;
-        }
-        setApplyingAnalysis(true);
-        try {
-          await analysis.apply(scope, out.analysis.draft_id);
-        } finally {
-          setApplyingAnalysis(false);
-        }
-        controller.signal.throwIfAborted();
-      }
       const batch = applyActions(out.actions as EngineAction[], e);
       patch(id, {
-        reply: out.analysis ? "Chart analysis applied." : out.reply,
+        reply: out.analysis || out.comparison ? undefined : out.reply,
+        draft: out.analysis,
+        comparison: out.comparison,
+        resultId: out.result_id,
+        range:
+          v.visible_from_ms !== undefined &&
+          v.visible_from_ms !== null &&
+          v.visible_to_ms !== undefined &&
+          v.visible_to_ms !== null
+            ? { from: v.visible_from_ms, to: v.visible_to_ms }
+            : null,
         evidence: out.evidence,
         rejected: out.rejected,
         fellBack: out.fell_back_from,
@@ -212,7 +230,9 @@ export function AssistantPanel(props: AssistantPanelProps) {
         pending: batch.pending.map((p) => ({ ...p, state: "ask" as const })),
         batch,
       });
-      useUi.getState().setAssetPin(null);
+      const ui = useUi.getState();
+      if (!analyze && !mode && v.pin && ui.assetPin === v.pin)
+        ui.setAssetPin(null);
     } catch (err) {
       if (controller.signal.aborted) return;
       patch(id, {
@@ -226,17 +246,30 @@ export function AssistantPanel(props: AssistantPanelProps) {
     }
   };
 
-  const send = async (override?: string, analyze = false) => {
+  const send = async (
+    override?: string,
+    analyze = false,
+    mode?: AssistantMode,
+    resultId?: number,
+  ) => {
     const text = (override ?? question).trim();
     const v = view();
-    if (text === "" || busy || confirm || !v || (analyze && !props.range))
+    if (
+      text === "" ||
+      busy ||
+      confirm ||
+      !v ||
+      blocked !== null ||
+      ((analyze || mode) && !props.range)
+    )
       return;
     const controller = new AbortController();
     request.current = controller;
     setAnalysisError(null);
+    setBusy(true);
     const id = nextId.current++;
     setTurns((all) => [...all, { id, question: text }]);
-    setQuestion("");
+    if (override === undefined) setQuestion("");
     try {
       let sid = sessionId;
       if (sid === null) {
@@ -250,6 +283,9 @@ export function AssistantPanel(props: AssistantPanelProps) {
             sessionId: sid,
             question: text,
             analyze,
+            mode,
+            resultId,
+            view: v,
             preview: made.payload_preview as unknown as {
               role: string;
               content: string;
@@ -259,7 +295,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
         }
         setSessionId(sid);
       }
-      await runTurn(sid, text, id, analyze, controller);
+      await runTurn(sid, text, id, analyze, controller, v, mode, resultId);
     } catch (err) {
       if (controller.signal.aborted) return;
       setBusy(false);
@@ -272,7 +308,14 @@ export function AssistantPanel(props: AssistantPanelProps) {
 
   const confirmAndSend = async () => {
     if (!confirm) return;
-    const { sessionId: sid, question: text, analyze } = confirm;
+    const {
+      sessionId: sid,
+      question: text,
+      analyze,
+      view: v,
+      mode,
+      resultId,
+    } = confirm;
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
@@ -282,7 +325,17 @@ export function AssistantPanel(props: AssistantPanelProps) {
       if (controller.signal.aborted) return;
       setSessionId(sid);
       const last = turns[turns.length - 1];
-      if (last) await runTurn(sid, text, last.id, analyze, controller);
+      if (last)
+        await runTurn(
+          sid,
+          text,
+          last.id,
+          analyze,
+          controller,
+          v,
+          mode,
+          resultId,
+        );
     } catch (err) {
       if (controller.signal.aborted) return;
       setBusy(false);
@@ -355,6 +408,35 @@ export function AssistantPanel(props: AssistantPanelProps) {
     }
   };
 
+  const currentRange = (range: AssistantPanelProps["range"] | undefined) =>
+    Boolean(
+      range && props.range?.from === range.from && props.range.to === range.to,
+    );
+
+  const applyDraft = async (turn: Turn) => {
+    if (
+      !scope ||
+      !turn.draft ||
+      applyingAnalysis ||
+      !turn.range ||
+      activeRange.current?.from !== turn.range.from ||
+      activeRange.current.to !== turn.range.to
+    )
+      return;
+    setApplyingAnalysis(true);
+    setAnalysisError(null);
+    try {
+      await analysis.apply(scope, turn.draft.draft_id);
+      patch(turn.id, { draft: null, reply: "Chart overlay applied." });
+    } catch (error) {
+      setAnalysisError(
+        error instanceof Error ? error.message : "Could not apply the overlay.",
+      );
+    } finally {
+      setApplyingAnalysis(false);
+    }
+  };
+
   const undoAnalysis = async () => {
     if (!scope || !snapshot) return;
     setUndoing(true);
@@ -378,6 +460,33 @@ export function AssistantPanel(props: AssistantPanelProps) {
 
   if (instrumentId === undefined || datasetKey === null)
     return <p className="q-asst-note q-asst-empty">{COPY.noAsset}</p>;
+
+  const previewing = turns.at(-1)?.draft != null;
+  const savedAnalysis = snapshot ? (
+    <AnalysisCard
+      snapshot={snapshot}
+      tf={tf}
+      precision={props.precision ?? 2}
+      historical={props.range?.to !== snapshot.visible_through_ms}
+      hidden={props.overlayHidden ?? false}
+      undoDisabled={busy || undoing}
+      refreshDisabled={
+        busy || undoing || confirm !== null || blocked !== null || !props.range
+      }
+      onToggle={() => props.onToggleOverlay?.()}
+      onPlot={
+        props.range?.from === snapshot.visible_from_ms &&
+        props.range.to === snapshot.visible_through_ms
+          ? props.onPlotSetup
+          : undefined
+      }
+      plottedSetup={props.plottedSetup}
+      onUndo={() => {
+        void undoAnalysis();
+      }}
+      onRefresh={startAnalysis}
+    />
+  ) : null;
 
   return (
     <div className="q-asst" aria-label={COPY.title}>
@@ -410,6 +519,38 @@ export function AssistantPanel(props: AssistantPanelProps) {
           {COPY.newChat}
         </Button>
       </div>
+      <div className="q-asst-context">
+        {source} · {sessions === "regular" ? "Regular hours" : "All hours"}
+        {props.range && (
+          <>
+            {" "}
+            · {formatBarTime(props.range.from, tf)} to{" "}
+            {formatBarTime(props.range.to, tf)}
+          </>
+        )}
+      </div>
+      <div className="q-asst-workflows">
+        <Button
+          size="compact"
+          variant="quiet"
+          disabled={!props.range || busy || !!confirm || !!blocked}
+          onClick={() => {
+            void send("Compare timeframes", false, "timeframe_brief");
+          }}
+        >
+          Compare timeframes
+        </Button>
+        <Button
+          size="compact"
+          variant="quiet"
+          disabled={!props.range || busy || !!confirm || !!blocked}
+          onClick={() => {
+            void send("Compare hypothetical setups", false, "setup_comparison");
+          }}
+        >
+          Compare setups
+        </Button>
+      </div>
       <div
         className="q-thread q-asst-thread"
         ref={threadRef}
@@ -435,6 +576,12 @@ export function AssistantPanel(props: AssistantPanelProps) {
             </div>
           </div>
         )}
+        {previewing && savedAnalysis && (
+          <details className="q-asst-card">
+            <summary>Previously applied analysis</summary>
+            {savedAnalysis}
+          </details>
+        )}
         {turns.map((t) => (
           <div key={t.id} className="q-turn q-enter">
             <p className="q-bubble q-bubble-user q-enter">{t.question}</p>
@@ -448,6 +595,57 @@ export function AssistantPanel(props: AssistantPanelProps) {
                 <span className="q-asst-who">{COPY.assistantName}</span>
                 <p className="q-asst-reply">{t.reply}</p>
               </div>
+            )}
+            {t.draft && (
+              <AnalysisCard
+                snapshot={t.draft.snapshot}
+                tf={tf}
+                precision={props.precision ?? 2}
+                historical={false}
+                hidden={false}
+                undoDisabled
+                refreshDisabled
+                onApply={() => {
+                  void applyDraft(t);
+                }}
+                applyDisabled={
+                  busy || applyingAnalysis || !currentRange(t.range)
+                }
+                onPlot={currentRange(t.range) ? props.onPlotSetup : undefined}
+                plottedSetup={props.plottedSetup}
+              />
+            )}
+            {t.comparison && (
+              <ComparisonCard
+                result={t.comparison}
+                tf={tf}
+                precision={props.precision ?? 2}
+                plottedSetup={props.plottedSetup}
+                onPlot={currentRange(t.range) ? props.onPlotSetup : undefined}
+              />
+            )}
+            {(t.comparison ?? t.draft) && !currentRange(t.range) && (
+              <p className="q-asst-note">
+                The chart range changed. Run this again to update the chart.
+              </p>
+            )}
+            {t.resultId != null && (
+              <Button
+                size="compact"
+                variant="quiet"
+                disabled={busy || !!confirm || !!blocked}
+                onClick={() => {
+                  void send(
+                    setupFollowUp(t.comparison) ??
+                      "What evidence matters most in this result?",
+                    false,
+                    undefined,
+                    t.resultId ?? undefined,
+                  );
+                }}
+              >
+                {setupFollowUp(t.comparison) ?? "Explain the evidence"}
+              </Button>
             )}
             {t.fellBack && <p className="q-asst-note">{COPY.fellBack}</p>}
             {t.applied && t.applied.length > 0 && (
@@ -541,28 +739,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
             )}
           </div>
         ))}
-        {snapshot && (
-          <AnalysisCard
-            snapshot={snapshot}
-            tf={tf}
-            precision={props.precision ?? 2}
-            historical={props.range?.to !== snapshot.visible_through_ms}
-            hidden={props.overlayHidden ?? false}
-            undoDisabled={busy || undoing}
-            refreshDisabled={
-              busy ||
-              undoing ||
-              confirm !== null ||
-              blocked !== null ||
-              !props.range
-            }
-            onToggle={() => props.onToggleOverlay?.()}
-            onUndo={() => {
-              void undoAnalysis();
-            }}
-            onRefresh={startAnalysis}
-          />
-        )}
+        {!previewing && savedAnalysis}
         {analysisError && (
           <p role="alert" className="q-asst-error">
             {analysisError}
@@ -669,6 +846,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
               key={q}
               type="button"
               className="q-press q-example"
+              disabled={blocked !== null}
               onClick={() => {
                 void send(q);
               }}
@@ -709,7 +887,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
         sendLabel={COPY.send}
         busyLabel={COPY.sending}
         busy={busy}
-        disabled={confirm !== null}
+        disabled={confirm !== null || blocked !== null}
       />
     </div>
   );

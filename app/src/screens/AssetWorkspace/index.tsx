@@ -75,6 +75,7 @@ import { useForecastOverlay } from "./useForecastOverlay";
 import { defaultSpec } from "./indicatorParams";
 import {
   analysisDrawings,
+  type RetestSetup,
   analysisScope,
   useChartAnalysis,
 } from "./assistant/analysis";
@@ -112,6 +113,7 @@ export function AssetWorkspace() {
   const [sessionsChoice, setSessionsChoice] = useState<Sessions | null>(null);
   // The drawer's column stays open until the drawer has slid out.
   const [closing, setClosing] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const [focus, setFocus] = useState<ChartFocus | null>(null);
   const collapseTimer = useRef<number | undefined>(undefined);
   const [switching, startSwitch] = useTransition();
@@ -127,7 +129,7 @@ export function AssetWorkspace() {
 
   const layout = useAssetLayout(instrument?.id);
   const { drawerOpen, drawerWidth, volumeRatio } = layout;
-  const slotOpen = drawerOpen || closing;
+  const slotOpen = drawerOpen || assistantOpen || closing;
 
   const coverage = useCoverage(instrument?.id);
   const timeframes = datasetTimeframes(coverage.data ?? []);
@@ -279,6 +281,14 @@ export function AssetWorkspace() {
     to: number;
   } | null>(null);
   const range = !stale && viewport?.key === key ? viewport : null;
+  const [plotted, setPlotted] = useState<{
+    key: string;
+    setup: RetestSetup;
+  } | null>(null);
+  const plotKey = range
+    ? JSON.stringify([analysisKey, range.from, range.to])
+    : "";
+  if (plotted && plotted.key !== plotKey) setPlotted(null);
   const selections = [...layout.indicators];
   if (analysis && !overlayHidden && defs) {
     const canonical = (spec: (typeof selections)[number]) => {
@@ -426,19 +436,31 @@ export function AssetWorkspace() {
     [],
   );
 
+  const focusDrawer = () => {
+    requestAnimationFrame(() => {
+      document.getElementById(drawerId)?.focus({ preventScroll: true });
+    });
+  };
+  const toggleAssistant = () => {
+    setAssistantOpen(!assistantOpen);
+    if (assistantOpen)
+      document.querySelector<HTMLElement>(".q-ai-toggle")?.focus();
+    else focusDrawer();
+  };
   const openDrawer = (open: boolean) => {
+    setAssistantOpen(false);
     window.clearTimeout(collapseTimer.current);
     if (open) {
       setClosing(false);
       layout.set({ drawerOpen: true });
-      requestAnimationFrame(() => {
-        document.getElementById(drawerId)?.focus({ preventScroll: true });
-      });
+      focusDrawer();
     } else {
       layout.set({ drawerOpen: false });
       setClosing(true);
       document
-        .querySelector<HTMLElement>(`[aria-controls="${CSS.escape(drawerId)}"]`)
+        .querySelector<HTMLElement>(
+          `.q-evidence-toggle:not(.q-ai-toggle)[aria-controls="${CSS.escape(drawerId)}"]`,
+        )
         ?.focus();
       collapseTimer.current = window.setTimeout(
         () => {
@@ -479,6 +501,7 @@ export function AssetWorkspace() {
       instrument?.id,
       tf,
       range?.to,
+      plotted?.key === plotKey ? plotted.setup : undefined,
     ),
   ];
 
@@ -614,7 +637,9 @@ export function AssetWorkspace() {
         sessions={current?.sessions ?? sessions}
         onSessions={setSessionsChoice}
         sessionsLockedReason={lockedReason}
-        drawerOpen={drawerOpen}
+        drawerOpen={drawerOpen && !assistantOpen}
+        assistantOpen={assistantOpen}
+        onAssistant={toggleAssistant}
         onDrawer={openDrawer}
         drawerId={drawerId}
         following={following}
@@ -712,6 +737,7 @@ export function AssetWorkspace() {
         </div>
         <div className="q-drawer-slot">
           <EvidenceDrawer
+            assistantOpen={assistantOpen}
             assistant={
               <AssistantPanel
                 key={analysisKey}
@@ -721,12 +747,25 @@ export function AssetWorkspace() {
                 source={source}
                 datasetKey={structureKey}
                 layout={layout}
+                onShowInsights={() => {
+                  const wasOpen = assistantOpen;
+                  setAssistantOpen(false);
+                  return () => {
+                    setAssistantOpen(wasOpen);
+                  };
+                }}
                 forecastOn={forecastOn}
                 setForecast={setForecast}
                 sessions={chartSessions}
                 range={range}
                 precision={pricePrecision(instrument, shown?.c.at(-1))}
                 overlayHidden={overlayHidden}
+                plottedSetup={
+                  plotted?.key === plotKey ? plotted.setup : undefined
+                }
+                onPlotSetup={(setup) => {
+                  setPlotted(setup && plotKey ? { key: plotKey, setup } : null);
+                }}
                 onToggleOverlay={() => {
                   setHiddenOverlays((previous) => ({
                     ...previous,
@@ -739,9 +778,10 @@ export function AssetWorkspace() {
               />
             }
             id={drawerId}
-            open={drawerOpen}
+            open={drawerOpen || assistantOpen}
             onClose={() => {
-              openDrawer(false);
+              if (assistantOpen) toggleAssistant();
+              else openDrawer(false);
             }}
             instrument={instrument}
             tf={tf}

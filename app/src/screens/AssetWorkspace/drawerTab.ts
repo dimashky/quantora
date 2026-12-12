@@ -1,6 +1,6 @@
 /**
  * Which tab of the Evidence drawer is showing. A small store (not component state) so the
- * assistant can open the Statistics tab, or its own, for the owner. In memory only.
+ * assistant can open an Insights tab for the owner. In memory only.
  */
 
 import { create } from "zustand";
@@ -11,8 +11,7 @@ export type DrawerTab =
   | "structure"
   | "timeframes"
   | "relationships"
-  | "regimes"
-  | "assistant";
+  | "regimes";
 
 export const DRAWER_TABS: readonly DrawerTab[] = [
   "evidence",
@@ -21,7 +20,6 @@ export const DRAWER_TABS: readonly DrawerTab[] = [
   "timeframes",
   "relationships",
   "regimes",
-  "assistant",
 ];
 
 interface DrawerTabState {

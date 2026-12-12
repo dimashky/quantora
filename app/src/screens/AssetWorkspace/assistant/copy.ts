@@ -3,7 +3,7 @@
 export const COPY = {
   title: "Assistant",
   intro:
-    "Ask about the chart you have open. The assistant can switch indicators, panels and the forecast overlay, and draw levels, lines, zones and marks. Everything it does is listed here and can be undone.",
+    "Analyze the visible candles, compare timeframes or explore hypothetical setups. Ask about the evidence or request a chart edit.",
   placeholder: "For example: Add RSI and mark the key levels",
   examplesTitle: "Try",
   examples: [
@@ -25,7 +25,7 @@ export const COPY = {
   you: "You",
   confirmTitle: "Review before anything is sent",
   confirmBody:
-    "The assistant sends your question, which chart is open, what is switched on, the names of its drawings, and compact summaries of stored data. Enabled MCP tools receive only their approved public market fields. Their evidence may be sent to the AI model. Raw bars and files stay on this Mac.",
+    "The assistant sends your question, which chart is open, what is switched on, the names of its drawings, and compact summaries of stored data and referenced results. Enabled MCP tools receive only their approved public market fields. Their evidence may be sent to the AI model. Raw bars and files stay on this Mac.",
   payload: "What would be sent",
   confirm: "Send and start",
   cancel: "Cancel",

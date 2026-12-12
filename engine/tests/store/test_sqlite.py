@@ -31,7 +31,7 @@ def test_packaged_migrations_are_found() -> None:
 
 def test_migrates_fresh_db(tmp_path: Path) -> None:
     db = AppDB.open(tmp_path / "app.sqlite", APP_MIGRATIONS)
-    assert _version(db) == 14
+    assert _version(db) == 15
     mode = db.execute("PRAGMA journal_mode")[0][0]
     assert mode == "wal"
     assert not list(tmp_path.glob("*.bak"))
@@ -57,7 +57,7 @@ def test_manual_drawings_migration_preserves_assistant_drawings(
     db.close()
     migrated = AppDB.open(path, APP_MIGRATIONS)
     try:
-        assert _version(migrated) == 14
+        assert _version(migrated) == 15
         assert (tmp_path / "app.sqlite.pre-v12.bak").exists()
         assert AssistantStore(migrated).drawings(1, "1h") == [original]
         assert migrated.execute("SELECT * FROM manual_drawings") == []

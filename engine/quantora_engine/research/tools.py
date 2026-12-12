@@ -49,6 +49,10 @@ class DatasetParams(_P):
     tf: Timeframe
     bars: int = Field(default=300, ge=20, le=1000)  # the latest N stored bars
     source: str | None = None  # default: the dataset's primary source
+    visible_from_ms: int | None = None
+    visible_to_ms: int | None = None
+    sessions: Literal["regular", "all"] | None = None
+    adjust: Literal["raw", "split"] = "split"
 
 
 class IndicatorSpec(_P):
@@ -114,6 +118,7 @@ class _Window:
     page: pa.Table
     flags: Any
     volume_scope: str
+    adjust: Literal["raw", "split"] = "split"
 
 
 def _dataset(w: _Window, instrument_id: int) -> dict[str, Any]:
@@ -121,7 +126,12 @@ def _dataset(w: _Window, instrument_id: int) -> dict[str, Any]:
 
 
 def _window(
-    ctx: EngineContext, instrument_id: int, tf: str, source: str | None, bars: int
+    ctx: EngineContext,
+    instrument_id: int,
+    tf: str,
+    source: str | None,
+    bars: int,
+    view: DatasetParams | None = None,
 ) -> _Window:
     """The latest `bars` stored bars of one dataset. Blocking."""
     inst = ctx.instruments.get(instrument_id)
@@ -133,10 +143,21 @@ def _window(
             + (f" from {source}." if source else " yet."),
             "Sync this timeframe or import a file.",
         )
-    sessions: Literal["regular", "all"] = ctx.settings_cache.sessions
+    sessions = (view.sessions if view else None) or ctx.settings_cache.sessions
+    adjust = view.adjust if view else "split"
     page, flags = ctx.analysis.read_latest(
-        instrument_id, tf, cov.source, adjust="split", sessions=sessions, n=bars
+        instrument_id,
+        tf,
+        cov.source,
+        adjust=adjust,
+        sessions=sessions,
+        n=bars,
+        before=view.visible_to_ms + 1 if view and view.visible_to_ms is not None else None,
     )
+    if view and view.visible_from_ms is not None:
+        opens = page.column("ts").cast(pa.int64()).to_numpy()
+        offset = int(np.searchsorted(opens, view.visible_from_ms))
+        page, flags = page.slice(offset), flags[offset:]
     if page.num_rows == 0:
         raise ToolError("research.no_data", f"No {tf} bars for {inst.symbol} fall in this view.")
     ts = page.column("ts").cast(pa.int64()).to_numpy()
@@ -150,6 +171,7 @@ def _window(
         page,
         flags,
         cov.volume_scope,
+        adjust,
     )
 
 
@@ -207,7 +229,7 @@ async def data_coverage(ctx: EngineContext, p: InstrumentParams) -> list[Evidenc
 
 async def price_summary(ctx: EngineContext, p: DatasetParams) -> list[Evidence]:
     def work() -> list[Evidence]:
-        w = _window(ctx, p.instrument_id, p.tf, p.source, p.bars)
+        w = _window(ctx, p.instrument_id, p.tf, p.source, p.bars, p)
 
         def col(n: str) -> Any:
             return w.page.column(n).to_numpy(zero_copy_only=False).astype(np.float64)
@@ -230,14 +252,14 @@ async def price_summary(ctx: EngineContext, p: DatasetParams) -> list[Evidence]:
 
 
 async def indicators(ctx: EngineContext, p: IndicatorsParams) -> list[Evidence]:
-    w = await asyncio.to_thread(_window, ctx, p.instrument_id, p.tf, p.source, p.bars)
+    w = await asyncio.to_thread(_window, ctx, p.instrument_id, p.tf, p.source, p.bars, p)
     asset = (await asyncio.to_thread(ctx.instruments.get, p.instrument_id)).asset_class
     specs = validate_specs(
         [Spec(id=i.id, params=i.params) for i in p.indicators], tf=p.tf, asset_class=asset
     )
     families = {rs.prefix: str(REGISTRY[rs.id].family) for rs in specs}
     body = ar.SeriesBody(
-        instrument_id=p.instrument_id, tf=p.tf, source=w.source, adjust="split",
+        instrument_id=p.instrument_id, tf=p.tf, source=w.source, adjust=w.adjust,
         sessions=w.sessions, start=w.start, end=w.end,
         specs=[Spec(id=i.id, params=i.params) for i in p.indicators],
     )  # fmt: skip
@@ -271,9 +293,9 @@ async def _window_tool(
     extra: dict[str, Any],
     kind: EvidenceKind = "calculated",
 ) -> list[Evidence]:
-    w = await asyncio.to_thread(_window, ctx, p.instrument_id, p.tf, p.source, p.bars)
+    w = await asyncio.to_thread(_window, ctx, p.instrument_id, p.tf, p.source, p.bars, p)
     body = body_type(
-        instrument_id=p.instrument_id, tf=p.tf, source=w.source, adjust="split",
+        instrument_id=p.instrument_id, tf=p.tf, source=w.source, adjust=w.adjust,
         sessions=w.sessions, start=w.start, end=w.end, **extra,
     )  # fmt: skip
     data = _json(await handler(body, ctx))

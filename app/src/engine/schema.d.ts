@@ -1683,6 +1683,26 @@ export interface components {
             /** Schema Fingerprint */
             schema_fingerprint: string;
         };
+        /** AssistantComparison */
+        AssistantComparison: {
+            /** As Of Ms */
+            as_of_ms: number;
+            /** Evidence */
+            evidence: components["schemas"]["AnalysisEvidence"][];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "timeframe_brief" | "setup_comparison";
+            /** Notes */
+            notes: string[];
+            /** Scenarios */
+            scenarios: components["schemas"]["SetupScenario"][];
+            /** Summary */
+            summary: string;
+            /** Visible Through Ms */
+            visible_through_ms: number;
+        };
         /** AssistantMessageOut */
         AssistantMessageOut: {
             /** Actions */
@@ -1846,8 +1866,12 @@ export interface components {
              * @default false
              */
             analyze: boolean;
+            /** Mode */
+            mode?: ("chart_analysis" | "timeframe_brief" | "setup_comparison") | null;
             /** Question */
             question: string;
+            /** Result Id */
+            result_id?: number | null;
             view: components["schemas"]["ViewState"];
         };
         /** ChatOut */
@@ -1857,6 +1881,7 @@ export interface components {
                 [key: string]: unknown;
             }[];
             analysis?: components["schemas"]["AnalysisDraft"] | null;
+            comparison?: components["schemas"]["AssistantComparison"] | null;
             /** Cost Usd Micros */
             cost_usd_micros: number;
             /** Evidence */
@@ -1875,6 +1900,8 @@ export interface components {
             }[];
             /** Reply */
             reply: string;
+            /** Result Id */
+            result_id?: number | null;
         };
         /** Cleared */
         Cleared: {
@@ -3863,6 +3890,26 @@ export interface components {
             theme?: ("dark" | "daylight") | null;
             /** Updown */
             updown?: ("standard" | "colorblind") | null;
+        };
+        /** SetupScenario */
+        SetupScenario: {
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "upward" | "downward";
+            /** Entry */
+            entry: number;
+            /** Evidence Ids */
+            evidence_ids: string[];
+            /** Invalidation */
+            invalidation: number;
+            /** Potential Move Pct */
+            potential_move_pct: number;
+            /** Reward Risk Ratio */
+            reward_risk_ratio: number;
+            /** Take Profit */
+            take_profit: number;
         };
         /** SlotVolume */
         SlotVolume: {

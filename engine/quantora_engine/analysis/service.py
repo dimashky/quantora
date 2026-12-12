@@ -429,13 +429,23 @@ class AnalysisService:
         return {c.timeframe: c for c in rows}
 
     def read_latest(
-        self, instrument_id: int, tf: str, source: str, *, adjust: str, sessions: str, n: int
+        self,
+        instrument_id: int,
+        tf: str,
+        source: str,
+        *,
+        adjust: str,
+        sessions: str,
+        n: int,
+        before: int | None = None,
     ) -> tuple[pa.Table, np.ndarray]:
         """The latest `n` bars of a dataset as stored (adjusted as asked) and their quality
         flags, for the multi-timeframe summary. Blocking."""
         req = SeriesRequest(instrument_id, tf, source, adjust, sessions, 0, 0, ())
         adj, ses = _check(req)
-        page = read_bars(self._db, instrument_id, tf, source, limit=n, sessions=ses, adjust=adj)
+        page = read_bars(
+            self._db, instrument_id, tf, source, limit=n, sessions=ses, adjust=adj, before=before
+        )
         page = flag_page(self._db, page, instrument_id, tf, source, sessions=ses)
         flags: np.ndarray = page.column("flags").to_numpy()
         return page, flags

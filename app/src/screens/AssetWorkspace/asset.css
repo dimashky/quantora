@@ -1982,3 +1982,30 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.q-drawer-tabs[hidden] {
+  display: none;
+}
+
+.q-asset-toolbar .q-ai-toggle {
+  width: auto;
+  padding-inline: var(--q-space-2);
+  white-space: nowrap;
+}
+
+@container asset-workspace (width < 720px) {
+  .q-asset-body[data-drawer="open"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(140px, 2fr) minmax(0, 3fr);
+  }
+
+  .q-drawer-slot > .q-drawer {
+    width: 100% !important;
+    border-left: 0;
+    border-top: 1px solid var(--q-hairline);
+  }
+
+  .q-drawer-splitter {
+    display: none;
+  }
+}

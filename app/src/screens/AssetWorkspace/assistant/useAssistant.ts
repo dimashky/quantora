@@ -8,6 +8,9 @@ import type { components } from "../../../engine/schema";
 import { useEngineStatus } from "../../../state/engineStatus";
 import type { Drawing } from "../drawings";
 
+export type AssistantMode = NonNullable<
+  components["schemas"]["ChatIn"]["mode"]
+>;
 export type ViewState = components["schemas"]["ViewState"];
 export type ChatOut = components["schemas"]["ChatOut"];
 export type AssistantSession = components["schemas"]["AssistantSessionOut"];
@@ -59,13 +62,29 @@ export function useAssistantApi() {
       question: string;
       view: ViewState;
       analyze: boolean;
+      mode?: AssistantMode | undefined;
+      resultId?: number | undefined;
       signal: AbortSignal;
     }
   >({
-    mutationFn: ({ sessionId, question, view, analyze, signal }) =>
+    mutationFn: ({
+      sessionId,
+      question,
+      view,
+      analyze,
+      mode,
+      resultId,
+      signal,
+    }) =>
       api("post", "/assistant/sessions/{session_id}/chat", {
         path: { session_id: sessionId },
-        body: { question, view, analyze },
+        body: {
+          question,
+          view,
+          analyze,
+          ...(mode ? { mode } : {}),
+          ...(resultId !== undefined ? { result_id: resultId } : {}),
+        },
         signal,
       }),
     onSuccess: refresh,

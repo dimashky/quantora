@@ -13,6 +13,8 @@ from quantora_engine.assistant.schemas import (
     AnalysisDraft,
     AnalysisKey,
     AnalysisSnapshot,
+    AssistantComparison,
+    AssistantMode,
     ViewState,
 )
 from quantora_engine.assistant.task import _base_context, chat_turn, payload_preview
@@ -33,12 +35,16 @@ class AssistantSessionOut(BaseModel):
 
 class ChatIn(BaseModel):
     analyze: bool = False
+    mode: AssistantMode | None = None
+    result_id: int | None = None
     question: str = Field(min_length=1, max_length=2000)
     view: ViewState
 
 
 class ChatOut(BaseModel):
     analysis: AnalysisDraft | None = None
+    comparison: AssistantComparison | None = None
+    result_id: int | None = None
     reply: str
     evidence_ids: list[str]
     evidence: list[dict[str, Any]]
@@ -94,7 +100,15 @@ async def confirm_session(session_id: str, ctx: Ctx) -> Response:
 @router.post("/assistant/sessions/{session_id}/chat", response_model=ChatOut)
 async def chat(session_id: str, body: ChatIn, request: Request, ctx: Ctx) -> ChatOut:
     turn = asyncio.create_task(
-        chat_turn(ctx, session_id, body.question, body.view, analyze=body.analyze)
+        chat_turn(
+            ctx,
+            session_id,
+            body.question,
+            body.view,
+            analyze=body.analyze,
+            mode=body.mode,
+            result_id=body.result_id,
+        )
     )
     try:
         while not turn.done():

@@ -1,7 +1,8 @@
 import { Button } from "../../../design/primitives";
 import type { Timeframe } from "../../../engine/bars";
 import { formatBarTime, formatPrice } from "../format";
-import type { AnalysisSnapshot } from "./analysis";
+import { ResultEvidence } from "./ComparisonCard";
+import type { AnalysisSnapshot, RetestSetup } from "./analysis";
 
 interface Props {
   snapshot: AnalysisSnapshot;
@@ -11,9 +12,13 @@ interface Props {
   hidden: boolean;
   undoDisabled: boolean;
   refreshDisabled: boolean;
-  onUndo: () => void;
-  onToggle: () => void;
-  onRefresh: () => void;
+  onUndo?: () => void;
+  onApply?: () => void;
+  applyDisabled?: boolean;
+  onPlot?: ((setup: RetestSetup | null) => void) | undefined;
+  plottedSetup?: RetestSetup | undefined;
+  onToggle?: () => void;
+  onRefresh?: () => void;
 }
 
 export function AnalysisCard({
@@ -25,6 +30,10 @@ export function AnalysisCard({
   undoDisabled,
   refreshDisabled,
   onUndo,
+  onApply,
+  applyDisabled,
+  onPlot,
+  plottedSetup,
   onToggle,
   onRefresh,
 }: Props) {
@@ -66,6 +75,8 @@ export function AnalysisCard({
           </dl>
           <p className="q-asst-note">
             Before costs, assuming entry and exit at the reference prices.
+            {setup.evidence_ids.length > 0 &&
+              ` Evidence ${setup.evidence_ids.join(", ")}.`}
           </p>
         </>
       ) : !setup ? (
@@ -79,24 +90,43 @@ export function AnalysisCard({
           {note}
         </p>
       ))}
-      {snapshot.evidence.length > 0 && (
-        <details>
-          <summary>Analysis evidence ({snapshot.evidence.length})</summary>
+      {(snapshot.indicators.length > 0 || snapshot.drawings.length > 0) && (
+        <div>
+          <strong>Chart overlay</strong>
           <ul>
-            {snapshot.evidence.map((item) => (
+            {snapshot.indicators.map((item) => (
+              <li key={JSON.stringify(item)}>
+                {item.id.toUpperCase()}{" "}
+                {Object.values(item.params ?? {}).join(", ")}
+              </li>
+            ))}
+            {snapshot.drawings.map((item) => (
               <li key={item.id}>
-                {item.source ?? item.tool.replaceAll("_", " ")}
-                {item.as_of_ms === null
-                  ? ""
-                  : ` · ${formatBarTime(item.as_of_ms, tf)}`}
-                <pre>{JSON.stringify(item.summary, null, 2)}</pre>
+                {item.label} · {item.evidence_ids.join(", ")}
               </li>
             ))}
           </ul>
-        </details>
+        </div>
       )}
+      <ResultEvidence evidence={snapshot.evidence} tf={tf} />
       <div className="q-analysis-controls">
-        {snapshot.can_undo && (
+        {onApply && (
+          <Button size="compact" disabled={applyDisabled} onClick={onApply}>
+            Apply overlay
+          </Button>
+        )}
+        {onPlot && setup && !historical && (
+          <Button
+            size="compact"
+            variant="quiet"
+            onClick={() => {
+              onPlot(plottedSetup === setup ? null : setup);
+            }}
+          >
+            {plottedSetup === setup ? "Clear plotted setup" : "Plot setup"}
+          </Button>
+        )}
+        {onUndo && snapshot.can_undo && (
           <Button
             size="compact"
             variant="quiet"
@@ -106,10 +136,12 @@ export function AnalysisCard({
             Undo analysis
           </Button>
         )}
-        <Button size="compact" variant="quiet" onClick={onToggle}>
-          {hidden ? "Show AI overlay" : "Hide AI overlay"}
-        </Button>
-        {historical && (
+        {onToggle && (
+          <Button size="compact" variant="quiet" onClick={onToggle}>
+            {hidden ? "Show AI overlay" : "Hide AI overlay"}
+          </Button>
+        )}
+        {onRefresh && historical && (
           <Button size="compact" disabled={refreshDisabled} onClick={onRefresh}>
             Reanalyze
           </Button>

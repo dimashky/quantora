@@ -51,16 +51,33 @@ class AssistantStore:
             conn.execute("UPDATE assistant_sessions SET confirmed = 1 WHERE id = ?", (sid,))
 
     def add_message(
-        self, sid: str, role: str, content: str, actions: list[dict[str, Any]] | None = None
-    ) -> None:
+        self,
+        sid: str,
+        role: str,
+        content: str,
+        actions: list[dict[str, Any]] | None = None,
+        *,
+        result: dict[str, Any] | None = None,
+    ) -> int:
         now = self._now()
         with self._db.tx() as conn:
-            conn.execute(
-                "INSERT INTO assistant_messages (session_id, role, content, actions_json, ts) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (sid, role, content, json.dumps(actions) if actions else None, now),
+            cursor = conn.execute(
+                "INSERT INTO assistant_messages "
+                "(session_id, role, content, actions_json, ts, result_json) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    sid,
+                    role,
+                    content,
+                    json.dumps(actions) if actions else None,
+                    now,
+                    json.dumps(result) if result else None,
+                ),
             )
             conn.execute("UPDATE assistant_sessions SET updated = ? WHERE id = ?", (now, sid))
+
+            assert cursor.lastrowid is not None
+            return cursor.lastrowid
 
     def messages(self, sid: str) -> list[dict[str, Any]]:
         rows = self._db.execute(
@@ -74,6 +91,16 @@ class AssistantStore:
             d["actions"] = json.loads(d.pop("actions_json")) if r["actions_json"] else []
             out.append(d)
         return out
+
+    def result(self, sid: str, result_id: int) -> dict[str, Any] | None:
+        rows = self._db.execute(
+            "SELECT result_json FROM assistant_messages WHERE session_id = ? AND id = ?",
+            (sid, result_id),
+        )
+        if not rows or not rows[0]["result_json"]:
+            return None
+        value: dict[str, Any] = json.loads(rows[0]["result_json"])
+        return value
 
     def clear(self) -> None:
         with self._db.tx() as conn:

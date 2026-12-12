@@ -255,10 +255,7 @@ test("places, edits, retries, and restores local chart drawings", async ({
   await page.keyboard.press("Escape");
   await expect(page.getByText("Δ price", { exact: false })).toHaveCount(0);
 
-  const assistant = page.getByRole("tab", { name: "Assistant" });
-  if (!(await assistant.isVisible()))
-    await page.getByRole("button", { name: "Insights" }).click();
-  await assistant.click();
+  await page.getByRole("button", { name: "AI Assistant" }).click();
   const pin = page.getByText(/^Pinned:/);
   await expect(pin).toHaveCount(0);
   const pricePlot = await plot.boundingBox();
@@ -425,10 +422,7 @@ test("opens drawing tools with shortcuts and leaves typing alone", async ({
   await expect(chart).toBeFocused();
   await page.keyboard.press("Escape");
 
-  const assistant = page.getByRole("tab", { name: "Assistant" });
-  if (!(await assistant.isVisible()))
-    await page.getByRole("button", { name: "Insights" }).click();
-  await assistant.click();
+  await page.getByRole("button", { name: "AI Assistant" }).click();
   const composer = page.getByRole("textbox", { name: "Ask the assistant" });
   await composer.focus();
   await page.keyboard.press("Alt+h");

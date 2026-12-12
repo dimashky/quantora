@@ -17,6 +17,7 @@ export interface ActionEnv {
   /** `<tf>:<source>` of the open dataset: the key the layer toggles are stored under. */
   datasetKey: string;
   tf: Timeframe;
+  onShowInsights?: (() => () => void) | undefined;
   /** Set visibility for the open chart and return its previous value. */
   setForecast?: ((on: boolean) => boolean) | undefined;
   /** Drawings are stored by the engine; these keep them in step with an Undo. */
@@ -139,12 +140,14 @@ export function applyAction(
       const panel = str(a.panel) as DrawerTab | null;
       if (panel === null || !DRAWER_TABS.includes(panel)) return null;
       const before = useDrawerTab.getState().tab;
+      const restoreSurface = env.onShowInsights?.();
       useDrawerTab.getState().setTab(panel);
       update(id, { drawerOpen: true });
       return {
         action: a,
         label: `Opened ${panel}`,
         undo: () => {
+          restoreSurface?.();
           useDrawerTab.getState().setTab(before);
           update(id, { drawerOpen: cur.drawerOpen });
           return Promise.resolve();

@@ -412,6 +412,63 @@
         "title": "ApprovedTool",
         "type": "object"
       },
+      "AssistantComparison": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of_ms": {
+            "title": "As Of Ms",
+            "type": "integer"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisEvidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "timeframe_brief",
+              "setup_comparison"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/SetupScenario"
+            },
+            "title": "Scenarios",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "visible_through_ms": {
+            "title": "Visible Through Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode",
+          "visible_through_ms",
+          "as_of_ms",
+          "summary",
+          "evidence",
+          "scenarios",
+          "notes"
+        ],
+        "title": "AssistantComparison",
+        "type": "object"
+      },
       "AssistantMessageOut": {
         "properties": {
           "actions": {
@@ -822,11 +879,38 @@
             "title": "Analyze",
             "type": "boolean"
           },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "chart_analysis",
+                  "timeframe_brief",
+                  "setup_comparison"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
           "question": {
             "maxLength": 2000,
             "minLength": 1,
             "title": "Question",
             "type": "string"
+          },
+          "result_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Id"
           },
           "view": {
             "$ref": "#/components/schemas/ViewState"
@@ -853,6 +937,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/AnalysisDraft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssistantComparison"
               },
               {
                 "type": "null"
@@ -906,6 +1000,17 @@
           "reply": {
             "title": "Reply",
             "type": "string"
+          },
+          "result_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Id"
           }
         },
         "required": [
@@ -6793,6 +6898,57 @@
           }
         },
         "title": "SettingsPatch",
+        "type": "object"
+      },
+      "SetupScenario": {
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "enum": [
+              "upward",
+              "downward"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "entry": {
+            "title": "Entry",
+            "type": "number"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "invalidation": {
+            "title": "Invalidation",
+            "type": "number"
+          },
+          "potential_move_pct": {
+            "title": "Potential Move Pct",
+            "type": "number"
+          },
+          "reward_risk_ratio": {
+            "title": "Reward Risk Ratio",
+            "type": "number"
+          },
+          "take_profit": {
+            "title": "Take Profit",
+            "type": "number"
+          }
+        },
+        "required": [
+          "entry",
+          "take_profit",
+          "invalidation",
+          "potential_move_pct",
+          "reward_risk_ratio",
+          "evidence_ids",
+          "direction"
+        ],
+        "title": "SetupScenario",
         "type": "object"
       },
       "SlotVolume": {

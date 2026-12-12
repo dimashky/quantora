@@ -28,6 +28,7 @@ Color = Literal["amber", "green", "red", "blue", "cyan", "purple", "pink", "gray
 DEFAULT_COLOR: Color = "amber"
 FetchTool = Literal[
     "chart_analysis",
+    "setup_comparison",
     "price_summary",
     "indicators",
     "volume_stats",
@@ -185,3 +186,20 @@ class AnalysisSnapshot(_Strict):
 class AnalysisDraft(_Strict):
     draft_id: str
     snapshot: AnalysisSnapshot
+
+
+AssistantMode = Literal["chart_analysis", "timeframe_brief", "setup_comparison"]
+
+
+class SetupScenario(RetestSetup):
+    direction: Literal["upward", "downward"]
+
+
+class AssistantComparison(_Strict):
+    mode: Literal["timeframe_brief", "setup_comparison"]
+    visible_through_ms: int
+    as_of_ms: int
+    summary: str
+    evidence: list[AnalysisEvidence]
+    scenarios: list[SetupScenario]
+    notes: list[str]

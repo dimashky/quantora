@@ -15,6 +15,7 @@ import {
   Rows3,
   ScanLine,
   Search,
+  Sparkles,
 } from "lucide-react";
 import { type ComponentPropsWithRef, useEffect, useId, useRef } from "react";
 
@@ -44,6 +45,8 @@ export interface ToolbarProps {
   /** Why the hours toggle is off, or null when it is available. */
   sessionsLockedReason: string | null;
   drawerOpen: boolean;
+  assistantOpen?: boolean;
+  onAssistant?: () => void;
   onDrawer: (open: boolean) => void;
   drawerId: string;
   /** The chart is kept current by catch-up syncs as candles close. */
@@ -337,6 +340,19 @@ export function Toolbar(props: ToolbarProps) {
           </button>
         </Tooltip>
 
+        {props.onAssistant && (
+          <Button
+            size="compact"
+            icon={Sparkles}
+            className="q-evidence-toggle q-ai-toggle"
+            aria-expanded={props.assistantOpen ?? false}
+            aria-controls={props.drawerId}
+            data-open={props.assistantOpen ? "" : undefined}
+            onClick={props.onAssistant}
+          >
+            AI Assistant
+          </Button>
+        )}
         <Tooltip content={drawerOpen ? "Hide Insights" : "Show Insights"}>
           <Button
             size="compact"

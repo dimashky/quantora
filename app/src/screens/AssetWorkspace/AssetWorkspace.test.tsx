@@ -35,7 +35,7 @@ import { useEngineStatus } from "../../state/engineStatus";
 import { useUi } from "../../state/ui";
 import { AssetWorkspace } from "./index";
 import { LAYOUT_KEY, useLayoutStore } from "./layout";
-import { prefetchBars } from "../Watchlists/data";
+import { prefetchBars, type Watchlist } from "../Watchlists/data";
 
 const apiCall = vi.hoisted(() =>
   vi.fn<(method: string, path: string, opts?: unknown) => Promise<unknown>>(),
@@ -199,6 +199,7 @@ function cov(
 
 interface Answers {
   instruments: unknown[];
+  watchlists?: Watchlist[];
   coverage: Record<number, unknown[]>;
   issues?: unknown;
   settings?: Record<string, unknown>;
@@ -214,6 +215,34 @@ interface Answers {
   /** The answers to `POST /analysis/correlation` and `POST /analysis/regimes`. */
   correlation?: unknown;
   regimes?: unknown;
+}
+
+function watchlist(
+  id: number,
+  name: string,
+  ...instruments: {
+    id: number;
+    symbol: string;
+    asset_class: string;
+    name: string | null;
+  }[]
+): Watchlist {
+  return {
+    id,
+    name,
+    sort: id,
+    items: instruments.map((instrument) => ({
+      instrument_id: instrument.id,
+      symbol: instrument.symbol,
+      asset_class: instrument.asset_class,
+      name: instrument.name,
+      change_pct: null,
+      last_bar_ts: null,
+      last_close: null,
+      last_synced_at: null,
+      timeframe: null,
+    })),
+  };
 }
 
 const EMPTY_LEVELS = {
@@ -316,6 +345,8 @@ function engineAnswers(a: Answers) {
     switch (path) {
       case "/instruments":
         return Promise.resolve(a.instruments);
+      case "/watchlists":
+        return Promise.resolve(a.watchlists ?? []);
       case "/coverage": {
         const items = Object.values(a.coverage).flat();
         return Promise.resolve({ items, total: items.length });
@@ -825,6 +856,7 @@ describe("AssetWorkspace", () => {
     const user = userEvent.setup();
     engineAnswers({
       instruments: [BTC, ETH],
+      watchlists: [watchlist(1, "Crypto", BTC, ETH)],
       coverage: { 2: [cov(2, "1h", "binance")], 3: [cov(3, "1h", "binance")] },
     });
     const calls = deferredBars();
@@ -861,6 +893,7 @@ describe("AssetWorkspace", () => {
     const user = userEvent.setup();
     engineAnswers({
       instruments: [BTC, ETH],
+      watchlists: [watchlist(1, "Crypto", BTC, ETH)],
       coverage: { 2: [cov(2, "1h", "binance")], 3: [cov(3, "1h", "binance")] },
     });
     const calls = deferredBars();
@@ -1268,6 +1301,7 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
     const user = userEvent.setup();
     engineAnswers({
       instruments: [BTC, ETH],
+      watchlists: [watchlist(1, "Crypto", BTC, ETH)],
       coverage: { 2: [cov(2, "1h", "binance")], 3: [cov(3, "1h", "binance")] },
     });
     fetchBars.mockResolvedValue(page(100));
@@ -1512,7 +1546,11 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
 
   it("another empty dataset after a sync gets a fresh, enabled Sync button", async () => {
     const user = userEvent.setup();
-    engineAnswers({ instruments: [BTC, ETH], coverage: {} });
+    engineAnswers({
+      instruments: [BTC, ETH],
+      watchlists: [watchlist(1, "Crypto", BTC, ETH)],
+      coverage: {},
+    });
     renderWorkspace();
     await user.click(
       await screen.findByRole("button", { name: "Sync 1h for BTCUSDT" }),
@@ -1538,6 +1576,7 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
     const user = userEvent.setup();
     engineAnswers({
       instruments: [BTC, ETH],
+      watchlists: [watchlist(1, "Crypto", BTC, ETH)],
       coverage: {},
       sync: () =>
         Promise.reject(
@@ -1615,6 +1654,7 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
     const user = userEvent.setup();
     engineAnswers({
       instruments: [BTC, ETH],
+      watchlists: [watchlist(1, "Crypto", BTC, ETH)],
       coverage: {
         2: [cov(2, "1h", "binance")],
         3: [cov(3, "1h", "binance")],
@@ -1729,10 +1769,15 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
     expect(within(drawer).queryByText(/Imported from a file/)).toBeNull();
   });
 
-  it("searches and sorts instruments while marking the current symbol", async () => {
+  it("searches and sorts watchlist symbols within their lists", async () => {
     const user = userEvent.setup();
     engineAnswers({
-      instruments: [ETH, ACME, BTC],
+      instruments: [ETH, ACME, BTC, { ...ACME, id: 6, symbol: "UNLISTED" }],
+      watchlists: [
+        watchlist(1, "Crypto", ETH, BTC),
+        watchlist(2, "Focus", BTC, ACME),
+        watchlist(3, "Empty"),
+      ],
       coverage: {
         [BTC.id]: [cov(BTC.id, "1h", "binance")],
         [ETH.id]: [cov(ETH.id, "1h", "binance")],
@@ -1747,29 +1792,47 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
     const trigger = screen.getByRole("button", { name: "Instrument: BTCUSDT" });
     await user.click(trigger);
     const search = screen.getByRole("searchbox", {
-      name: "Search instruments",
+      name: "Search watchlist symbols",
     });
+    const crypto = await screen.findByRole("group", { name: "Crypto" });
+    const focus = screen.getByRole("group", { name: "Focus" });
     const symbols = () =>
       screen
         .getAllByRole("menuitem")
         .map((item) => item.firstElementChild?.textContent);
     expect(document.activeElement).toBe(search);
-    expect(symbols()).toEqual(["ACME", "BTCUSDT", "ETHUSDT"]);
-    expect(
-      screen
-        .getByRole("menuitem", { name: /^BTCUSDT/ })
-        .getAttribute("aria-current"),
-    ).toBe("true");
+    expect(symbols()).toEqual(["BTCUSDT", "ETHUSDT", "ACME", "BTCUSDT"]);
+    expect(screen.queryByRole("group", { name: "Empty" })).toBeNull();
+    for (const group of [crypto, focus]) {
+      expect(
+        within(group)
+          .getByRole("menuitem", { name: /^BTCUSDT/ })
+          .getAttribute("aria-current"),
+      ).toBe("true");
+    }
 
     await user.tab();
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Sort symbols Z to A" }),
     );
     await user.keyboard("{Enter}");
-    expect(symbols()).toEqual(["ETHUSDT", "BTCUSDT", "ACME"]);
+    expect(symbols()).toEqual(["ETHUSDT", "BTCUSDT", "BTCUSDT", "ACME"]);
     await user.tab({ shift: true });
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+    expect(document.activeElement).toBe(
+      within(focus).getByRole("menuitem", { name: /^BTCUSDT/ }),
+    );
+    await user.tab();
+    expect(document.activeElement).toBe(search);
     await user.type(search, "Acme Corp");
     expect(symbols()).toEqual(["ACME"]);
+    expect(screen.queryByRole("group", { name: "Crypto" })).toBeNull();
+    await user.clear(search);
+    await user.type(search, "unlisted");
+    expect(screen.queryAllByRole("menuitem")).toEqual([]);
+    expect(
+      screen.getByText("No watchlist symbols match your search"),
+    ).toBeTruthy();
     await user.clear(search);
     await user.type(search, "eth/usdt");
     expect(symbols()).toEqual(["ETHUSDT"]);
@@ -1779,10 +1842,25 @@ describe("AssetWorkspace source, layout and empty-state actions", () => {
     ).toBeTruthy();
   });
 
+  it("shows an empty picker when the library has no watchlist members", async () => {
+    const user = userEvent.setup();
+    engineAnswers({ instruments: [BTC], coverage: {} });
+    renderWorkspace();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Instrument: BTCUSDT" }),
+    );
+    expect(
+      await screen.findByText("Add a symbol to a watchlist to select it here"),
+    ).toBeTruthy();
+    expect(screen.queryAllByRole("menuitem")).toEqual([]);
+  });
+
   it("selection survives leaving and returning to Asset", async () => {
     const user = userEvent.setup();
     engineAnswers({
       instruments: [BTC, ETH],
+      watchlists: [watchlist(1, "Crypto", BTC, ETH)],
       coverage: {
         2: [cov(2, "1h", "binance")],
         3: [cov(3, "1h", "binance"), cov(3, "1D", "binance")],

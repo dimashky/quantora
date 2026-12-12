@@ -7,7 +7,7 @@
  * sees an empty `params` beside a filled one.
  */
 
-import { Check, Pencil, Search, Trash2 } from "lucide-react";
+import { Check, Pencil, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { type SyntheticEvent, useId, useRef, useState } from "react";
 
 import {
@@ -108,15 +108,21 @@ export function IndicatorPicker({
           <Button
             ref={triggerRef}
             size="compact"
-            className="q-toolbar-menu"
+            className="q-toolbar-menu q-indicator-trigger"
             aria-haspopup="dialog"
+            title="Indicators"
             aria-label={
               selection.length === 0
                 ? "Indicators"
                 : `Indicators: ${String(selection.length)}`
             }
           >
-            Indicators
+            <SlidersHorizontal
+              className="q-indicator-trigger-icon"
+              size={16}
+              aria-hidden="true"
+            />
+            <span className="q-indicator-trigger-label">Indicators</span>
             {selection.length > 0 && (
               <span className="q-ind-count" aria-hidden="true">
                 {selection.length}

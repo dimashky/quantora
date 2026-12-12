@@ -1,6 +1,6 @@
 /**
  * The Statistics tab: what the bars on the chart did, as numbers. Return distribution
- * (histogram with a text table beside it, since the bars alone are a picture), key numbers,
+ * (histogram with an expandable table of its values), key numbers,
  * volume by time of day (intraday only), and how past breakouts ended.
  *
  * Everything is calculated by the engine from the bars on screen, and says so. Breakout
@@ -77,14 +77,14 @@ export function StatsPanel({ stats, zoneLabel, breakoutN }: StatsPanelProps) {
   return (
     <div className="q-stats">
       <ReturnsBlock returns={d.returns} />
+      <BreakoutsBlock b={d.breakouts} n={breakoutN} />
       {d.volume_by_time ? (
         <VolumeByTime slots={d.volume_by_time} zoneLabel={zoneLabel} />
       ) : null}
-      <BreakoutsBlock b={d.breakouts} n={breakoutN} />
       <section className="q-stats-block" aria-labelledby="q-stats-evidence">
-        <h4 id="q-stats-evidence" className="q-stats-heading">
+        <h3 id="q-stats-evidence" className="q-stats-heading">
           How this was calculated
-        </h4>
+        </h3>
         <ul className="q-stats-notes">
           {(d.evidence.notes ?? []).map((note) => (
             <li key={note}>{note}</li>
@@ -112,9 +112,9 @@ function ReturnsBlock({ returns }: { returns: StatsResponse["returns"] }) {
   const h = returns.histogram;
   return (
     <section className="q-stats-block" aria-labelledby="q-stats-returns">
-      <h4 id="q-stats-returns" className="q-stats-heading">
+      <h3 id="q-stats-returns" className="q-stats-heading">
         Returns
-      </h4>
+      </h3>
       <p className="q-ev-note">
         {formatCount(returns.count)} per-bar log returns on the chart.
       </p>
@@ -129,7 +129,10 @@ function ReturnsBlock({ returns }: { returns: StatsResponse["returns"] }) {
       {h ? (
         <>
           <Histogram edges={h.edges} counts={h.counts} />
-          <HistogramTable edges={h.edges} counts={h.counts} />
+          <details className="q-histogram-details">
+            <summary>Histogram values</summary>
+            <HistogramTable edges={h.edges} counts={h.counts} />
+          </details>
         </>
       ) : (
         <p className="q-ev-empty">
@@ -156,7 +159,7 @@ function Histogram({ edges, counts }: { edges: number[]; counts: number[] }) {
       className="q-stats-hist"
       viewBox={`0 0 ${String(W)} ${String(H + 14)}`}
       role="img"
-      aria-label={`Histogram of returns from ${pct(lo)} to ${pct(hi)} in ${String(counts.length)} bins, ${formatCount(total)} returns; fullest bin ${pct(edges[peak])} to ${pct(edges[peak + 1])}. The same numbers are in the table below.`}
+      aria-label={`Histogram of returns from ${pct(lo)} to ${pct(hi)} in ${String(counts.length)} bins, ${formatCount(total)} returns. Fullest bin ${pct(edges[peak])} to ${pct(edges[peak + 1])}. Open Histogram values to read the table.`}
     >
       {counts.map((c, i) => {
         const x0 = x(edges[i] ?? lo);
@@ -241,9 +244,9 @@ function VolumeByTime({
 }) {
   return (
     <section className="q-stats-block" aria-labelledby="q-stats-volume">
-      <h4 id="q-stats-volume" className="q-stats-heading">
+      <h3 id="q-stats-volume" className="q-stats-heading">
         Volume by time of day
-      </h4>
+      </h3>
       <p className="q-ev-note">
         Mean volume in each slot, relative to the mean over the whole range
         (1.00 is typical). Times are {zoneLabel}.
@@ -288,9 +291,9 @@ function BreakoutsBlock({
   const reversed = b.reversed_up + b.reversed_down;
   return (
     <section className="q-stats-block" aria-labelledby="q-stats-breakouts">
-      <h4 id="q-stats-breakouts" className="q-stats-heading">
+      <h3 id="q-stats-breakouts" className="q-stats-heading">
         Breakouts
-      </h4>
+      </h3>
       <p className="q-stats-breakout-line">
         {`${formatCount(total)} breakouts; ${formatCount(reversed)} reversed within ${formatCount(n)} bars (evidence of past behaviour, not a forecast)`}
       </p>

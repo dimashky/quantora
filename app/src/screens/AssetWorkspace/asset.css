@@ -8,25 +8,18 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  container: asset-workspace / inline-size;
 }
 
 /* ---- Toolbar ---- */
 .q-asset-toolbar {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--q-space-1) var(--q-space-2);
-  height: 44px;
   padding: var(--q-space-1) var(--q-page-gutter);
   border-bottom: 1px solid var(--q-hairline);
-}
-
-@media (width < 1240px) {
-  .q-asset-toolbar {
-    flex-wrap: wrap;
-    height: auto;
-    min-height: 44px;
-  }
 }
 
 .q-instrument-trigger {
@@ -50,10 +43,14 @@
 }
 
 .q-instrument-symbol {
+  overflow: hidden;
+  max-width: 16ch;
   font-size: var(--q-text-16);
   line-height: var(--q-leading-16);
   font-weight: 600;
   letter-spacing: 0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .q-chevron {
@@ -99,6 +96,12 @@
   overflow-y: auto;
 }
 
+.q-instrument-results [role="group"] + [role="group"] {
+  margin-top: var(--q-space-2);
+  padding-top: var(--q-space-1);
+  border-top: 1px solid var(--q-hairline);
+}
+
 .q-instrument-menu .q-menu-item {
   display: grid;
   grid-template-columns: minmax(0, 9ch) minmax(0, 1fr) 14px;
@@ -138,59 +141,49 @@
 
 .q-chart-control-group {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: var(--q-space-2);
-  min-width: 0;
+  gap: var(--q-space-1);
+  max-width: 100%;
 }
 
 .q-chart-options {
   flex-wrap: wrap;
-  flex-shrink: 0;
-  max-width: 100%;
+  padding-inline-start: var(--q-space-2);
+  border-inline-start: 1px solid var(--q-hairline);
 }
 
 .q-chart-tools {
+  flex-wrap: wrap;
+  justify-content: flex-end;
   margin-inline-start: auto;
 }
 
-.q-asset-toolbar .q-button,
-.q-asset-toolbar .q-command-hint {
-  height: var(--q-control-compact);
-}
-
 .q-asset-toolbar .q-chart-toggle {
-  gap: var(--q-space-1);
-  height: 24px;
-  padding-inline: 6px;
+  height: var(--q-control-compact);
+  padding-inline: var(--q-space-2);
+  border-color: transparent;
+  border-radius: var(--q-radius);
+  background: transparent;
   color: var(--q-mist);
   font-size: var(--q-text-12);
   line-height: var(--q-leading-12);
 }
 
+.q-asset-toolbar .q-chart-toggle:hover:not(:disabled) {
+  background: var(--q-hover);
+  color: var(--q-snow);
+}
+
 /* Tooltip triggers use data-state for their own open and closed states. */
 .q-asset-toolbar .q-chart-toggle[aria-pressed="true"] {
   border-color: var(--q-accent);
-  background: var(--q-primary);
-  color: var(--q-on-primary);
+  background: var(--q-accent-soft);
+  color: var(--q-accent);
 }
 
 .q-asset-toolbar .q-chart-toggle[aria-pressed="true"]:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--q-primary) 88%, var(--q-snow));
-}
-
-.q-chart-toggle-box {
-  display: grid;
-  flex: none;
-  width: 12px;
-  height: 12px;
-  place-content: center;
-  border: 1px solid currentColor;
-  border-radius: 3px;
-}
-
-.q-chart-toggle-box svg {
-  width: 10px;
-  height: 10px;
+  background: var(--q-selection);
 }
 
 .q-toolbar-menu {
@@ -203,6 +196,56 @@
 
 .q-toolbar-menu[data-state="open"] {
   background: var(--q-hover);
+}
+
+.q-chart-toggle > svg,
+.q-indicator-trigger-icon {
+  display: none;
+}
+
+@container asset-workspace (width < 960px) {
+  .q-chart-toggle > svg {
+    display: block;
+  }
+
+  .q-asset-toolbar .q-chart-toggle,
+  .q-asset-toolbar .q-evidence-toggle {
+    width: var(--q-control-compact);
+    padding-inline: 0;
+  }
+
+  .q-chart-toggle > span,
+  .q-evidence-toggle > span {
+    display: none;
+  }
+
+  .q-auto-sync-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@container asset-workspace (width < 560px) {
+  .q-indicator-trigger-icon {
+    display: block;
+  }
+
+  .q-indicator-trigger-label {
+    display: none;
+  }
+
+  .q-instrument-symbol {
+    max-width: 10ch;
+  }
+
+  .q-chart-options {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
 }
 
 /* Jump to now: floats over the chart's lower right, left of the price scale, while the
@@ -259,7 +302,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-right: var(--q-space-3);
+  padding-inline: var(--q-space-1);
   border-radius: var(--q-radius);
   color: var(--q-mist);
   font-size: var(--q-text-12);
@@ -267,6 +310,7 @@
 }
 
 .q-follow-dot {
+  flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -278,6 +322,7 @@
   font-family: var(--q-font-data);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .q-toggle-wrap {
@@ -292,35 +337,6 @@
 
 .q-toggle-wrap .q-toggle:disabled {
   opacity: 0.5;
-}
-
-.q-command-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--q-space-3);
-  padding: 0 var(--q-space-2);
-  border: 1px solid var(--q-control-border);
-  border-radius: var(--q-radius);
-  background: var(--q-raised);
-  color: var(--q-mist);
-  font: inherit;
-  white-space: nowrap;
-  cursor: default;
-}
-
-.q-command-hint kbd {
-  padding: 0 6px;
-  border: 1px solid var(--q-hairline);
-  border-radius: var(--q-radius);
-  background: var(--q-deep-slate);
-  color: var(--q-mist);
-  font-family: var(--q-font-data);
-  font-size: var(--q-text-12);
-  line-height: 18px;
-}
-
-.q-evidence-toggle {
-  margin-left: var(--q-space-2);
 }
 
 .q-evidence-toggle[data-open] {
@@ -646,37 +662,52 @@
 
 .q-drawer-body {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: none;
+  scrollbar-gutter: stable;
 }
 
-.q-ev-section {
-  padding: var(--q-space-3) var(--q-space-4) var(--q-space-4);
+.q-ev-section,
+.q-stats-block {
+  min-width: 0;
+  padding: var(--q-space-4);
   border-bottom: 1px solid var(--q-hairline);
 }
 
-.q-ev-section:last-child {
+.q-ev-section:last-child,
+.q-stats-block:last-child {
   border-bottom: 0;
+}
+
+.q-ev-heading,
+.q-stats-heading {
+  margin: 0 0 var(--q-space-2);
+  color: var(--q-snow);
+  font-size: var(--q-text-14);
+  line-height: var(--q-leading-14);
+  font-weight: 600;
 }
 
 .q-ev-heading {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  margin: 0 0 var(--q-space-2);
-  color: var(--q-mist);
-  font-size: var(--q-text-12);
-  line-height: var(--q-leading-12);
-  font-weight: 500;
+  gap: var(--q-space-2);
 }
 
 .q-ev-heading-count {
+  padding-inline: var(--q-space-2);
+  border-radius: var(--q-radius);
+  background: color-mix(in srgb, var(--q-amber) 12%, transparent);
   color: var(--q-amber-text);
   font-family: var(--q-font-data);
+  font-size: var(--q-text-12);
 }
 
 .q-ev-heading-count[data-zero] {
+  background: var(--q-raised);
   color: var(--q-mist);
 }
 
@@ -697,21 +728,25 @@
   align-items: center;
   width: 100%;
   height: 36px;
-  margin: 0 0 var(--q-space-3);
-  padding: 0 var(--q-space-3);
-  border: 1px solid var(--q-hairline);
+  margin: 0;
+  padding: 0 var(--q-space-2);
+  border: 1px solid var(--q-control-border);
   border-radius: var(--q-radius);
   background: var(--q-night);
   color: var(--q-snow);
   font: inherit;
   text-align: left;
-  cursor: default;
+  cursor: pointer;
   transition: border-color var(--q-dur-base) var(--q-ease-settle);
 }
 
 .q-source-trigger:hover,
 .q-source-trigger[data-state="open"] {
-  border-color: var(--q-mist);
+  background: var(--q-raised);
+}
+
+.q-ev-source .q-ev-error {
+  margin-top: var(--q-space-2);
 }
 
 .q-source-name {
@@ -719,8 +754,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--q-text-16);
-  line-height: var(--q-leading-16);
   font-weight: 600;
 }
 
@@ -763,18 +796,24 @@
 
 .q-ev-facts {
   display: grid;
-  gap: var(--q-space-2);
-  margin: 0;
+  margin: var(--q-space-3) 0 0;
 }
 
 .q-ev-fact {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
-  gap: var(--q-space-3);
+  grid-template-columns: 58px minmax(0, 1fr);
+  column-gap: var(--q-space-2);
+  padding-block: var(--q-space-2);
+  border-top: 1px solid var(--q-hairline);
+}
+
+.q-ev-fact:last-child {
+  padding-bottom: 0;
 }
 
 .q-ev-fact dt {
   color: var(--q-mist);
+  font-size: var(--q-text-12);
 }
 
 .q-ev-fact dd {
@@ -783,7 +822,7 @@
 }
 
 .q-ev-value {
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .q-ev-detail {
@@ -797,11 +836,18 @@
   margin: 0;
   font-size: var(--q-text-16);
   line-height: var(--q-leading-16);
-  font-weight: 500;
+  font-weight: 600;
+}
+
+.q-ev-coverage {
+  padding: var(--q-space-2) var(--q-space-3) var(--q-space-3);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius);
+  background: var(--q-night);
 }
 
 .q-ev-count {
-  margin: 0 0 var(--q-space-2);
+  margin: 0;
   color: var(--q-mist);
   font-family: var(--q-font-data);
 }
@@ -809,14 +855,14 @@
 /* Coverage strip: the stored range, the part on the chart, and where issues sit. */
 .q-strip {
   position: relative;
-  height: 18px;
-  margin: var(--q-space-1) 0 2px;
+  height: 12px;
+  margin: var(--q-space-2) 0 var(--q-space-1);
 }
 
 .q-strip-track,
 .q-strip-window {
   position: absolute;
-  top: 7px;
+  top: 4px;
   height: 4px;
   border-radius: 2px;
 }
@@ -829,20 +875,20 @@
 
 .q-strip-window {
   min-width: 2px;
-  background: var(--q-mist);
+  background: var(--q-accent);
 }
 
 .q-strip-tick {
   position: absolute;
   top: 1px;
-  width: 1.5px;
-  height: 16px;
-  margin-left: -0.75px;
+  width: 1px;
+  height: 10px;
   border-radius: 1px;
   background: var(--q-amber);
 }
 
 .q-strip-legend {
+  margin: 0;
   color: var(--q-mist);
   font-size: var(--q-text-12);
   line-height: var(--q-leading-12);
@@ -860,8 +906,21 @@
   color: var(--q-mist);
 }
 
+.q-drawer-body > :is(.q-ev-empty, .q-ev-error),
+.q-stats > :is(.q-ev-empty, .q-ev-error):not(.q-stats-block) {
+  margin: var(--q-space-4);
+  padding: var(--q-space-3);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius);
+  background: var(--q-night);
+}
+
 .q-ev-error p {
   margin: 0;
+}
+
+.q-ev-error .q-button {
+  margin-top: var(--q-space-2);
 }
 
 /* Marks key: the chart's own glyphs, with how many bars on the chart carry each. */
@@ -920,8 +979,10 @@
 
 /* Issues: a virtualised list; a row brings its bar into view. */
 .q-issues-scroll {
-  max-height: 312px;
-  margin: 0 calc(-1 * var(--q-space-2));
+  max-height: 256px;
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius);
+  scrollbar-gutter: stable;
   overflow-y: auto;
   overscroll-behavior: none;
 }
@@ -938,7 +999,7 @@
   top: 0;
   right: 0;
   left: 0;
-  padding: 2px 0;
+  border-bottom: 1px solid var(--q-hairline);
 }
 
 .q-issue-button {
@@ -946,10 +1007,15 @@
   align-items: flex-start;
   width: 100%;
   height: 100%;
-  padding: 7px var(--q-space-2);
+  padding: 5px var(--q-space-2);
+  border-radius: 0;
   font-weight: 400;
   text-align: left;
   white-space: normal;
+}
+
+.q-issue-button:focus-visible {
+  outline-offset: -2px;
 }
 
 .q-issue-button .q-mark-glyph {
@@ -960,6 +1026,7 @@
 
 .q-issue-text {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   flex: 1;
   min-width: 0;
 }
@@ -968,17 +1035,25 @@
   display: flex;
   justify-content: space-between;
   gap: var(--q-space-2);
+  align-items: baseline;
 }
 
 .q-issue-kind {
+  overflow: hidden;
   color: var(--q-snow);
   font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .q-issue-time {
+  overflow: hidden;
   color: var(--q-mist);
   font-family: var(--q-font-data);
   font-size: var(--q-text-12);
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .q-issue-detail {
@@ -986,8 +1061,10 @@
   color: var(--q-mist);
   font-size: var(--q-text-12);
   line-height: var(--q-leading-12);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 
 /* ---- First-load skeleton: the chart's shape, with Steady's shimmer ---- */
@@ -1331,6 +1408,17 @@
   font-weight: 600;
 }
 
+@container drawer (width < 320px) {
+  .q-drawer-tabs {
+    gap: 2px;
+    padding-inline: var(--q-space-1);
+  }
+
+  .q-drawer-tab {
+    padding-inline: 2px;
+  }
+}
+
 .q-drawer-body[hidden] {
   display: none;
 }
@@ -1338,40 +1426,38 @@
 /* Statistics tab. One series colour for the bars; the numbers carry the meaning. */
 .q-stats {
   display: grid;
-}
-
-.q-stats-block {
-  padding: var(--q-space-3) var(--q-space-4) var(--q-space-4);
-  border-bottom: 1px solid var(--q-hairline);
-}
-
-.q-stats-heading {
-  margin: 0 0 var(--q-space-2);
-  color: var(--q-mist);
-  font-size: var(--q-text-12);
-  line-height: var(--q-leading-12);
-  font-weight: 500;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .q-stats-facts {
   display: grid;
-  gap: var(--q-space-1);
-  margin: var(--q-space-2) 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--q-space-2);
+  margin: var(--q-space-3) 0;
 }
 
 .q-stats-fact {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--q-space-3);
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--q-space-2);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius);
+  background: var(--q-night);
+  overflow-wrap: anywhere;
 }
 
 .q-stats-fact dt {
   color: var(--q-mist);
+  font-size: var(--q-text-12);
+  line-height: var(--q-leading-12);
 }
 
 .q-stats-fact dd {
   margin: 0;
   font-family: var(--q-font-data);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1380,9 +1466,29 @@
 }
 
 .q-stats-hist {
+  display: block;
   width: 100%;
   height: auto;
   margin-top: var(--q-space-2);
+  padding: var(--q-space-2);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius);
+  background: var(--q-night);
+}
+
+.q-histogram-details {
+  margin-top: var(--q-space-2);
+}
+
+.q-histogram-details > summary {
+  padding: var(--q-space-1) 0;
+  color: var(--q-mist);
+  font-size: var(--q-text-12);
+  cursor: pointer;
+}
+
+.q-histogram-details > summary:hover {
+  color: var(--q-snow);
 }
 
 .q-stats-bar {
@@ -1413,7 +1519,7 @@
 }
 
 .q-stats-table th {
-  padding: var(--q-space-2) var(--q-space-3) var(--q-space-2) 0;
+  padding: var(--q-space-2);
   border-bottom: 1px solid var(--q-hairline);
   color: var(--q-mist);
   font-weight: 500;
@@ -1421,11 +1527,23 @@
 }
 
 .q-stats-table td {
-  padding: var(--q-space-2) var(--q-space-3) var(--q-space-2) 0;
+  padding: var(--q-space-2);
   border-bottom: 1px solid
     color-mix(in srgb, var(--q-hairline) 55%, transparent);
   color: var(--q-snow);
   font-family: var(--q-font-data);
+}
+
+.q-stats-table :is(th, td)[data-provisional] {
+  color: var(--q-amber-text);
+}
+
+.q-timeframe-trend {
+  font-weight: 600;
+}
+
+.q-timeframe-trend .q-ev-detail {
+  font-weight: 400;
 }
 
 .q-stats-table tbody tr:last-child td,
@@ -1494,7 +1612,7 @@
 }
 
 .q-stats-breakout-line {
-  margin: 0;
+  margin: var(--q-space-2) 0 0;
   font-weight: 500;
 }
 
@@ -1504,6 +1622,28 @@
   color: var(--q-mist);
   font-size: var(--q-text-12);
   line-height: var(--q-leading-12);
+}
+
+.q-stats-notes li + li {
+  margin-top: var(--q-space-1);
+}
+
+.q-insight-summary {
+  margin: var(--q-space-2) 0 0;
+  padding: 0 var(--q-space-3);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius);
+  background: var(--q-night);
+  list-style: none;
+}
+
+.q-insight-summary > li {
+  padding-block: var(--q-space-2);
+  overflow-wrap: anywhere;
+}
+
+.q-insight-summary > li + li {
+  border-top: 1px solid var(--q-hairline);
 }
 
 /* Relationships tab: the instruments chosen to compare with, and the rolling line. */
@@ -1520,29 +1660,40 @@
   display: inline-flex;
   align-items: center;
   gap: var(--q-space-2);
-  padding: 2px var(--q-space-2);
+  max-width: 100%;
+  padding-inline: var(--q-space-2) 2px;
   border: 1px solid var(--q-hairline);
   border-radius: var(--q-radius);
+  background: var(--q-raised);
   font-size: var(--q-text-12);
 }
 
+.q-compare-item > span {
+  overflow-wrap: anywhere;
+}
+
 .q-compare-remove {
-  padding: 0 var(--q-space-1);
+  flex: none;
+  width: 22px;
+  height: 24px;
+  padding: 0;
   border: 0;
+  border-radius: var(--q-radius);
   background: none;
   color: var(--q-mist);
-  font: inherit;
-  text-decoration: underline;
+  font-size: var(--q-text-16);
   cursor: pointer;
 }
 
 .q-compare-remove:hover {
+  background: var(--q-hover);
   color: var(--q-snow);
 }
 
 .q-compare-add {
   display: grid;
   gap: var(--q-space-1);
+  margin-top: var(--q-space-2);
 }
 
 .q-compare-label {
@@ -1551,6 +1702,7 @@
 }
 
 .q-compare-select {
+  min-width: 0;
   height: var(--q-control-height);
   padding: 0 var(--q-space-2);
   border: 1px solid var(--q-hairline);
@@ -1571,9 +1723,14 @@
 }
 
 .q-rolling {
+  display: block;
   width: 100%;
   height: auto;
   margin-top: var(--q-space-2);
+  padding: var(--q-space-2);
+  border: 1px solid var(--q-hairline);
+  border-radius: var(--q-radius);
+  background: var(--q-night);
 }
 
 .q-rolling-line {
@@ -1603,14 +1760,17 @@
 /* The Patterns kind switches in the Structure tab */
 .q-kinds {
   display: grid;
-  gap: var(--q-space-3);
+  gap: var(--q-space-2);
+  margin-top: var(--q-space-2);
 }
 
 .q-kinds-group {
+  min-inline-size: 0;
   margin: 0;
   padding: var(--q-space-2) var(--q-space-3);
   border: 1px solid var(--q-hairline);
   border-radius: var(--q-radius);
+  background: var(--q-night);
   display: grid;
   gap: var(--q-space-1);
   font-size: var(--q-text-12);
@@ -1652,7 +1812,7 @@
   .q-stacked tbody {
     display: flex;
     flex-direction: column;
-    gap: var(--q-space-3);
+    gap: var(--q-space-2);
   }
 
   .q-stacked tr {
@@ -1660,7 +1820,7 @@
     padding: var(--q-space-2) var(--q-space-3);
     border: 1px solid var(--q-hairline);
     border-radius: var(--q-radius);
-    background: var(--q-raised);
+    background: var(--q-night);
   }
 
   .q-stacked tbody th[scope="row"] {
@@ -1668,12 +1828,14 @@
     padding: 0 0 var(--q-space-1);
     border-bottom: 1px solid var(--q-hairline);
     font-weight: 600;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .q-stacked td {
     display: grid;
-    grid-template-columns: minmax(6.5em, 38%) minmax(0, 1fr);
-    gap: var(--q-space-3);
+    grid-template-columns: minmax(0, 41%) minmax(0, 1fr);
+    column-gap: var(--q-space-2);
     padding: var(--q-space-1) 0;
     border-bottom: 0;
     overflow-wrap: anywhere;
@@ -1687,8 +1849,13 @@
   }
 
   .q-stacked td .q-ev-detail,
-  .q-stacked td .q-struct-warn {
+  .q-stacked td .q-struct-warn,
+  .q-stacked td.q-struct-history {
     min-width: 0;
+  }
+
+  .q-stacked td:has(> .q-ev-detail) > .q-ev-detail {
+    grid-column: 2;
   }
 
   .q-stacked tbody tr:last-child td {

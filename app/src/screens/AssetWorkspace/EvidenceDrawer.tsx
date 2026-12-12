@@ -152,7 +152,7 @@ const TABS: readonly { id: TabId; label: string }[] = [
   { id: "assistant", label: "Assistant" },
 ];
 
-const ROW_HEIGHT = 52;
+const ROW_HEIGHT = 64;
 /** The breakout lookback the statistics ask for (the engine default). */
 const BREAKOUT_N = 20;
 
@@ -444,13 +444,11 @@ function StatisticsTab({
     enabled: active && stats?.ready === true,
   });
   return (
-    <Section title="Statistics">
-      <StatsPanel
-        stats={result}
-        zoneLabel={stats?.zoneLabel ?? "UTC"}
-        breakoutN={BREAKOUT_N}
-      />
-    </Section>
+    <StatsPanel
+      stats={result}
+      zoneLabel={stats?.zoneLabel ?? "UTC"}
+      breakoutN={BREAKOUT_N}
+    />
   );
 }
 
@@ -605,7 +603,7 @@ function SourceSection({
   );
   const equity = assetClass === "equity" || assetClass === "etf";
   return (
-    <Section title="Source">
+    <Section title="Source" className="q-ev-source">
       <RadioMenu
         label="Sources for this timeframe"
         value={source ?? ""}
@@ -631,31 +629,35 @@ function SourceSection({
             <span className="q-source-name">{source ?? "None"}</span>
             {current?.is_primary && <span className="q-badge">Primary</span>}
             <span className="q-source-count">
-              {sources.length > 1
-                ? `${String(sources.length)} sources`
-                : "Only source"}
+              {sources.length === 1
+                ? "Only source"
+                : `${String(sources.length)} sources`}
             </span>
             <Chevron />
           </button>
         }
       />
       {sourceError && <ErrorText error={sourceError} />}
-      <p className="q-ev-note">
-        Choosing a source makes it the primary for this timeframe.
-      </p>
-      <dl className="q-ev-facts">
-        <Fact term="Evidence" value={kind.label} detail={kind.detail} />
-        <Fact term="Volume" value={scope.label} detail={scope.detail} />
-        <Fact
-          term="Prices"
-          value={equity ? "Split-adjusted" : "As recorded"}
-          detail={
-            equity
-              ? "Stored raw; splits are applied when the bars are read."
-              : "No splits apply to this instrument."
-          }
-        />
-      </dl>
+      {sources.length > 1 && (
+        <p className="q-ev-note">
+          Choosing a source makes it the primary for this timeframe.
+        </p>
+      )}
+      {(current ?? win) && (
+        <dl className="q-ev-facts">
+          <Fact term="Evidence" value={kind.label} detail={kind.detail} />
+          <Fact term="Volume" value={scope.label} detail={scope.detail} />
+          <Fact
+            term="Prices"
+            value={equity ? "Split-adjusted" : "As recorded"}
+            detail={
+              equity
+                ? "Stored raw; splits are applied when the bars are read."
+                : "No splits apply to this instrument."
+            }
+          />
+        </dl>
+      )}
     </Section>
   );
 }
@@ -688,41 +690,45 @@ function CoverageSection({
   const winTo = n > 0 ? (win?.ts[n - 1] ?? end) : end;
   return (
     <Section title="Coverage">
-      <p className="q-ev-range">
-        {formatDate(start)} – {formatDate(end)}
-      </p>
-      <p className="q-ev-count">{plural(current.bar_count, "bar")}</p>
-      <div className="q-strip" aria-hidden="true">
-        <div className="q-strip-track" />
-        <div
-          className="q-strip-window"
-          style={{
-            left: pos(winFrom),
-            width: `calc(${pos(winTo)} - ${pos(winFrom)})`,
-          }}
-        />
-        {issues?.map(
-          (i) =>
-            i.ts_start !== null && (
-              <span
-                key={i.id}
-                className="q-strip-tick"
-                style={{ left: pos(i.ts_start) }}
-              />
-            ),
+      <div className="q-ev-coverage">
+        <p className="q-ev-range">
+          {formatDate(start)} – {formatDate(end)}
+        </p>
+        <p className="q-ev-count">{plural(current.bar_count, "bar")}</p>
+        <div className="q-strip" aria-hidden="true">
+          <div className="q-strip-track" />
+          {n > 0 && (
+            <div
+              className="q-strip-window"
+              style={{
+                left: pos(winFrom),
+                width: `calc(${pos(winTo)} - ${pos(winFrom)})`,
+              }}
+            />
+          )}
+          {issues?.map(
+            (i) =>
+              i.ts_start !== null && (
+                <span
+                  key={i.id}
+                  className="q-strip-tick"
+                  style={{ left: pos(i.ts_start) }}
+                />
+              ),
+          )}
+        </div>
+        {n > 0 && (
+          <p className="q-strip-legend">
+            On the chart: {formatBarTime(winFrom, tf)}
+            {win?.hasMoreAfter ? ` to ${formatBarTime(winTo, tf)}` : " onwards"}
+          </p>
+        )}
+        {win?.hasMoreBefore && (
+          <p className="q-ev-note">
+            {formatCount(n)} bars loaded. Scroll the chart back for older ones.
+          </p>
         )}
       </div>
-      <div className="q-strip-legend">
-        <span>
-          On the chart: {formatBarTime(winFrom, tf)}
-          {win?.hasMoreAfter ? ` to ${formatBarTime(winTo, tf)}` : " onwards"}
-        </span>
-      </div>
-      {win?.hasMoreBefore && (
-        <p className="q-ev-note">
-          {formatCount(n)} bars loaded. Scroll the chart back for older ones.
-        </p>
-      )}
       <p className="q-ev-note">
         {current.last_synced_at !== null
           ? `Last synced ${formatDateTime(current.last_synced_at)} UTC`
@@ -1076,6 +1082,7 @@ function IssueList({
               <Button
                 variant="quiet"
                 className="q-issue-button"
+                title={issue.detail ?? undefined}
                 disabled={at === null}
                 onClick={() => {
                   if (at !== null) onFocusIssue(at);

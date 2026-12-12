@@ -6,13 +6,22 @@
  * engine's own words when the engine refused extended hours (`bars.rth_only`).
  */
 
-import { PanelRight, RefreshCw, Search } from "lucide-react";
+import {
+  ChartNoAxesCombined,
+  Clock,
+  type LucideIcon,
+  PanelRight,
+  RefreshCw,
+  Rows3,
+  ScanLine,
+  Search,
+} from "lucide-react";
 import { type ComponentPropsWithRef, useEffect, useId, useRef } from "react";
 
 import { Button, Toggle, Tooltip } from "../../design/primitives";
 import type { Timeframe } from "../../engine/bars";
 import { usePalette } from "../../palette/store";
-import { Check, Chevron } from "../../shared/icons";
+import { Chevron } from "../../shared/icons";
 import { RadioMenu } from "../../shared/RadioMenu";
 import { formatUtc } from "../../shared/time";
 import { type Instrument, type Sessions, TIMEFRAMES } from "./data";
@@ -53,14 +62,16 @@ export interface ToolbarProps {
 
 function ChartToggle({
   children,
+  icon: Icon,
   ...props
-}: ComponentPropsWithRef<typeof Toggle>) {
+}: ComponentPropsWithRef<typeof Toggle> & {
+  children: string;
+  icon: LucideIcon;
+}) {
   return (
-    <Toggle {...props} className="q-chart-toggle">
-      <span className="q-chart-toggle-box" aria-hidden="true">
-        {props.pressed && <Check />}
-      </span>
-      {children}
+    <Toggle {...props} className="q-chart-toggle" aria-label={children}>
+      <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
+      <span>{children}</span>
     </Toggle>
   );
 }
@@ -180,7 +191,7 @@ export function Toolbar(props: ToolbarProps) {
         <Tooltip
           content={
             sessionsLockedReason ??
-            "Show pre-market, post-market, and overnight bars"
+            "Extended hours. Show pre-market, post-market, and overnight bars."
           }
           describedBy={locked ? reasonId : undefined}
         >
@@ -209,6 +220,7 @@ export function Toolbar(props: ToolbarProps) {
             })}
           >
             <ChartToggle
+              icon={Clock}
               pressed={!locked && sessions === "all"}
               disabled={locked}
               onPressedChange={(on) => {
@@ -227,8 +239,9 @@ export function Toolbar(props: ToolbarProps) {
         )}
 
         {props.structure && (
-          <Tooltip content="Show support and resistance levels found in the bars on screen">
+          <Tooltip content="Structure. Show support and resistance levels in the visible bars.">
             <ChartToggle
+              icon={Rows3}
               pressed={props.structure.on}
               onPressedChange={props.structure.onChange}
             >
@@ -238,8 +251,9 @@ export function Toolbar(props: ToolbarProps) {
         )}
 
         {props.patterns && (
-          <Tooltip content="Show chart patterns found in the bars on screen: double tops and bottoms, head and shoulders, ranges and channels">
+          <Tooltip content="Patterns. Show chart patterns in the visible bars, including double tops and bottoms, head and shoulders, ranges, and channels.">
             <ChartToggle
+              icon={ScanLine}
               pressed={props.patterns.on}
               onPressedChange={props.patterns.onChange}
             >
@@ -249,8 +263,9 @@ export function Toolbar(props: ToolbarProps) {
         )}
 
         {props.forecast && (
-          <Tooltip content="Draw one stored forecast past the last bar on screen">
+          <Tooltip content="Forecast. Draw one stored forecast past the last bar on screen.">
             <ChartToggle
+              icon={ChartNoAxesCombined}
               pressed={props.forecast.on}
               onPressedChange={props.forecast.onChange}
             >
@@ -296,40 +311,44 @@ export function Toolbar(props: ToolbarProps) {
           </Tooltip>
         )}
         {following && (
-          <Tooltip content="New candles appear shortly after they close.">
-            <span className="q-follow" tabIndex={0}>
+          <Tooltip content="Auto-sync. New candles appear shortly after they close.">
+            <span className="q-follow q-auto-sync" tabIndex={0}>
               <span className="q-follow-dot" aria-hidden="true" />
-              Auto-sync
+              <span className="q-auto-sync-label">Auto-sync</span>
             </span>
           </Tooltip>
         )}
 
-        <button
-          type="button"
-          className="q-command-hint"
-          aria-keyshortcuts="Meta+K"
-          onClick={() => {
-            usePalette.getState().show();
-          }}
-        >
-          <Search size={14} aria-hidden="true" />
-          Open anything
-          <kbd>⌘K</kbd>
-        </button>
+        <Tooltip content="Open anything (⌘K)">
+          <button
+            type="button"
+            className="q-icon-button q-press"
+            aria-label="Open anything"
+            aria-keyshortcuts="Meta+K"
+            onClick={() => {
+              usePalette.getState().show();
+            }}
+          >
+            <Search size={16} aria-hidden="true" />
+          </button>
+        </Tooltip>
 
-        <Button
-          size="compact"
-          icon={PanelRight}
-          className="q-evidence-toggle"
-          aria-expanded={drawerOpen}
-          aria-controls={props.drawerId}
-          data-open={drawerOpen ? "" : undefined}
-          onClick={() => {
-            props.onDrawer(!drawerOpen);
-          }}
-        >
-          Insights
-        </Button>
+        <Tooltip content={drawerOpen ? "Hide Insights" : "Show Insights"}>
+          <Button
+            size="compact"
+            icon={PanelRight}
+            className="q-evidence-toggle"
+            aria-label="Insights"
+            aria-expanded={drawerOpen}
+            aria-controls={props.drawerId}
+            data-open={drawerOpen ? "" : undefined}
+            onClick={() => {
+              props.onDrawer(!drawerOpen);
+            }}
+          >
+            <span>Insights</span>
+          </Button>
+        </Tooltip>
       </div>
     </div>
   );

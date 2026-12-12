@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { StatsPanel } from "./StatsPanel";
@@ -45,7 +46,8 @@ const ready = (data: StatsResponse): UseStats => ({ state: "ready", data });
 afterEach(cleanup);
 
 describe("StatsPanel", () => {
-  it("renders numbers and the text table", () => {
+  it("renders numbers and opens the histogram values table", async () => {
+    const user = userEvent.setup();
     render(<StatsPanel stats={ready(stats())} zoneLabel="ET" breakoutN={20} />);
     const facts = screen.getByLabelText("Return statistics");
     expect(within(facts).getByText("Mean")).toBeTruthy();
@@ -55,6 +57,10 @@ describe("StatsPanel", () => {
     expect(within(facts).getByText("2.70%")).toBeTruthy(); // ES 95
     // The histogram has an image summary and a table with edges and counts.
     expect(screen.getByRole("img", { name: /histogram/i })).toBeTruthy();
+    const values = screen.getByText("Histogram values");
+    expect(values.closest("details")?.open).toBe(false);
+    await user.click(values);
+    expect(values.closest("details")?.open).toBe(true);
     const table = screen.getByRole("table", { name: /histogram/i });
     const rows = within(table).getAllByRole("row");
     expect(rows).toHaveLength(4); // header + 3 bins

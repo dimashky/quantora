@@ -67,17 +67,11 @@ describe("StructurePanel", () => {
     expect(first.getByText("101.50")).toBeTruthy();
     expect(first.getByText("101.20 to 101.80")).toBeTruthy();
     expect(first.getByText("Resistance")).toBeTruthy();
-    expect(
-      first.getByText(
-        "tested 3 times; held 2, broke 1 (history on this instrument, band drawn with hindsight; not a forecast)",
-      ),
-    ).toBeTruthy();
+    expect(first.getByText("tested 3 times, held 2, broke 1")).toBeTruthy();
     expect(first.getByText("1 Oct 2026")).toBeTruthy();
     expect(first.getByText("11 Oct 2026")).toBeTruthy();
     expect(
-      within(at(rows, 2)).getByText(
-        "tested 0 times; held 0, broke 0 (history on this instrument, band drawn with hindsight; not a forecast)",
-      ),
+      within(at(rows, 2)).getByText("tested 0 times, held 0, broke 0"),
     ).toBeTruthy();
     // Pivot counts and the note.
     expect(screen.getByText(/7 pivot highs and 6 pivot lows/)).toBeTruthy();

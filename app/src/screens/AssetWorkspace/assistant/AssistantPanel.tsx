@@ -377,7 +377,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
   const items = drawings.data ?? [];
 
   if (instrumentId === undefined || datasetKey === null)
-    return <p className="q-asst-note">{COPY.noAsset}</p>;
+    return <p className="q-asst-note q-asst-empty">{COPY.noAsset}</p>;
 
   return (
     <div className="q-asst" aria-label={COPY.title}>
@@ -387,6 +387,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
         </span>
         <Button
           size="compact"
+          className="q-asst-analyze"
           disabled={
             !props.range || busy || confirm !== null || blocked !== null
           }
@@ -397,6 +398,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
         <Button
           icon={Plus}
           size="compact"
+          variant="quiet"
 
           disabled={busy || (turns.length === 0 && confirm === null)}
           onClick={() => {

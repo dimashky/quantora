@@ -154,7 +154,7 @@ function Result({
         <h3 id="q-rel-read" className="q-stats-heading">
           Correlation with each
         </h3>
-        <ul className="q-stats-notes" aria-label="Correlation by pair">
+        <ul className="q-insight-summary" aria-label="Correlation by pair">
           {d.per_instrument.slice(1).map((p, j) => (
             <li key={p.instrument_id}>
               {`${nameAt(0)} and ${p.symbol}: correlation ${num(row0[j + 1])} over ${formatCount(d.n)} aligned ${word} returns`}
@@ -420,7 +420,7 @@ function PickerBlock({
                   onSelected(ids.filter((id) => id !== i.id));
                 }}
               >
-                Remove
+                <span aria-hidden="true">×</span>
               </button>
             </li>
           ))}

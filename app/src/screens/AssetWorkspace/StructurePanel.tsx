@@ -76,7 +76,7 @@ function count(v: number | null | undefined): string {
 }
 
 function history(l: Level): string {
-  return `tested ${count(l.tests)} ${l.tests === 1 ? "time" : "times"}; held ${count(l.held)}, broke ${count(l.broke)} (history on this instrument, band drawn with hindsight; not a forecast)`;
+  return `tested ${count(l.tests)} ${l.tests === 1 ? "time" : "times"}, held ${count(l.held)}, broke ${count(l.broke)}`;
 }
 
 /** Enough decimals for the smallest level price. */
@@ -140,6 +140,12 @@ function LevelsBlock({
           {plural(d.pivots.highs, "pivot high")} and{" "}
           {plural(d.pivots.lows, "pivot low")} confirmed in this range.
         </p>
+        {d.levels.length > 0 && (
+          <p className="q-ev-note">
+            Bands are drawn with hindsight. History describes how each band held
+            up on this instrument.
+          </p>
+        )}
         {d.levels.length === 0 ? (
           <p className="q-ev-empty">
             No levels met the touch rule in this range
@@ -169,7 +175,7 @@ function LevelsBlock({
               <tbody>
                 {d.levels.map((l) => (
                   <tr key={`${String(l.price)}-${String(l.first_ts)}`}>
-                    <td>{price(l.price, places)}</td>
+                    <th scope="row">{price(l.price, places)}</th>
                     <td>{`${price(l.band_low, places)} to ${price(l.band_high, places)}`}</td>
                     <td>{count(l.touches)}</td>
                     <td>{SIDE[l.side] ?? l.side}</td>

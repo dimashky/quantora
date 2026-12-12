@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "../../design/primitives";
+import { newClient, renderWith } from "../Data/testing";
 import { Toolbar, type ToolbarProps } from "./Toolbar";
 
 afterEach(cleanup);
@@ -49,18 +49,14 @@ function Harness({
       },
     },
   };
-  return (
-    <TooltipProvider>
-      <Toolbar {...props} />
-    </TooltipProvider>
-  );
+  return <Toolbar {...props} />;
 }
 
 describe("Structure toggle", () => {
   it("Structure toggle is keyboard operable", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<Harness onChange={onChange} />);
+    renderWith(newClient(), <Harness onChange={onChange} />);
     const toggle = screen.getByRole("button", { name: "Structure" });
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     toggle.focus();
@@ -76,7 +72,10 @@ describe("Structure toggle", () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     const onPatterns = vi.fn();
-    render(<Harness onChange={onChange} onPatterns={onPatterns} />);
+    renderWith(
+      newClient(),
+      <Harness onChange={onChange} onPatterns={onPatterns} />,
+    );
     const toggle = screen.getByRole("button", { name: "Patterns" });
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     toggle.focus();
@@ -95,26 +94,25 @@ describe("Structure toggle", () => {
   });
 
   it("is absent without a chart to draw on", () => {
-    render(
-      <TooltipProvider>
-        <Toolbar
-          instruments={[]}
-          instrument={undefined}
-          onInstrument={() => undefined}
-          timeframes={[]}
-          tf="1h"
-          onTimeframe={() => undefined}
-          sessions="all"
-          onSessions={() => undefined}
-          sessionsLockedReason={null}
-          drawerOpen={false}
-          onDrawer={() => undefined}
-          drawerId="drawer"
-          following={false}
-          onReload={undefined}
-          reloading={false}
-        />
-      </TooltipProvider>,
+    renderWith(
+      newClient(),
+      <Toolbar
+        instruments={[]}
+        instrument={undefined}
+        onInstrument={() => undefined}
+        timeframes={[]}
+        tf="1h"
+        onTimeframe={() => undefined}
+        sessions="all"
+        onSessions={() => undefined}
+        sessionsLockedReason={null}
+        drawerOpen={false}
+        onDrawer={() => undefined}
+        drawerId="drawer"
+        following={false}
+        onReload={undefined}
+        reloading={false}
+      />,
     );
     expect(screen.queryByRole("button", { name: "Structure" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Patterns" })).toBeNull();
@@ -124,27 +122,26 @@ describe("Structure toggle", () => {
   it("Forecast overlay stays off until the user turns it on", async () => {
     const user = userEvent.setup();
     const onForecast = vi.fn();
-    render(
-      <TooltipProvider>
-        <Toolbar
-          instruments={[]}
-          instrument={undefined}
-          onInstrument={() => undefined}
-          timeframes={[]}
-          tf="1h"
-          onTimeframe={() => undefined}
-          sessions="all"
-          onSessions={() => undefined}
-          sessionsLockedReason={null}
-          drawerOpen={false}
-          onDrawer={() => undefined}
-          drawerId="drawer"
-          following={false}
-          onReload={undefined}
-          reloading={false}
-          forecast={{ on: false, onChange: onForecast }}
-        />
-      </TooltipProvider>,
+    renderWith(
+      newClient(),
+      <Toolbar
+        instruments={[]}
+        instrument={undefined}
+        onInstrument={() => undefined}
+        timeframes={[]}
+        tf="1h"
+        onTimeframe={() => undefined}
+        sessions="all"
+        onSessions={() => undefined}
+        sessionsLockedReason={null}
+        drawerOpen={false}
+        onDrawer={() => undefined}
+        drawerId="drawer"
+        following={false}
+        onReload={undefined}
+        reloading={false}
+        forecast={{ on: false, onChange: onForecast }}
+      />,
     );
     const toggle = screen.getByRole("button", { name: "Forecast" });
     expect(toggle.getAttribute("aria-pressed")).toBe("false");

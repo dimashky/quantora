@@ -167,7 +167,7 @@ export function RegimesPanel({ result, tf, precision = 2 }: RegimesPanelProps) {
         <h3 id="q-reg-now" className="q-stats-heading">
           At the last bar
         </h3>
-        <ul className="q-stats-notes" aria-label="Current labels">
+        <ul className="q-insight-summary" aria-label="Current labels">
           {sentences(d.current, d.min_history, precision, d.bars).map((s) => (
             <li key={s.id}>{s.text}</li>
           ))}
@@ -264,7 +264,7 @@ function DimensionBlock({
         </p>
       )}
       <p className="q-ev-note">Latest runs of one label, newest first:</p>
-      <ul className="q-stats-notes" aria-label={`Latest ${dim.id} runs`}>
+      <ul className="q-insight-summary" aria-label={`Latest ${dim.id} runs`}>
         {latest.length === 0 ? (
           <li>No runs: no bar had a label.</li>
         ) : (

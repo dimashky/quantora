@@ -106,7 +106,10 @@ export function TimeframesPanel({ mtf }: TimeframesPanelProps) {
           Where they agree
         </h3>
         {d.agreement.length > 0 ? (
-          <ul className="q-stats-notes" aria-label="Where the timeframes agree">
+          <ul
+            className="q-insight-summary"
+            aria-label="Where the timeframes agree"
+          >
             {d.agreement.map((s) => (
               <li key={s}>{s}</li>
             ))}
@@ -185,7 +188,7 @@ function TfRow({ r }: { r: Row }) {
   return (
     <tr>
       <th scope="row">{r.tf}</th>
-      <td>
+      <td className="q-timeframe-trend">
         {r.trend ?? NA}
         {detail ? <span className="q-ev-detail">{detail}</span> : null}
       </td>
@@ -207,7 +210,9 @@ function TfRow({ r }: { r: Row }) {
       <td>{pos}</td>
       <td>{rel === null ? NA : `${rel}x`}</td>
       <td>{formatCount(r.flagged_bars)}</td>
-      <td>{r.provisional ? "Provisional" : "Complete"}</td>
+      <td data-provisional={r.provisional || undefined}>
+        {r.provisional ? "Provisional" : "Complete"}
+      </td>
     </tr>
   );
 }
